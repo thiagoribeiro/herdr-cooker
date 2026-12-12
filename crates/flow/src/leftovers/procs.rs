@@ -73,7 +73,7 @@ pub fn end(pids: &[i32]) -> Vec<i32> {
     for sig in [libc::SIGTERM, libc::SIGKILL] {
         let left: Vec<(i32, &Option<String>)> = pids.iter().copied().zip(&starts).filter(|(p, _)| !ended(*p)).collect();
         if left.is_empty() { break; }
-        for (p, start) in &left { crate::herdr::procs::signal_same(*p as i64, start, sig); }
+        for (p, start) in &left { crate::herdr::procs::signal(&serde_json::json!({ "pid": p, "start": start }), sig); }
         for _ in 0..30 { if left.iter().all(|(p, _)| ended(*p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
     }
     pids.iter().copied().filter(|p| !ended(*p)).collect()

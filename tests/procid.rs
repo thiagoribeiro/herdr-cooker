@@ -72,6 +72,17 @@ fn an_old_numeric_start_no_start_or_another_platform_s_start_is_unknown_kept_and
 
 #[cfg(not(target_os = "macos"))]
 #[test]
+fn an_old_numeric_start_that_differs_is_another_process_gone_and_not_kept_busy() {
+    let mut a = sleeper();
+    let tick: u64 = bare(&start_of(&a)).parse().unwrap();
+    let m = mark(&a, json!((tick - 500).to_string())); // a dead runner's pid, taken by this one since
+    assert_eq!((life(&m), marker_alive(&m)), (Life::Gone, false));
+    never_signalled(&m, &mut a);
+    done(&mut a);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
 fn a_start_from_another_boot_is_gone_and_never_signalled() {
     let mut a = sleeper();
     let s = start_of(&a);
@@ -112,10 +123,10 @@ fn a_zombie_is_not_running_is_gone_and_ends_at_once() {
 fn a_signal_follows_the_start_it_was_first_looked_at_with() {
     let mut a = sleeper();
     let pid = a.id() as i64;
-    assert!(!sw::herdr::procs::signal_same(pid, &None, libc::SIGTERM));
-    assert!(!sw::herdr::procs::signal_same(pid, &Some("l1:b:1".into()), libc::SIGTERM));
+    let sig = |start: Value| sw::herdr::procs::signal(&json!({ "pid": pid, "start": start }), libc::SIGTERM);
+    assert!(!sig(Value::Null) && !sig(json!("l1:b:1")));
     assert!(runs(&mut a));
-    assert!(sw::herdr::procs::signal_same(pid, &sw::store::files::proc_start(pid), libc::SIGTERM));
+    assert!(sig(json!(sw::store::files::proc_start(pid))));
     assert!(until(|| a.try_wait().unwrap().is_some()));
 }
 

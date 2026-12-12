@@ -18,10 +18,7 @@ pub enum Life { Alive, Gone, Unknown }
 fn kind(start: &str) -> Option<&str> { start.split_once(':').map(|k| k.0).filter(|k| *k == "l1" || *k == "m1") }
 
 /// No native answer: the process is there but unseen (`Denied`) or not there.
-fn probe(pid: i64) -> Seen {
-    let r = unsafe { libc::kill(pid as libc::pid_t, 0) };
-    if r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) { Seen::Denied } else { Seen::None }
-}
+fn probe(pid: i64) -> Seen { if super::files::pid_alive(pid) { Seen::Denied } else { Seen::None } }
 #[cfg(target_os = "macos")]
 fn native(pid: i64) -> Option<Info> {
     let mut b: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
@@ -57,6 +54,8 @@ pub fn judge(m: &Value, seen: &Seen) -> Life {
         Seen::Info(i) if i.zombie => Life::Gone, // it holds the number and runs nothing: the marked process is not running
         Seen::Info(i) => match (kind(start), kind(&i.start)) {
             (Some(a), Some(b)) if a == b => if start == i.start { Life::Alive } else { Life::Gone }, // another boot or another process
+            // An older Linux marker (the tick alone): a different tick is another process; the same tick proves nothing of the boot.
+            (None, Some("l1")) if !start.is_empty() && start.bytes().all(|b| b.is_ascii_digit()) && i.start.rsplit(':').next() != Some(start) => Life::Gone,
             _ => Life::Unknown,
         },
     }

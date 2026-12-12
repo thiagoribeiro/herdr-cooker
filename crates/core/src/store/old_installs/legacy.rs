@@ -48,7 +48,7 @@ fn stop_ticker(root: &Path, wait_ms: i64) -> bool {
     let _ = fs::write(&stop, "");
     let wait = |ms: i64| { let until = crate::clock::now() + ms; while ticker_held(root).is_some() { if crate::clock::now() >= until { return false; } crate::clock::sleep_ms(100); } true };
     let mut free = wait(wait_ms);
-    if !free { if let Some(pid) = ticker_held(root) { if crate::store::procid::signal_marker(&serde_json::json!({ "pid": pid }), libc::SIGTERM, false) { free = wait(3000); } } }
+    if !free { if let Some(m) = ticker_held(root).and_then(|pid| super::program::signalable(&serde_json::json!({ "pid": pid }), BOARD_ID)) { if crate::store::procid::signal_marker(&m, libc::SIGTERM, false) { free = wait(3000); } } }
     if free { let _ = fs::remove_file(&stop); }
     free
 }

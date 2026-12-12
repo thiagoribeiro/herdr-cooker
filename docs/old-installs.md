@@ -75,7 +75,7 @@ Both use names this version needs:
 - **Its projects.** A `~/.herdr-board` that holds the old version's projects (folders with a `PROJECT.md`) or its own
   files (`.ticker.log`, `.machines.json`, …) is renamed to `~/.herdr-board-legacy`, whole and as it is. If this
   version's files are there too, only the old version's move into that folder.
-  - Its ticker is asked to stop first, its own way (a `.ticker.stop` file), then with a signal. While it still runs,
+  - Its ticker is asked to stop first, its own way (a `.ticker.stop` file), then, when the program it runs is the old one's, with a signal. While it still runs,
     nothing is moved, and the next run tries again.
   - The old version finds its projects there with `HERDR_BOARD_ROOT=~/.herdr-board-legacy`.
 - **Its settings** (`~/.config/herdr-board`) move to `~/.config/herdr-board-legacy`. Herdr's state folder for it
