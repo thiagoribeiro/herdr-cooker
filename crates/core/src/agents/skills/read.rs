@@ -160,9 +160,9 @@ pub fn brief(about: &str) -> String {
 /// Of these paths in the repo at `top`, those its .gitignore leaves out (git itself asked, once).
 pub fn git_ignored(top: &Path, paths: &[PathBuf]) -> std::collections::HashSet<PathBuf> {
     use std::io::Write;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     if paths.is_empty() || !top.join(".git").exists() { return Default::default(); }
-    let Ok(mut c) = Command::new("git").arg("-C").arg(top).args(["check-ignore", "--stdin"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return Default::default() };
+    let Ok(mut c) = crate::store::repos::git_cmd().arg("-C").arg(top).args(["check-ignore", "--stdin"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else { return Default::default() };
     if let Some(mut i) = c.stdin.take() { let _ = i.write_all(paths.iter().map(|p| format!("{}\n", p.display())).collect::<String>().as_bytes()); }
     c.wait_with_output().map(|o| String::from_utf8_lossy(&o.stdout).lines().map(PathBuf::from).collect()).unwrap_or_default()
 }

@@ -1,6 +1,8 @@
 //! Many tasks of one repo bringing main in at the same moment (one fetch at a time, shared, never "cannot lock ref"),
 //! a remote whose main branch is not called main and was never named here, and a remote that cannot be reached
 //! before the push or at the merge: the work waits as "behind main", is never failed for it, and goes on by itself.
+//! The tests that run the board in a foreign locale (pt_BR) catch the fix only where that locale is installed; the one
+//! with a stand-in `git` and the one on the source prove it anywhere.
 use crate::common;
 use common::*;
 use serde_json::json;
@@ -48,6 +50,7 @@ fn six_tasks_of_one_repo_bringing_main_in_at_the_same_moment_all_get_it() {
 #[test]
 fn a_remote_main_not_called_main_and_never_named_here_is_asked_of_the_remote_and_kept_up_with() {
     let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    let _locale = foreign_locale(&w);
     // origin's main branch is trunk, and this clone was never told (a remote added by hand: no origin/HEAD)
     let bare = w.base.join("origin.git");
     git(&w.root, &["push", "-q", "origin", "main:trunk"]);
@@ -111,6 +114,7 @@ fn a_finished_turn_whose_remote_cannot_be_reached_at_all_waits_before_its_push_a
 #[test]
 fn a_merge_that_cannot_fetch_main_waits_as_behind_main_and_is_not_failed_and_goes_on_once_the_remote_answers() {
     let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    let _locale = foreign_locale(&w);
     let id = to_approval(&w, "Approved");
     // main cannot be fetched now, pushing still works
     let (bare, gone) = (w.base.join("origin.git").display().to_string(), w.base.join("gone.git").display().to_string());
@@ -137,6 +141,7 @@ fn a_merge_that_cannot_fetch_main_waits_as_behind_main_and_is_not_failed_and_goe
 #[test]
 fn a_lock_file_left_in_the_way_is_named_in_plain_words_and_the_work_waits_behind_main_until_it_is_gone() {
     let w = world_with(Opts { repo: true, origin: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    let _locale = foreign_locale(&w);
     let id = to_approval(&w, "Locked");
     let lock = w.root.join(".git/refs/remotes/origin/main.lock");
     std::fs::write(&lock, "").unwrap();
@@ -179,4 +184,49 @@ fn git_2_53s_reference_already_exists_is_a_held_lock_only_when_its_lock_file_is_
     std::fs::remove_file(&lock).unwrap();
     git(&w.root, &["config", "--unset", "remote.origin.uploadpack"]);
     assert_eq!(sw::sync::sync_main(&t, t.s("worktree")).status, "merged");
+}
+
+/// Proves the fix without a locale installed: a `git` that answers in Portuguese unless both LC_ALL and LANGUAGE are C
+/// stands in for the real one, so the words the classifiers read are English only if the child was asked in C.
+#[test]
+fn git_cmd_sets_c_on_the_child_and_what_it_says_is_classified() {
+    use sw::store::fetch::{no_such_branch, unreachable};
+    use std::os::unix::fs::PermissionsExt;
+    let w = world_with(Opts { repo: true, ..Default::default() });
+    let before = std::env::var("LC_ALL").ok();
+    let bin = w.base.join("fake-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = "#!/bin/sh\nif [ \"$LC_ALL\" = C ] && [ \"$LANGUAGE\" = C ]; then c=\"fatal: couldn't find remote ref nope\"; n=\"fatal: unable to access 'https://x/': Could not resolve host: x\"; else c='fatal: nao foi possivel encontrar a referencia remota nope'; n='fatal: nao foi possivel resolver o host: x'; fi\nif [ \"$1\" = fetch ]; then echo \"$c\" >&2; else echo \"$n\" >&2; fi\nexit 128\n";
+    std::fs::write(bin.join("git"), script).unwrap();
+    std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    let (branch, net) = {
+        let _locale = foreign_locale(&w);
+        let _path = scoped_env(&w, &[("PATH", &path)]);
+        let said = |args: &[&str]| { let (status, out, err) = sw::store::repos::git_full(&w.root, args, 10000); assert_eq!(status, 128); format!("{out}{err}") };
+        let (a, b) = (said(&["fetch", "origin", "nope"]), said(&["ls-remote", "origin"]));
+        assert_eq!(std::env::var("LC_ALL").unwrap(), "pt_BR.UTF-8", "the board's own environment is left alone");
+        (a, b)
+    };
+    assert!(no_such_branch(&branch) && !unreachable(&branch), "{branch}");
+    assert!(unreachable(&net) && !no_such_branch(&net), "{net}");
+    assert_eq!(std::env::var("LC_ALL").ok(), before, "the guard gives the earlier locale back");
+}
+
+/// Every git child of the board is made by `git_cmd` (the 8 places that start one: git_out, git_full, fetch's quiet_git,
+/// flow's git_quiet, delegate's quiet_git, the ignored-files check, the branch-name check, the docs map): the program's
+/// own source names `Command::new("git")` once.
+#[test]
+fn only_git_cmd_starts_git() {
+    fn walk(d: &Path, hits: &mut Vec<String>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() { walk(&p, hits); } else if p.extension().is_some_and(|x| x == "rs") && std::fs::read_to_string(&p).unwrap().contains("Command::new(\"git\")") { hits.push(p.display().to_string()); }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut hits = vec![];
+    for d in ["crates", "src"] { walk(&root.join(d), &mut hits); }
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert!(hits[0].ends_with("crates/core/src/store/repos.rs"), "{hits:?}");
 }

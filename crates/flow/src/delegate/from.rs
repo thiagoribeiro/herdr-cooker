@@ -7,7 +7,7 @@ use crate::json::*;
 use crate::runner::Guard;
 use crate::store::failures::failure_patch;
 use crate::store::fetch;
-use crate::store::repos::git_out;
+use crate::store::repos::{git_cmd, git_out};
 use crate::store::settings::from::named;
 use crate::store::settings::lookup::setting_text;
 use std::path::Path;
@@ -16,7 +16,7 @@ use std::process::{Command, Stdio};
 /// How long a start waits for origin to give a named branch: never asking for a password.
 const FETCH_MS: u64 = 10000;
 fn quiet_git(root: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new("git");
+    let mut c = git_cmd();
     c.args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes").stdin(Stdio::null());
     c
 }

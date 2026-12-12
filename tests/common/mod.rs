@@ -28,6 +28,20 @@ pub struct World { pub base: PathBuf, pub root: PathBuf, pub fake: Rc<herdr::Fak
 #[derive(Default)]
 pub struct Opts { pub repo: bool, pub settings: Value, pub repo_settings: Option<Value>, pub origin: bool }
 pub fn git(cwd: &Path, a: &[&str]) -> String { worktrees::git(cwd, a).unwrap_or_else(|e| panic!("git {a:?}: {e}")) }
+/// Environment variables changed for a while: the earlier values come back when it is dropped, also on a panic.
+pub struct Scoped(Vec<(&'static str, Option<std::ffi::OsString>)>);
+impl Drop for Scoped { fn drop(&mut self) { for (k, v) in self.0.drain(..).rev() { match v { Some(v) => set(k, &v.to_string_lossy()), None => unsafe { std::env::remove_var(k) } } } } }
+/// Sets variables for the world's test. The world holds the one turn at the environment (`one_at_a_time`), so it is
+/// asked for: declare the guard after the world, and it is dropped first, while the turn is still held.
+pub fn scoped_env(_turn: &World, vars: &[(&'static str, &str)]) -> Scoped {
+    let g = Scoped(vars.iter().map(|(k, _)| (*k, std::env::var_os(k))).collect());
+    for (k, v) in vars { set(k, v); }
+    g
+}
+/// The board runs in Brazilian Portuguese: git's children still have to speak C (`git_cmd`). This alone proves the
+/// fix only where pt_BR is installed (git answers in English otherwise); `git_cmd_sets_c_on_the_child` is the proof
+/// that does not depend on the machine.
+pub fn foreign_locale(w: &World) -> Scoped { scoped_env(w, &[("LC_ALL", "pt_BR.UTF-8"), ("LANGUAGE", "pt_BR")]) }
 fn set(k: &str, v: &str) { unsafe { std::env::set_var(k, v) } }
 pub fn world() -> World { world_with(Opts { repo: true, ..Default::default() }) }
 pub fn world_with(o: Opts) -> World {
