@@ -6,11 +6,19 @@ use std::io::{Read, Write};
 
 /// A board that loads its new version keeps its screen: the new one draws over the old frame instead of clearing.
 pub const KEPT: &str = "HERDR_COOKER_KEPT_SCREEN";
+/// Whether this run was loaded by a board that kept its screen: said once by `take_kept`, used up by the first `enter`.
+static KEPT_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// First thing in `main`, before any thread starts (the environment is not safe to change after): reads `KEPT` and
+/// takes it out of the environment, so nothing this process starts inherits it. `enter` runs again later, with the
+/// board's threads alive, and only reads the flag.
+pub fn take_kept() {
+    KEPT_SCREEN.store(std::env::var(KEPT).as_deref() == Ok("1"), std::sync::atomic::Ordering::SeqCst);
+    unsafe { std::env::remove_var(KEPT); }
+}
 pub fn enter() -> std::io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = std::io::stdout();
-    if std::env::var(KEPT).as_deref() != Ok("1") { execute!(out, terminal::EnterAlternateScreen)?; }
-    unsafe { std::env::remove_var(KEPT); }
+    if !KEPT_SCREEN.swap(false, std::sync::atomic::Ordering::SeqCst) { execute!(out, terminal::EnterAlternateScreen)?; }
     execute!(out, cursor::Hide, event::EnableMouseCapture, event::EnableBracketedPaste)?;
     // The kitty keyboard protocol, where the terminal has it: shift+enter and alt+letter arrive as themselves.
     let _ = execute!(out, event::PushKeyboardEnhancementFlags(event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES));
