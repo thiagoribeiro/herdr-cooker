@@ -4,7 +4,7 @@ use super::values::nearest;
 use crate::err::{Error, Res};
 use crate::json::*;
 use std::collections::HashMap;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::Mutex;
 
 pub const PLACEHOLDERS: [&str; 3] = ["n", "slug", "key"];
@@ -16,7 +16,7 @@ static SAID: Mutex<Option<HashMap<String, bool>>> = Mutex::new(None);
 /// is kept: git runs once per name.
 pub fn git_takes(name: &str) -> bool {
     if let Some(&ok) = SAID.lock().unwrap().as_ref().and_then(|m| m.get(name)) { return ok; }
-    let ok = !name.is_empty() && Command::new("git").args(["check-ref-format", "--branch", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+    let ok = !name.is_empty() && crate::store::repos::git_cmd().args(["check-ref-format", "--branch", name]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .status().map(|s| s.success()).unwrap_or(false);
     SAID.lock().unwrap().get_or_insert_with(HashMap::new).insert(name.to_string(), ok);
     ok

@@ -1,11 +1,10 @@
 //! The map of where things live: which file holds what, each line the first sentence of the comment at the top of that
 //! file, folder by folder, and the list of pages in docs/. Written in your own folder only (never in git), printed by
 //! `herdr-cooker docs --where [folder]`.
-use std::process::Command;
 
 pub const WHERE: &str = "docs/where-things-live.md";
 fn tracked(dirs: &[&str]) -> Result<Vec<String>, String> {
-    let o = Command::new("git").arg("-C").arg(super::root()).args(["ls-files", "--cached", "--others", "--exclude-standard", "--"]).args(dirs).output().map_err(|e| format!("git ls-files failed: {e}"))?;
+    let o = crate::store::repos::git_cmd().arg("-C").arg(super::root()).args(["ls-files", "--cached", "--others", "--exclude-standard", "--"]).args(dirs).output().map_err(|e| format!("git ls-files failed: {e}"))?;
     if !o.status.success() { return Err(format!("git ls-files failed: {}", String::from_utf8_lossy(&o.stderr))); }
     let mut v: Vec<String> = String::from_utf8_lossy(&o.stdout).lines().filter(|f| !f.is_empty() && super::exists(f)).map(String::from).collect();
     v.sort();

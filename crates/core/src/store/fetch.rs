@@ -3,12 +3,12 @@
 //! after this one asked is taken as this one's, a passing blip is tried again, and what git said is put in plain words.
 use super::files::{base64url, read_obj, with_lock_wait, write_json};
 use super::marks::stamp_file;
-use super::repos::{git_out, primary_root};
+use super::repos::{git_cmd, git_out, primary_root};
 use crate::clock::now;
 use crate::err::{Error, Res};
 use crate::json::*;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// How long one fetch may take, and how many times a passing failure is tried.
 const FETCH_MS: u64 = 60000;
@@ -29,7 +29,7 @@ pub fn with_repo_lock<T>(dir: &Path, f: impl FnOnce() -> Res<T>) -> Res<T> {
 }
 /// `git <args>` that talks to origin: never asks for a password, and stops after `ms`.
 pub fn quiet_git(dir: &Path, args: &[&str], ms: u64) -> Result<String, String> {
-    let child = Command::new("git").args(args).current_dir(dir).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+    let child = git_cmd().args(args).current_dir(dir).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
     match child.map_err(|e| e.to_string()).and_then(|c| crate::herdr::cli::wait_with_timeout(c, ms).map_err(|e| if e.code == "timeout" { format!("origin did not answer within {} seconds", ms / 1000) } else { e.message })) {
         Ok(r) if r.status == 0 => Ok(r.stdout.trim().to_string()),
         Ok(r) => Err([r.stderr.trim(), r.stdout.trim()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")),

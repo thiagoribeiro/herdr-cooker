@@ -3,7 +3,7 @@ use crate::clock::now;
 use crate::err::Res;
 use crate::json::*;
 use crate::store::files::{data_dir, read_obj, read_text, write_json};
-use crate::store::repos::{folder_of, git_out, stopped};
+use crate::store::repos::{folder_of, git_cmd, git_out, stopped};
 use crate::store::tasks::{update_wait, Change, Task};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -38,7 +38,7 @@ pub fn pr_number(pr: &str) -> String { pr.split("/pull/").nth(1).map(|r| r.chars
 pub const CHECK_BAD: [&str; 7] = ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "STALE"];
 pub const CHECK_GOOD: [&str; 3] = ["SUCCESS", "NEUTRAL", "SKIPPED"];
 fn git_quiet(root: &Path, args: &[&str]) -> Res<String> {
-    let out = Command::new("git").args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).output()?;
+    let out = git_cmd().args(args).current_dir(root).env("GIT_TERMINAL_PROMPT", "0").stdin(Stdio::null()).output()?;
     if !out.status.success() { crate::fail!("{}", String::from_utf8_lossy(&out.stderr).trim()); }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
