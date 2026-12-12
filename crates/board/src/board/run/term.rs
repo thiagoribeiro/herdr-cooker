@@ -15,10 +15,12 @@ pub fn take_kept() {
     KEPT_SCREEN.store(std::env::var(KEPT).as_deref() == Ok("1"), std::sync::atomic::Ordering::SeqCst);
     unsafe { std::env::remove_var(KEPT); }
 }
+/// Whether the screen of the board that reloaded is still kept: true once, for the first `enter`.
+pub fn screen_kept() -> bool { KEPT_SCREEN.swap(false, std::sync::atomic::Ordering::SeqCst) }
 pub fn enter() -> std::io::Result<()> {
     terminal::enable_raw_mode()?;
     let mut out = std::io::stdout();
-    if !KEPT_SCREEN.swap(false, std::sync::atomic::Ordering::SeqCst) { execute!(out, terminal::EnterAlternateScreen)?; }
+    if !screen_kept() { execute!(out, terminal::EnterAlternateScreen)?; }
     execute!(out, cursor::Hide, event::EnableMouseCapture, event::EnableBracketedPaste)?;
     // The kitty keyboard protocol, where the terminal has it: shift+enter and alt+letter arrive as themselves.
     let _ = execute!(out, event::PushKeyboardEnhancementFlags(event::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES));

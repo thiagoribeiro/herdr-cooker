@@ -43,6 +43,9 @@ fn real_programs_the_door_shows_the_socket_of_the_web_ui_without_touching_the_en
     assert_eq!(current_socket(), "/tmp/web-b/herdr.sock");
     door.stop();
     // a herdr that is started gets it through its own environment; a socket named by the caller wins
+    // …and so does a loose job the page server starts (the web board's actions run as such)
+    let envs = |c: &std::process::Command| c.get_envs().find(|(k, _)| *k == "HERDR_SOCKET_PATH").and_then(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()));
+    assert_eq!(envs(&sw::housekeeping::loose(&["version"])), Some("/tmp/web-b/herdr.sock".into()));
     sw::herdr::cli::set_fake(None);
     let bin = w.base.join("herdr-says");
     std::fs::write(&bin, "#!/bin/sh\necho \"$HERDR_SOCKET_PATH\"\n").unwrap();
@@ -54,4 +57,18 @@ fn real_programs_the_door_shows_the_socket_of_the_web_ui_without_touching_the_en
     show_socket("");
     assert_eq!(said(None), own, "with none shown the child has the environment's");
     assert_eq!(std::env::var("HERDR_SOCKET_PATH").unwrap(), own);
+    assert_eq!(envs(&sw::housekeeping::loose(&["version"])), None);
+}
+
+#[test]
+fn a_reloaded_board_keeps_its_screen_once_and_the_variable_is_not_left_to_what_it_starts() {
+    let _w = world();
+    let kept = sw::board::run::term::KEPT;
+    unsafe { std::env::set_var(kept, "1") };
+    sw::board::run::term::take_kept();
+    assert!(std::env::var_os(kept).is_none());
+    assert!(sw::board::run::term::screen_kept(), "the first enter draws over the old frame");
+    assert!(!sw::board::run::term::screen_kept(), "a later enter takes the screen again");
+    sw::board::run::term::take_kept();
+    assert!(!sw::board::run::term::screen_kept(), "not reloaded: the screen is taken");
 }

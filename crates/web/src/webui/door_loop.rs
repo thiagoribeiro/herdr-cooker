@@ -50,11 +50,10 @@ fn open(door: &Arc<Door>, wants: &[(u16, u32)]) -> Option<Open> {
 }
 fn shut(o: &Open) { o.on.store(false, Ordering::SeqCst); let _ = TcpStream::connect(("127.0.0.1", o.port)); }
 /// The front door's loop, one look at a time: what it has open, and the port it had (a test takes the looks itself).
-/// `socket`: the herdr the web UI shows, as the last look found it; the rest of the process is told through `show_socket`.
-pub struct DoorLoop { door: Arc<Door>, server: Option<Open>, saved: u16, socket: String }
+pub struct DoorLoop { door: Arc<Door>, server: Option<Open>, saved: u16 }
 impl Default for DoorLoop { fn default() -> Self { Self::new() } }
 impl DoorLoop {
-    pub fn new() -> Self { DoorLoop { door: Arc::new(Door::default()), server: None, socket: String::new(), saved: read_json(&door_file()).unwrap_or(Value::Null).i("port") as u16 } }
+    pub fn new() -> Self { DoorLoop { door: Arc::new(Door::default()), server: None, saved: read_json(&door_file()).unwrap_or(Value::Null).i("port") as u16 } }
     /// The port it listens on, while it is open.
     pub fn port(&self) -> Option<u16> { self.server.as_ref().map(|o| o.port) }
     fn write(port: u16, to: &Option<WebUi>) { let mut m = marker(); m.put("port", port); m.put("to", to.as_ref().map(|w| json!({ "host": w.host, "port": w.port })).unwrap_or(Value::Null)); m.put("version", VERSION); let _ = write_json(&door_file(), &Value::Object(m)); }
@@ -63,7 +62,7 @@ impl DoorLoop {
         let before = self.door.to.lock().unwrap().clone();
         let to = self.door.find();
         // The board shows the herdr the web UI shows (find.rs says which), also when the web UI moves to another one.
-        if let Some(w) = to.as_ref().filter(|w| !w.socket.is_empty() && w.socket != self.socket) { self.socket = w.socket.clone(); crate::herdr::cli::show_socket(&self.socket); }
+        if let Some(w) = to.as_ref().filter(|w| !w.socket.is_empty()) { crate::herdr::cli::show_socket(&w.socket); }
         match (&to, &self.server) {
             // The web UI is gone, or the board in it was turned off: its link goes back. On again, it asks for this port.
             (None, Some(o)) => { let _ = link::unlink(Some(o.port), before.as_ref().map(|w| w.port)); self.saved = o.port; shut(o); self.server = None; *self.door.linked.lock().unwrap() = String::new(); let _ = write_json(&door_file(), &json!({})); }

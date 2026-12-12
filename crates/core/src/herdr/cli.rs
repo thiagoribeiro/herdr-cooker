@@ -40,6 +40,9 @@ fn config_home() -> PathBuf { std::env::var("XDG_CONFIG_HOME").ok().filter(|s| !
 static SHOWN: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 /// Said by the front door's loop at each look; empty: none shown. One door to a process; a second one (a test) shares it.
 pub fn show_socket(socket: &str) { *SHOWN.write().unwrap_or_else(|e| e.into_inner()) = socket.to_string(); }
+/// A program the page server starts that talks to herdr (a job, a herdr command) gets the shown socket in its own
+/// environment; one a caller gives its own socket sets it after this, and wins.
+pub fn hand_socket(c: &mut Command) { if let Some(s) = shown() { c.env("HERDR_SOCKET_PATH", s); } }
 fn shown() -> Option<String> { Some(SHOWN.read().unwrap_or_else(|e| e.into_inner()).clone()).filter(|s| !s.is_empty()) }
 /// The session a plain command talks to: the one the front door shows, else the pane it runs in, else the default session.
 pub fn current_socket() -> String {
@@ -83,7 +86,7 @@ pub fn launch(socket: Option<&str>, args: &[String], input: &str, timeout_ms: u6
     c.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // Never let the caller's own pane leak in as an implicit target: every command names its pane.
     for k in ["HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_SESSION"] { c.env_remove(k); }
-    if let Some(s) = socket.map(String::from).or_else(shown) { c.env("HERDR_SOCKET_PATH", s); }
+    match socket { Some(s) => { c.env("HERDR_SOCKET_PATH", s); } None => hand_socket(&mut c) }
     let mut child = c.spawn().map_err(|e| if e.kind() == std::io::ErrorKind::NotFound { herr("herdr_missing", "The herdr program was not found.") } else { herr("spawn_failed", e.to_string()) })?;
     if let Some(mut si) = child.stdin.take() { let _ = si.write_all(input.as_bytes()); }
     wait_with_timeout(child, timeout_ms)
