@@ -39,8 +39,14 @@ pub fn signal(pid: i64, sig: i32) -> bool {
 /// Does the process still run? A zombie that only waits for its parent to read it does not.
 pub fn running(pid: i64) -> bool {
     if let Some(a) = super::cli::fake().and_then(|f| f.alive(pid)) { return a; }
-    if !crate::store::files::pid_alive(pid) { return false; }
-    !std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rfind(')').map(|i| s[i + 2..].starts_with('Z'))).unwrap_or(false)
+    use crate::store::procid::{inspect, Seen};
+    match inspect(pid) { Seen::Info(i) => !i.zombie, Seen::Denied => true, Seen::None => false }
+}
+/// The same, only if the process still has the `start` it had when it was first looked at (`proc_start`): not another
+/// that took its number since, and not one that cannot be looked at.
+pub fn signal_same(pid: i64, start: &Option<String>, sig: i32) -> bool {
+    let fake = super::cli::fake().is_some_and(|f| f.alive(pid).is_some());
+    (fake || (start.is_some() && crate::store::procid::proc_start(pid) == *start)) && signal(pid, sig)
 }
 /// A process's command line, where the system tells (`ps`).
 pub fn command(pid: i64) -> Option<String> {

@@ -209,10 +209,7 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
 pub fn stop_dispatch(id: &str) {
     use crate::store::inbox::{clear_dispatch, get_dispatch};
     if let Some(d) = get_dispatch(id) {
-        if crate::store::files::marker_alive(&json!({ "pid": d.at("pid"), "start": d.at("pidStart") })) {
-            let pid = d.i("pid") as i32;
-            unsafe { if libc::kill(-pid, libc::SIGTERM) != 0 { libc::kill(pid, libc::SIGTERM); } }
-        }
+        crate::store::procid::signal_marker(&json!({ "pid": d.at("pid"), "start": d.at("pidStart") }), libc::SIGTERM, true);
     }
     clear_dispatch(id);
 }

@@ -4,7 +4,8 @@
 //! (take_over.rs: `Sys`).
 use super::Sys;
 use crate::json::*;
-use crate::store::files::{marker_alive, pid_alive, read_json};
+use crate::store::files::read_json;
+use crate::store::procid::{life, signal_marker, Life};
 use std::path::Path;
 
 pub struct Live;
@@ -17,9 +18,9 @@ fn old_program(pid: i64, old: &str) -> bool {
     let this = std::fs::canonicalize(crate::store::files::bin()).ok();
     Path::new(prog).file_name().map(|n| n.to_string_lossy().starts_with(old)).unwrap_or(false) && std::fs::canonicalize(prog).ok() != this
 }
-fn stop(pid: i64) {
-    unsafe { libc::kill(pid as i32, libc::SIGTERM); }
-    for n in 0..60 { if !pid_alive(pid) { return; } if n == 40 { unsafe { libc::kill(pid as i32, libc::SIGKILL); } } crate::clock::sleep_ms(50); }
+fn stop(m: &Value) {
+    signal_marker(m, libc::SIGTERM, false);
+    for n in 0..60 { if life(m) == Life::Gone { return; } if n == 40 { signal_marker(m, libc::SIGKILL, false); } crate::clock::sleep_ms(50); }
 }
 impl Sys for Live {
     fn launcher(&self) -> Option<String> { std::fs::read_to_string(crate::flow::send::shim()).ok() }
@@ -28,8 +29,8 @@ impl Sys for Live {
         for (file, what) in [("keeper.json", "keeper"), ("serve.json", "page server"), ("front-door.json", "page server")] {
             let Some(v) = read_json(&data.join(file)) else { continue };
             let pid = v.i("pid");
-            if pid <= 1 || stopped.iter().any(|(p, _)| *p == pid) || !marker_alive(&v) || !old_program(pid, old) { continue; }
-            stop(pid);
+            if pid <= 1 || stopped.iter().any(|(p, _)| *p == pid) || life(&v) != Life::Alive || !old_program(pid, old) { continue; }
+            stop(&v);
             stopped.push((pid, what));
         }
         let mut said: Vec<String> = stopped.into_iter().map(|(_, w)| w.to_string()).collect();
