@@ -51,8 +51,8 @@ fn a_named_branch_is_fetched_on_every_start_and_the_worktree_starts_from_it() {
 
 #[test]
 fn an_unknown_branch_or_no_remote_is_refused_with_the_reason_merge_pr_off_is_not() {
-    foreign_locale();
     let w = pr_world();
+    let _locale = foreign_locale(&w);
     from("nope");
     refused(&started(&w, "Nowhere"), "origin has no branch nope");
     they_push(&w, "develop", "d.txt", "one\n");
