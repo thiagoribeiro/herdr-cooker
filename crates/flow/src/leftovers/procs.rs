@@ -69,11 +69,12 @@ pub fn stop_in(dir: &Path) -> usize {
 }
 /// End processes: asked to end, then, a few seconds on, ended. Those that still run.
 pub fn end(pids: &[i32]) -> Vec<i32> {
+    let starts: Vec<Option<String>> = pids.iter().map(|p| crate::store::procid::proc_start(*p as i64)).collect(); // who they are, before the first signal
     for sig in [libc::SIGTERM, libc::SIGKILL] {
-        let left: Vec<i32> = pids.iter().copied().filter(|p| !ended(*p)).collect();
+        let left: Vec<(i32, &Option<String>)> = pids.iter().copied().zip(&starts).filter(|(p, _)| !ended(*p)).collect();
         if left.is_empty() { break; }
-        for p in &left { crate::herdr::procs::signal(*p as i64, sig); }
-        for _ in 0..30 { if left.iter().all(|p| ended(*p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
+        for (p, start) in &left { crate::herdr::procs::signal(&serde_json::json!({ "pid": p, "start": start }), sig); }
+        for _ in 0..30 { if left.iter().all(|(p, _)| ended(*p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
     }
     pids.iter().copied().filter(|p| !ended(*p)).collect()
 }

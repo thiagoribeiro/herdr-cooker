@@ -90,11 +90,33 @@ fn what_a_line_says_still_runs_names_only_what_still_does() {
         (row.t("msg"), d.at("stillRunning").clone())
     };
     assert_eq!(says(), ("Merged. Still running, end it yourself: sleep 60 (pid 3), in /x. Still running, end it yourself: node a.js (pid 2), in /x; sleep 600, which would not end.".into(), json!(["node a.js (pid 2), in /x", "sleep 600, which would not end"])));
-    sw::herdr::procs::signal(3, 15);
+    sw::herdr::procs::signal(&json!({ "pid": 3 }), 15);
     assert_eq!(says(), ("Merged. Still running, end it yourself: node a.js (pid 2), in /x; sleep 600, which would not end.".into(), json!(["node a.js (pid 2), in /x", "sleep 600, which would not end"])));
-    sw::herdr::procs::signal(2, 15);
+    sw::herdr::procs::signal(&json!({ "pid": 2 }), 15);
     assert_eq!(says(), ("Merged. Still running, end it yourself: sleep 600, which would not end.".into(), json!(["sleep 600, which would not end"])));
     sw::store::tasks::update(&id, |t| { t.put("msg", "Still running, end it yourself: vim (pid 999991), in /x. Merged."); t.put("stillRunning", json!(["vim (pid 999991), in /x"])); Ok(sw::store::tasks::Change::Write) }).unwrap();
     assert_eq!(says(), ("Merged.".into(), Value::Null));
     assert!(task(&id).t("msg").contains("Still running"), "what is saved is left as it was");
+}
+
+#[test]
+fn a_clear_never_signals_a_runner_marker_that_is_not_the_runner_s_and_names_no_zombie_as_running() {
+    let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    let id = to_approval(&w, "Foreign");
+    let mut other = Command::new("sleep").arg("60").spawn().unwrap();
+    let mark = |start: Value| json!({ "pid": other.id(), "start": start, "started": sw::clock::now() });
+    sw::store::tasks::update(&id, |t| { t.put("runner", mark(json!("l1:not-this-boot:1"))); Ok(sw::store::tasks::Change::Write) }).unwrap();
+    let _ = archive::clear(&id);
+    assert!(other.try_wait().unwrap().is_none(), "a clear ended a process that is not the runner");
+    let _ = other.kill(); let _ = other.wait();
+    // A dev server that ended but waits for its parent to read it is no longer named as running.
+    let mut zombie = Command::new("sh").args(["-c", "exit 0"]).spawn().unwrap();
+    while !matches!(sw::store::procid::inspect(zombie.id() as i64), sw::store::procid::Seen::Info(i) if i.zombie) { std::thread::yield_now(); }
+    w.script(json!({ "worker": [{ "files": { "g.txt": "x\n" }, "commit": "g", "note": "Did it." }] }));
+    let id = to_approval(&w, "Zombie");
+    let msg = format!("Merged. Still running, end it yourself: sh (pid {}), in /x.", zombie.id());
+    sw::store::tasks::update(&id, |t| { t.put("msg", msg.as_str()); t.put("stillRunning", json!([format!("sh (pid {}), in /x", zombie.id())])); Ok(sw::store::tasks::Change::Write) }).unwrap();
+    let row = sw::flow::live::board(true).into_iter().find(|r| r.s("id") == id).unwrap();
+    assert_eq!(row.t("msg"), "Merged.", "{row:?}");
+    zombie.wait().unwrap();
 }

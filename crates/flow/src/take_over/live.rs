@@ -4,22 +4,17 @@
 //! (take_over.rs: `Sys`).
 use super::Sys;
 use crate::json::*;
-use crate::store::files::{marker_alive, pid_alive, read_json};
+use crate::store::files::read_json;
+use crate::store::old_installs::program::signalable;
+use crate::store::procid::{life, signal_marker, Life};
 use std::path::Path;
 
 pub struct Live;
-/// The program a process runs is the older one's (its file is named `old…`), and not this very program: only those
-/// are stopped.
-fn old_program(pid: i64, old: &str) -> bool {
-    let Ok(o) = std::process::Command::new("ps").args(["-p", &pid.to_string(), "-o", "args="]).output() else { return false };
-    let args = String::from_utf8_lossy(&o.stdout);
-    let prog = args.split_whitespace().next().unwrap_or("");
-    let this = std::fs::canonicalize(crate::store::files::bin()).ok();
-    Path::new(prog).file_name().map(|n| n.to_string_lossy().starts_with(old)).unwrap_or(false) && std::fs::canonicalize(prog).ok() != this
-}
-fn stop(pid: i64) {
-    unsafe { libc::kill(pid as i32, libc::SIGTERM); }
-    for n in 0..60 { if !pid_alive(pid) { return; } if n == 40 { unsafe { libc::kill(pid as i32, libc::SIGKILL); } } crate::clock::sleep_ms(50); }
+/// End it: asked to, and a moment on, forced. False: it could not be signalled.
+fn stop(m: &Value) -> bool {
+    if !signal_marker(m, libc::SIGTERM, false) { return false; }
+    for n in 0..60 { if life(m) == Life::Gone { break; } if n == 40 { signal_marker(m, libc::SIGKILL, false); } crate::clock::sleep_ms(50); }
+    true
 }
 impl Sys for Live {
     fn launcher(&self) -> Option<String> { std::fs::read_to_string(crate::flow::send::shim()).ok() }
@@ -28,9 +23,8 @@ impl Sys for Live {
         for (file, what) in [("keeper.json", "keeper"), ("serve.json", "page server"), ("front-door.json", "page server")] {
             let Some(v) = read_json(&data.join(file)) else { continue };
             let pid = v.i("pid");
-            if pid <= 1 || stopped.iter().any(|(p, _)| *p == pid) || !marker_alive(&v) || !old_program(pid, old) { continue; }
-            stop(pid);
-            stopped.push((pid, what));
+            if pid <= 1 || stopped.iter().any(|(p, _)| *p == pid) { continue; }
+            if signalable(&v, old).is_some_and(|m| stop(&m)) { stopped.push((pid, what)); }
         }
         let mut said: Vec<String> = stopped.into_iter().map(|(_, w)| w.to_string()).collect();
         said.dedup();
