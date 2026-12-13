@@ -248,7 +248,8 @@ pub fn home_at_start(cmd: &str) {
     if std::env::var("HERDR_COOKER_INLINE").as_deref() == Ok("1") { return; }
     let (home, env) = (user_home(), env_now());
     let r = move_home(&home, &env, &bin(), None, 3000, &swap_now);
-    // Not moved: this run works on those folders where they are, as it did before.
+    // Not moved: this run works on those folders where they are, as it did before. (Startup only: the main thread, before
+    // the command starts any thread, so the environment is safe to change.)
     for x in &r.stay { unsafe { std::env::set_var(x.key, &x.from); } }
     if QUIET.contains(&cmd) || unsafe { libc::isatty(2) } == 0 { return; }
     let line = move_note(&home, &env);

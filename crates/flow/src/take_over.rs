@@ -150,5 +150,6 @@ pub fn at_start(cmd: &str) {
     let p = places(&home, &env);
     if !due(&p) { return; }
     let r = take_over(&p, &env, &live::Live, false, 3000, &swap_now);
+    // Startup only: the main thread, before the command starts any thread, so the environment is safe to change.
     if let Some(h) = r.stay { unsafe { std::env::set_var("HERDR_COOKER_HOME", h) }; }
 }

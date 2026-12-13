@@ -46,6 +46,7 @@ pub fn spawn_runner(job: &str, id: &str, extra: &[&str]) -> u32 {
     let mut c = Command::new(bin());
     c.arg("run").arg(job).arg(id).args(extra).current_dir(data_dir()).stdin(Stdio::null());
     for k in DROP_ENV { c.env_remove(k); }
+    crate::herdr::cli::hand_socket(&mut c); // the web board's jobs work on the herdr the web UI shows (webui/door_loop.rs)
     match log { Ok(f) => { let f2 = f.try_clone().ok(); c.stdout(f); if let Some(f2) = f2 { c.stderr(f2); } } Err(_) => { c.stdout(Stdio::null()).stderr(Stdio::null()); } }
     detach(&mut c);
     start_reaped(&mut c)

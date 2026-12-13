@@ -43,6 +43,7 @@ macro_rules! talk {
         mod web_door_keep;
         mod web_door_more;
         mod web_door_rest;
+        mod web_door_socket;
         mod web_far;
         mod web_keyboard;
         mod web_link;
