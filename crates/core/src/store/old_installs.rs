@@ -5,6 +5,7 @@
 //! becomes ~/.herdr-cooker too (old_installs/board.rs). docs/old-installs.md has the story.
 pub mod board;
 pub mod legacy;
+pub mod program;
 pub mod superwork;
 
 use super::files::{marker, marker_alive, read_json};

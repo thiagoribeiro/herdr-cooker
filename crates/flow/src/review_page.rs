@@ -6,13 +6,13 @@ pub mod render;
 pub use render::{render_review_page, select_evidence, web_url, REVIEW_FILE};
 
 use crate::json::*;
-use crate::store::files::{artifacts_dir, bin, data_dir, pid_alive, proc_start, read_json, write_json};
+use crate::store::files::{artifacts_dir, bin, data_dir, marker_alive, proc_start, read_json, write_json};
 use crate::store::tasks::Task;
 use std::path::Path;
 use std::sync::OnceLock;
 
 fn serve_file() -> std::path::PathBuf { data_dir().join("serve.json") }
-fn server_alive(info: &Value) -> bool { info.b("pid") && pid_alive(info.i("pid")) && (!info.b("start") || proc_start(info.i("pid")).as_deref() == Some(info.s("start"))) }
+fn server_alive(info: &Value) -> bool { info.b("pid") && marker_alive(info) }
 /// The page server that runs now ({pid, port}), or None.
 pub fn server_info() -> Option<Value> { read_json(&serve_file()).filter(|i| server_alive(i) && i.b("port")) }
 pub fn ensure_server() -> Value {

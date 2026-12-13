@@ -31,16 +31,18 @@ pub fn wiring(pid: i64, group: &[i64]) -> Wiring {
 }
 pub fn real_wired_to(pid: i64, group: &[i64]) -> Option<bool> { real_wiring(pid, group).wired() }
 pub fn real_wiring(pid: i64, group: &[i64]) -> Wiring { if cfg!(target_os = "linux") { linux(pid, group) } else { lsof(pid, group) } }
-/// Ask a process to end (`sig`): false where it cannot be (gone, another user's). A test's stand-in ends its own.
-pub fn signal(pid: i64, sig: i32) -> bool {
+/// Ask a process to end (`sig`), the one `{pid, start}` names: false where it cannot be (gone, another process now,
+/// not known for certain, another user's). A test's stand-in ends its own.
+pub fn signal(m: &serde_json::Value, sig: i32) -> bool {
+    let pid = m.get("pid").and_then(|p| p.as_i64()).unwrap_or(0);
     if let Some(f) = super::cli::fake() { if f.alive(pid).is_some() { f.kill(pid); return true; } }
-    pid > 1 && unsafe { libc::kill(pid as i32, sig) } == 0
+    crate::store::procid::signal_marker(m, sig, false)
 }
 /// Does the process still run? A zombie that only waits for its parent to read it does not.
 pub fn running(pid: i64) -> bool {
     if let Some(a) = super::cli::fake().and_then(|f| f.alive(pid)) { return a; }
-    if !crate::store::files::pid_alive(pid) { return false; }
-    !std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|s| s.rfind(')').map(|i| s[i + 2..].starts_with('Z'))).unwrap_or(false)
+    use crate::store::procid::{inspect, Seen};
+    match inspect(pid) { Seen::Info(i) => !i.zombie, Seen::Denied => true, Seen::None => false }
 }
 /// A process's command line, where the system tells (`ps`).
 pub fn command(pid: i64) -> Option<String> {

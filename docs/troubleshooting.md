@@ -129,6 +129,10 @@ agent and answer it there.
 **An agent asked a question in plain words and stopped**: the board takes that as finished and reviews it. Reply to the
 agent, and it goes on ([an agent that waits for you](waiting-for-you.md)).
 
+**A runner the board cannot tell for sure** (a marker from an older version, or a process it may not look at): it is
+taken as still running, so nothing is restarted over it, and it is never sent a signal. It reads as gone once its process
+ends. A process whose start does not match its marker (a reused pid, another boot) is gone, and is never signalled either.
+
 ## A task is stalled
 
 The board looks for a task that stopped moving by fixed rules, with no model and no tokens spent. Each one is said first

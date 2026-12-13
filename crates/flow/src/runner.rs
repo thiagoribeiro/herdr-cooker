@@ -60,7 +60,7 @@ pub fn spawn_claimed(job: &str, id: &str, extra: &[&str]) -> bool {
         if runner_alive(t) { return Ok(Change::Keep); }
         let pid = spawn_runner(job, id, extra) as i64;
         // In a test the job runs later in this very process.
-        let mut m = if inline() { marker() } else if pid > 0 { obj(json!({ "pid": pid, "start": proc_start(pid), "started": crate::clock::now() })) } else { return Ok(Change::Keep) };
+        let mut m = if inline() { marker() } else if pid > 0 { marker_of(pid) } else { return Ok(Change::Keep) };
         m.put("job", job);
         t.put("runner", m);
         started = true;

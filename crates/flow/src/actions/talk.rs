@@ -12,7 +12,6 @@ use crate::json::*;
 use crate::limits::run::granted;
 use crate::runner::{runner_alive, spawn_runner};
 use crate::store::attempts::attempts_of;
-use crate::store::files::marker_alive;
 use crate::store::handovers::fresh_list;
 use crate::store::inbox::queue_text;
 use crate::store::tasks::{assert_unarchived, find, get, update, Change, Task};
@@ -121,10 +120,7 @@ pub fn rearm(t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()>
 }
 fn kill_runner(t: &Task) {
     let r = t.at("runner");
-    if r.is_object() && r.i("pid") != std::process::id() as i64 && marker_alive(r) {
-        let pid = r.i("pid") as i32;
-        unsafe { if libc::kill(-pid, libc::SIGTERM) != 0 { libc::kill(pid, libc::SIGTERM); } }
-    }
+    crate::store::procid::signal_marker(r, libc::SIGTERM, true);
 }
 /// Stop: the stage is set first and the pane's state_change_seq recorded, then the interrupt key is sent, so a late
 /// hook cannot undo the stop; then what the agent started is ended, the agent kept (stop_ends.rs): `msg` says what went,

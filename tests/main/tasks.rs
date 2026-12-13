@@ -36,5 +36,6 @@ macro_rules! tasks {
         mod lifecycle;
         mod lifecycle_more;
         mod lifecycle_popups;
+        mod procid;
     };
 }

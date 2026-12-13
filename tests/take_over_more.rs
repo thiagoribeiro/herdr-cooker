@@ -151,7 +151,9 @@ fn real_programs_herdr_superworks_own_processes_are_stopped_and_no_other() {
     assert_eq!(up, "up\n");
     let mut other = std::process::Command::new("/bin/sleep").arg("30").spawn().unwrap();
     let mark = |c: &std::process::Child| { let pid = c.id() as i64; serde_json::json!({ "pid": pid, "start": sw::store::files::proc_start(pid) }).to_string() };
-    put(&data.join("keeper.json"), &mark(&keeper));
+    // As an old keeper wrote it: the tick alone, which names no boot.
+    let tick = sw::store::files::proc_start(pid as i64).unwrap().rsplit(':').next().unwrap().to_string();
+    put(&data.join("keeper.json"), &serde_json::json!({ "pid": pid, "start": if cfg!(target_os = "macos") { serde_json::Value::Null } else { tick.into() } }).to_string());
     put(&data.join("serve.json"), &mark(&other)); // whatever runs under that number now is not herdr-superwork's
     let reaped = std::thread::spawn(move || { let mut k = keeper; k.wait().unwrap() }); // as its own parent would: it is gone once it ends
     let seen = String::from_utf8_lossy(&std::process::Command::new("ps").args(["-p", &pid.to_string(), "-o", "args="]).output().unwrap().stdout).into_owned();

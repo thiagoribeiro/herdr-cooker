@@ -112,20 +112,8 @@ pub fn pid_alive(pid: i64) -> bool {
     let r = unsafe { libc::kill(pid as libc::pid_t, 0) };
     r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
-/// A process marker is a pid plus that process's start time, so a pid reused after a reboot is not mistaken for it.
-pub fn proc_start(pid: i64) -> Option<String> {
-    let s = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let rest = &s[s.rfind(')')? + 2..];
-    rest.split(' ').nth(19).map(|x| x.to_string())
-}
-pub fn marker() -> Obj {
-    let pid = std::process::id() as i64;
-    obj(json!({ "pid": pid, "start": proc_start(pid), "started": now() }))
-}
-pub fn marker_alive(m: &Value) -> bool {
-    let (pid, start) = (m.i("pid"), m.t("start"));
-    pid > 0 && pid_alive(pid) && (start.is_empty() || proc_start(pid).as_deref() == Some(start.as_str()))
-}
+pub use super::procid::{marker_alive, marker_of, proc_start};
+pub fn marker() -> Obj { marker_of(std::process::id() as i64) }
 
 // ---- locks ---------------------------------------------------------------------------------------------------------
 // One kernel lock per name (flock), on a file of its own in data/locks. The kernel releases it when the process ends or
