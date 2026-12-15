@@ -49,7 +49,7 @@ pub fn worktree(t: &Obj) -> Option<PathBuf> {
 }
 /// Is the pane gone, as herdr says in so many words? A pane herdr cannot be asked about is not: it may hold yours.
 fn gone(api: &Herdr, pane: &str) -> bool { matches!(api.call(crate::herdr::cli::args(&["pane", "get", pane])), Err(e) if e.code == "pane_not_found") }
-/// A process in words, and the folder it runs in.
+/// A process in words, and the folder it runs in where the system tells (Linux: `/proc`; on macOS only the process).
 pub fn found_where(pid: i32) -> String {
     match std::fs::read_link(format!("/proc/{pid}/cwd")).ok() { Some(d) => format!("{}, in {}", found(pid as i64), d.display()), None => found(pid as i64) }
 }

@@ -9,22 +9,16 @@ use sw::store::procid::{inspect, judge, life, marker_alive, marker_of, signal_ma
 
 fn sleeper() -> Child { Command::new("sleep").arg("60").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap() }
 /// One that started in another tick (they are 10 ms apart on Linux: two spawned together can share one).
-fn another(a: &Child) -> Child { loop { let mut b = sleeper(); if start_of(&b) != start_of(a) { return b; } done(&mut b); } }
+fn another(a: &Child) -> Child { for _ in 0..500 { let mut b = sleeper(); if start_of(&b) != start_of(a) { return b; } done(&mut b); } panic!("no process ever started in another tick than {}", start_of(a)) }
 fn runs(c: &mut Child) -> bool { c.try_wait().unwrap().is_none() }
 fn done(c: &mut Child) { let _ = c.kill(); let _ = c.wait(); }
 fn start_of(c: &Child) -> String { sw::store::files::proc_start(c.id() as i64).unwrap() }
 fn mark(c: &Child, start: Value) -> Value { json!({ "pid": c.id(), "start": start }) }
-fn until(mut f: impl FnMut() -> bool) -> bool { let end = std::time::Instant::now() + std::time::Duration::from_secs(20); while std::time::Instant::now() < end { if f() { return true; } std::thread::sleep(std::time::Duration::from_millis(10)); } false }
 /// The same process's start as an older version wrote it: the tick alone.
 fn bare(start: &str) -> String { start.rsplit(':').next().unwrap().to_string() }
 fn never_signalled(m: &Value, c: &mut Child) {
     assert!(!signal_marker(m, libc::SIGTERM, false) && !signal_marker(m, libc::SIGKILL, true), "{m}");
     assert!(runs(c), "{m} ended it");
-}
-fn zombie() -> Child {
-    let c = Command::new("sh").args(["-c", "exit 0"]).spawn().unwrap();
-    assert!(until(|| matches!(inspect(c.id() as i64), Seen::Info(i) if i.zombie)), "it did not end");
-    c
 }
 
 #[test]

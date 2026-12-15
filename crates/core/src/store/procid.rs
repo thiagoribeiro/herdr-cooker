@@ -24,7 +24,15 @@ fn native(pid: i64) -> Option<Info> {
     let mut b: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
     let got = unsafe { libc::proc_pidinfo(pid as libc::c_int, libc::PROC_PIDTBSDINFO, 0, &mut b as *mut _ as *mut libc::c_void, size) };
-    (got == size).then(|| Info { start: format!("m1:{}.{:06}", b.pbi_start_tvsec, b.pbi_start_tvusec), zombie: b.pbi_status == libc::SZOMB, pgid: b.pbi_pgid as i32 })
+    (got == size).then(|| Info { start: format!("m1:{}.{:06}", b.pbi_start_tvsec, b.pbi_start_tvusec), zombie: b.pbi_status == libc::SZOMB, pgid: b.pbi_pgid as i32 }).or_else(|| zombie_by_ps(pid))
+}
+/// `proc_pidinfo` says nothing of a zombie (the process ended and waits for its parent to read it): `ps` does. It names no
+/// start or group, and a zombie is never signalled.
+#[cfg(target_os = "macos")]
+fn zombie_by_ps(pid: i64) -> Option<Info> {
+    if !super::files::pid_alive(pid) { return None; }
+    let out = std::process::Command::new("ps").args(["-o", "stat=", "-p", &pid.to_string()]).output().ok()?;
+    String::from_utf8_lossy(&out.stdout).trim_start().starts_with('Z').then(|| Info { start: String::new(), zombie: true, pgid: 0 })
 }
 #[cfg(not(target_os = "macos"))]
 fn native(pid: i64) -> Option<Info> {
