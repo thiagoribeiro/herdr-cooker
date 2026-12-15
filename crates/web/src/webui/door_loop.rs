@@ -61,13 +61,13 @@ impl DoorLoop {
     pub fn tick(&mut self) {
         let before = self.door.to.lock().unwrap().clone();
         let to = self.door.find();
+        // The board shows the herdr the web UI shows (find.rs says which), also when the web UI moves to another one.
+        if let Some(w) = to.as_ref().filter(|w| !w.socket.is_empty()) { crate::herdr::cli::show_socket(&w.socket); }
         match (&to, &self.server) {
             // The web UI is gone, or the board in it was turned off: its link goes back. On again, it asks for this port.
             (None, Some(o)) => { let _ = link::unlink(Some(o.port), before.as_ref().map(|w| w.port)); self.saved = o.port; shut(o); self.server = None; *self.door.linked.lock().unwrap() = String::new(); let _ = write_json(&door_file(), &json!({})); }
             (None, None) => {}
             (Some(w), None) => {
-                // The board shows the herdr the web UI shows (find.rs says which).
-                if !w.socket.is_empty() { unsafe { std::env::set_var("HERDR_SOCKET_PATH", &w.socket); } }
                 let mut wants = vec![];
                 if self.saved > 0 { wants.push((self.saved, 12)); }
                 wants.push((FIRST_PORT, 1)); wants.push((0, 1));

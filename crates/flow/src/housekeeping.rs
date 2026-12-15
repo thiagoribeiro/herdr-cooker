@@ -126,6 +126,7 @@ pub fn loose(a: &[&str]) -> std::process::Command {
     let mut c = Command::new(bin());
     c.args(a).current_dir(data_dir()).stdin(Stdio::null());
     for k in ["HERDR_PLUGIN_EVENT", "HERDR_PLUGIN_EVENT_JSON", "HERDR_PLUGIN_CONTEXT_JSON", "HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID"] { c.env_remove(k); }
+    crate::herdr::cli::hand_socket(&mut c);
     match std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join("jobs.log")) {
         Ok(f) => { let g = f.try_clone().ok(); c.stdout(f); if let Some(g) = g { c.stderr(g); } }
         Err(_) => { c.stdout(Stdio::null()).stderr(Stdio::null()); }
