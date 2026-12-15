@@ -14,17 +14,11 @@ fn runs(c: &mut Child) -> bool { c.try_wait().unwrap().is_none() }
 fn done(c: &mut Child) { let _ = c.kill(); let _ = c.wait(); }
 fn start_of(c: &Child) -> String { sw::store::files::proc_start(c.id() as i64).unwrap() }
 fn mark(c: &Child, start: Value) -> Value { json!({ "pid": c.id(), "start": start }) }
-fn until(mut f: impl FnMut() -> bool) -> bool { let end = std::time::Instant::now() + std::time::Duration::from_secs(20); while std::time::Instant::now() < end { if f() { return true; } std::thread::sleep(std::time::Duration::from_millis(10)); } false }
 /// The same process's start as an older version wrote it: the tick alone.
 fn bare(start: &str) -> String { start.rsplit(':').next().unwrap().to_string() }
 fn never_signalled(m: &Value, c: &mut Child) {
     assert!(!signal_marker(m, libc::SIGTERM, false) && !signal_marker(m, libc::SIGKILL, true), "{m}");
     assert!(runs(c), "{m} ended it");
-}
-fn zombie() -> Child {
-    let c = Command::new("sh").args(["-c", "exit 0"]).spawn().unwrap();
-    assert!(until(|| matches!(inspect(c.id() as i64), Seen::Info(i) if i.zombie)), "it did not end");
-    c
 }
 
 #[test]

@@ -11,6 +11,7 @@ pub mod herdr;
 pub mod opener;
 pub mod panes;
 pub mod pilot;
+pub mod procs;
 pub mod worktrees;
 
 use serde_json::{json, Value};
@@ -27,6 +28,7 @@ static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0
 pub struct World { pub base: PathBuf, pub root: PathBuf, pub fake: Rc<herdr::FakeHerdr>, pub gh: Rc<gh::FakeGh>, pub opener: Rc<opener::FakeOpener>, pub socket: String, _listen: Option<std::os::unix::net::UnixListener>, _one: MutexGuard<'static, ()> }
 #[derive(Default)]
 pub struct Opts { pub repo: bool, pub settings: Value, pub repo_settings: Option<Value>, pub origin: bool }
+pub use procs::{until, zombie};
 pub fn git(cwd: &Path, a: &[&str]) -> String { worktrees::git(cwd, a).unwrap_or_else(|e| panic!("git {a:?}: {e}")) }
 /// Environment variables changed for a while: the earlier values come back when it is dropped, also on a panic.
 pub struct Scoped(Vec<(&'static str, Option<std::ffi::OsString>)>);
