@@ -1,11 +1,17 @@
 # Runs the whole check (`npm run check -- --all`: build, made tables, the repo's rules, every test) on every push and
-# pull request, on Linux; and on macOS the check of the areas whose tests differ there: a plan writer's read-only mount,
-# made with `sandbox-exec` (plan_sandbox, its real_programs_ test refuses a write into the guarded folders for real;
-# plan_steps, macOS's own words when it cannot be made), a process's state read with `ps` (detached_jobs), locks taken
-# with the kernel's flock, macOS having no `flock` command (home_folder_more), `wc`'s padded count (finish_commit), a temp
-# folder whose path is a link (warm_start: /var is /private/var), a copied program that may need signing again
-# (take_over_more), and a machine name too long to show whole (the runners' own: coordinator_levels,
-# board_coordinators_inks). The whole check passed there once too, on the commit that brought these.
+# pull request, on Linux, in the C locale (the check pins it: scripts/run-tests.sh). Two more jobs run what that one
+# cannot see:
+# - `locales`: the Git messages' tests (workspace_from, sync_many: a missing remote branch, an unreachable origin) with
+#   the whole run in pt_BR.UTF-8 and again in C. The job fails when the machine has no pt_BR or git does not speak it:
+#   a locale that is not there would pass the tests without trying them. `--fresh`: the second run is another locale,
+#   and the check remembers a pass by the code only.
+# - `macos`: the tests of how a process is known and ended (procid: its start, a pid reused, a zombie; cleanup_in_use,
+#   lifecycle: what is left running and what stop ends), and the areas whose tests differ there: a plan writer's
+#   read-only mount made with `sandbox-exec` (plan_sandbox, plan_steps), a process's state read with `ps`
+#   (detached_jobs), locks taken with the kernel's flock (home_folder_more), `wc`'s padded count (finish_commit), a
+#   copied program that may need signing again (take_over_more), and a machine name too long to show whole (the
+#   runners' own: coordinator_levels, board_coordinators_inks). warm_start is not among them: it failed on the runner's
+#   image (efd5b235).
 name: Check
 
 on:
@@ -46,3 +52,76 @@ jobs:
           GIT_COMMITTER_EMAIL: ci@example.com
         run: npm run check -- --all
 
+  locales:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: locales-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: locales-${{ runner.os }}-
+
+      - name: Brazilian Portuguese, and git speaking it
+        run: |
+          sudo locale-gen pt_BR.UTF-8
+          locale -a | grep -i 'pt_BR.utf'
+          if LC_ALL=pt_BR.UTF-8 git ls-remote /nonexistent 2>&1 | grep -q 'Could not read'; then
+            echo "git answers in English under pt_BR.UTF-8: the Git messages would not be tried" >&2; exit 1
+          fi
+
+      - name: The Git messages in pt_BR.UTF-8 and in C
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.com
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.com
+        run: |
+          LC_ALL=pt_BR.UTF-8 npm run check -- --fresh workspace-from sync-many
+          LC_ALL=C npm run check -- --fresh workspace-from sync-many
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Cache the build
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: macos-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: macos-${{ runner.os }}-
+
+      - name: Processes, and the areas that differ on macOS
+        env:
+          GIT_AUTHOR_NAME: ci
+          GIT_AUTHOR_EMAIL: ci@example.com
+          GIT_COMMITTER_NAME: ci
+          GIT_COMMITTER_EMAIL: ci@example.com
+        run: npm run check -- --fresh procid cleanup-in-use lifecycle plan-sandbox plan-steps detached-jobs home-folder-more finish-commit take-over-more coordinator-levels board-coordinators-inks

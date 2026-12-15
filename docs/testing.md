@@ -333,10 +333,28 @@ its scratch `HERDR_COOKER_HOME`.
 reach. A repo's own `setup`, `check` and `teardown` commands are shell commands by nature, and run as such in the tests
 about them.
 
-## On macOS too
+## The same run on every machine
 
-GitHub runs the whole check on Linux, and on macOS the areas whose tests differ there (`.github/workflows/ci.yml`; the
-whole check passed there too). A test holds on both when it asks what both have:
+`scripts/run-tests.sh` gives the tests what no machine should change:
+
+- **A short temp folder of its own** (`/tmp/sw.XXXXXX`, removed when the run ends) as `TMPDIR`, and the run's scratch
+  board in it. A unix socket's path holds 104 bytes on macOS, where `$TMPDIR` is long; the world's herdr socket is in
+  that folder, and with a path of 90 letters nearly every test stopped at `test socket: path must be shorter than
+  SUN_LEN`. A test is never told by where it runs: one that shows a path asserts the words, not where a long one wraps.
+- **`LC_ALL=C`**, unless you set one (`LC_ALL=pt_BR.UTF-8 npm run check -- --fresh workspace-from`: a pass is
+  remembered by the code only, so another locale needs `--fresh`), and no `LANGUAGE`.
+- **The user is the world's** (`world()` in `tests/common/mod.rs`): `HERDR_COOKER_USER` and `USER` are `tester`.
+  `USER` alone does not name the owner of a task, `files::me` asks the system's list of users first; the ssh target's
+  account of `remote::machines` is `USER`. A test that needs another name takes `scoped_env`.
+- **The clock** is the test's: a test that reads "Ns ago" in two answers freezes it (`sw::clock::set`).
+
+## On macOS too, and in other locales
+
+GitHub runs three jobs (`.github/workflows/ci.yml`). `check`: the whole check on Linux. `locales`: the Git messages'
+tests (`workspace-from`, `sync-many`) with the whole run in `pt_BR.UTF-8` and again in `C`; it fails when the machine has
+no pt_BR or git does not speak it, as the tests would pass without trying anything. `macos`: how a process is known and
+ended (`procid`, `cleanup-in-use`, `lifecycle`) and the areas whose tests differ there. A test holds on both systems
+when it asks what both have:
 
 - a process's state from `ps -o stat= -p <pid>`, not `/proc` (macOS has none);
 - a lock through `libc::flock` in the test itself, not the `flock` command (macOS has none): a flock belongs to one
@@ -347,7 +365,7 @@ whole check passed there too). A test holds on both when it asks what both have:
 - this machine's name as the board shows it, cut where it is long (GitHub's macOS runners' names are over 60 letters);
 - a copy of one of the system's programs only where it runs: a Mac may kill it, or kill it once it is signed again.
 
-A new area of that kind goes in the macOS job's list.
+A new area of that kind goes in the macOS job's list. `warm-start` is not in it: it failed on the runners' image.
 
 ## Looking at the real thing
 
