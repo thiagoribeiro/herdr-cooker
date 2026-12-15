@@ -159,3 +159,18 @@ fn a_runaway_stops_itself_more_firings_in_an_hour_than_the_fixed_number_turns_it
     let calm = add(&w, "Calm", "Slowly.", parse_schedule("every 10m").unwrap());
     for n in 0..RUNAWAY + 2 { let x = fire(calm.s("id"), Cause::Schedule, t0 + n as i64 * 10 * MIN).unwrap(); assert!(x.b("task"), "{n}"); stage(x.s("task"), "done"); }
 }
+
+#[test]
+fn a_bad_line_in_the_firings_costs_only_itself_and_the_rest_is_kept_when_the_file_is_written_again() {
+    let _w = world();
+    let id = "0000abcd";
+    let note = |n: i64| sw::store::automations::note_firing(id, obj(json!({ "at": n, "task": format!("proj/{n}") }))).unwrap();
+    note(1); note(2);
+    let file = sw::store::automations::automations_dir().join("firings").join(format!("{id}.jsonl"));
+    { use std::io::Write; std::fs::OpenOptions::new().append(true).open(&file).unwrap().write_all(b"{\"at\":3,\"ta").unwrap(); }
+    assert_eq!(firings_of(id).len(), 2);
+    note(4);
+    assert_eq!(firings_of(id).iter().map(|f| f.i("at")).collect::<Vec<_>>(), [1, 2, 4], "the firings before it are still there");
+    let kept = std::fs::read_dir(file.parent().unwrap()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".corrupt-")).count();
+    assert_eq!(kept, 1, "the bad bytes were kept before the file was written again");
+}

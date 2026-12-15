@@ -2,7 +2,7 @@
 use super::flags::Args;
 use crate::err::Res;
 use crate::json::*;
-use crate::store::{files::{data_dir, read_json, with_lock_wait, write_json}, tasks::find};
+use crate::store::{files::{data_dir, load_obj, with_lock_wait, write_json_durable}, tasks::find};
 pub fn command(a: &Args) -> Res<(Value, String)> {
     if a.flags.has("request-id") && a.flags.s("request-id").trim().is_empty() { crate::fail!("--request-id needs a nonempty id"); }
     let action = a.pos.get(1).map(String::as_str).unwrap_or("");
@@ -22,7 +22,7 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
     let name = crate::coordinator::rules_news::hash(&request);
     let file = data_dir().join("operations").join(format!("{name}.json"));
     with_lock_wait(&format!("operation:{name}"), 0, || {
-        let old = read_json(&file);
+        let old = load_obj(&file)?.map(Value::Object);
         let replayed = old.is_some();
         if old.as_ref().is_some_and(|v| v.at("signature") != &signature) { crate::fail!("request-id was already used for different work; use a new request-id"); }
         let mut receipt = old.unwrap_or_else(|| json!({ "requestId": request, "signature": signature, "results": [], "at": crate::clock::now() }));
@@ -30,7 +30,7 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
             if receipt.arr("results").iter().any(|r| r.s("id") == t.s("id")) { continue; }
             // A crash after this write is deliberately not retried: its outcome must be inspected, not guessed.
             if receipt.b("inFlight") { crate::fail!("Previous operation has an uncertain outcome for {}; inspect status before issuing a new request", receipt.s("inFlight")); }
-            receipt["inFlight"] = t.at("id").clone(); write_json(&file, &receipt)?;
+            receipt["inFlight"] = t.at("id").clone(); write_json_durable(&file, &receipt)?;
             let next = Args { pos: vec![action.into(), t.t("id")], flags: flags.clone(), typed: flags.clone() };
             let result = super::tasks::command(action, &next);
             let row = match result {
@@ -39,10 +39,10 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
                 Err(e) => json!({ "id": t.at("id"), "ok": false, "error": e.msg }),
             };
             receipt["results"].as_array_mut().unwrap().push(row);
-            receipt["inFlight"] = Value::Null; write_json(&file, &receipt)?;
+            receipt["inFlight"] = Value::Null; write_json_durable(&file, &receipt)?;
         }
         receipt["ok"] = json!(receipt.arr("results").iter().all(|r| r.b("ok")));
-        receipt["complete"] = json!(true); write_json(&file, &receipt)?;
+        receipt["complete"] = json!(true); write_json_durable(&file, &receipt)?;
         receipt["replayed"] = json!(replayed);
         if replayed { for row in receipt["results"].as_array_mut().unwrap() { if let Ok(t) = find(row.s("id")) { row["current"] = crate::task_status::snapshot(&t); } } }
         let mut words = receipt.arr("results").iter().map(|r| if r.b("ok") { r.t("message") } else { format!("{}: {}", r.s("id"), r.s("error")) }).collect::<Vec<_>>().join("\n");

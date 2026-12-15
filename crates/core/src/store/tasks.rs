@@ -33,11 +33,9 @@ pub fn one_line(text: &str, max: usize) -> String {
 }
 fn task_file(id: &str) -> PathBuf { dir_of(id).join("task.json") }
 /// A task as it is on disk now, in the names of this version, or None.
-pub fn get(id: &str) -> Option<Task> {
-    let t = read_obj(&task_file(id))?;
-    if !t.b("id") { return None; }
-    Some(as_now(t))
-}
+pub fn get(id: &str) -> Option<Task> { read_task(id).ok().flatten() }
+/// The same, but a task file that is corrupt is an error (its bytes are kept beside it), not "no such task".
+pub fn read_task(id: &str) -> Res<Option<Task>> { Ok(load_obj(&task_file(id))?.filter(|t| t.b("id")).map(as_now)) }
 /// A task as read, in the names of this version.
 pub fn as_now(t: Task) -> Task { old_research::research_moved(migrate::moved_on_read(t)) }
 #[derive(Default, Clone, Copy)]
@@ -73,8 +71,8 @@ pub fn find(reference: &str) -> Res<Task> {
         if let Some(a) = get(&low) { if a.b("chosen") { if let Some(t) = get(a.s("attemptOf")) { return Ok(t); } } return Ok(a); }
     }
     let plain_id = s.split_once('/').map(|(r, n)| !r.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).unwrap_or(false);
-    if plain_id { if let Some(t) = get(s) { return Ok(t); } }
-    if !by_key.is_empty() { if let Some(t) = get(&by_key) { return Ok(t); } }
+    if plain_id { if let Some(t) = read_task(s)? { return Ok(t); } }
+    if !by_key.is_empty() { if let Some(t) = read_task(&by_key)? { return Ok(t); } }
     let num = s.trim_start_matches('#');
     list(ListOpts { include_archived: true, ..Default::default() }).into_iter()
         .find(|t| t.s("id").to_lowercase() == s.to_lowercase() || t.t("n") == num)
@@ -90,7 +88,7 @@ pub enum Change { Write, Keep }
 /// herdr call. `f` changes the task in place; returning `Change::Keep` writes nothing.
 pub fn update_wait(id: &str, wait_ms: i64, f: impl FnOnce(&mut Task) -> Res<Change>) -> Res<Task> {
     with_task_lock(id, wait_ms, || {
-        let mut t = get(id).ok_or_else(|| Error::new(format!("No task {id}")))?;
+        let mut t = read_task(id)?.ok_or_else(|| Error::new(format!("No task {id}")))?;
         let was = crate::journal::observe::mark(&t);
         // The Watcher's sentence about the agent's work outlives the guess it came with: whatever this change does to
         // `watch` (every new run drops it), the sentence is kept with its time (status_kept.rs).
@@ -104,7 +102,7 @@ pub fn update_wait(id: &str, wait_ms: i64, f: impl FnOnce(&mut Task) -> Res<Chan
             t.put("stageSince", now());
             if !STAGES.contains(&t.s("stage")) { crate::fail!("Unknown stage {}", t.s("stage")); }
         }
-        write_json(&task_file(id), &Value::Object(t.clone()))?;
+        write_json_durable(&task_file(id), &Value::Object(t.clone()))?;
         crate::journal::write(&crate::journal::observe::changes(&was, &t));
         Ok(t)
     })
@@ -115,7 +113,7 @@ pub fn patch(id: &str, f: impl FnOnce(&mut Task)) -> Res<Task> { update(id, |t| 
 /// Fields set on a task, as one change.
 pub fn set(id: &str, fields: Value) -> Res<Task> { patch(id, |t| { if let Value::Object(o) = fields { for (k, v) in o { t.insert(k, v); } } }) }
 /// Writes a task as it is, under its lock (an attempt made, a record carried from another machine).
-pub fn save(t: &Task) -> Res<()> { write_json(&task_file(t.s("id")), &Value::Object(t.clone())) }
+pub fn save(t: &Task) -> Res<()> { write_json_durable(&task_file(t.s("id")), &Value::Object(t.clone())) }
 
 /// A new task in the repo of `folder`, as to do.
 pub fn create(folder: &Path, title: &str, description: &str, owner: Option<&str>) -> Res<Task> {
@@ -124,9 +122,7 @@ pub fn create(folder: &Path, title: &str, description: &str, owner: Option<&str>
     let t = titles::titled(title, description);
     if t.title.is_empty() { crate::fail!("A task needs a title."); }
     with_lock(&format!("seq:{name}"), || {
-        let seq = tasks_dir().join(&name).join("seq");
-        let n = read_json(&seq).map(|v| number(&v) as i64).unwrap_or(0) + 1;
-        write_json(&seq, &json!(n))?;
+        let n = bump(&tasks_dir().join(&name).join("seq"))?;
         let now = now();
         let task = obj(json!({ "id": format!("{name}/{n}"), "repo": name, "n": n, "root": root.display().to_string(), "title": t.title,
             "description": t.description, "owner": owner.map(String::from).unwrap_or_else(me), "app": null,

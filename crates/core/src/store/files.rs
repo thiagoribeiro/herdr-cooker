@@ -2,10 +2,11 @@
 use crate::clock::now;
 use crate::err::{Error, Res};
 use crate::json::*;
+pub use super::durable::{bump, load_json, load_obj};
+pub use super::lines::{append_line, read_lines, read_rows};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::Write;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
@@ -77,35 +78,16 @@ pub fn me() -> String {
 }
 
 pub fn read_text(file: &Path) -> Option<String> { fs::read_to_string(file).ok() }
-/// A JSON file, or None when it is missing or not JSON.
-pub fn read_json(file: &Path) -> Option<Value> { read_text(file).and_then(|t| serde_json::from_str(&t).ok()) }
-pub fn read_obj(file: &Path) -> Option<Obj> { match read_json(file) { Some(Value::Object(o)) => Some(o), _ => None } }
+/// A JSON file, or None when it is missing or not JSON (a file that is not JSON keeps its bytes as evidence). Where
+/// missing and corrupt must differ, `load_json`.
+pub fn read_json(file: &Path) -> Option<Value> { load_json(file).ok().flatten() }
+pub fn read_obj(file: &Path) -> Option<Obj> { load_obj(file).ok().flatten() }
 /// Written whole or not at all: a temporary file beside it, then renamed over it.
-pub fn write_json(file: &Path, value: &Value) -> Res<()> {
-    write_atomic(file, serde_json::to_string_pretty(&tidy(value.clone()))?.as_bytes())
-}
-pub fn write_atomic(file: &Path, bytes: &[u8]) -> Res<()> {
-    if let Some(d) = file.parent() { fs::create_dir_all(d)?; }
-    let tmp = PathBuf::from(format!("{}.{}.tmp", file.display(), std::process::id()));
-    fs::write(&tmp, bytes)?;
-    fs::rename(&tmp, file)?;
-    Ok(())
-}
-pub fn append_line(file: &Path, value: &Value) -> Res<()> {
-    if let Some(d) = file.parent() { fs::create_dir_all(d)?; }
-    let mut f = OpenOptions::new().create(true).append(true).open(file)?;
-    f.write_all(format!("{}\n", serde_json::to_string(&tidy(value.clone()))?).as_bytes())?;
-    Ok(())
-}
-/// One JSON value a line; a file that cannot be read is no lines.
-pub fn read_lines(file: &Path) -> Vec<Value> {
-    let Some(text) = read_text(file) else { return vec![] };
-    let mut out = vec![];
-    for l in text.split('\n').filter(|l| !l.is_empty()) {
-        match serde_json::from_str(l) { Ok(v) => out.push(v), Err(_) => return vec![] }
-    }
-    out
-}
+pub fn write_json(file: &Path, value: &Value) -> Res<()> { write_value(file, value, false) }
+pub fn write_atomic(file: &Path, bytes: &[u8]) -> Res<()> { super::durable::put(file, bytes, false) }
+/// The same for state that must outlive a crash (a task, a receipt, a counter): synced before and after the rename.
+pub fn write_json_durable(file: &Path, value: &Value) -> Res<()> { write_value(file, value, true) }
+fn write_value(file: &Path, value: &Value, durable: bool) -> Res<()> { super::durable::put(file, serde_json::to_string_pretty(&tidy(value.clone()))?.as_bytes(), durable) }
 
 pub fn pid_alive(pid: i64) -> bool {
     if pid <= 0 { return false; }

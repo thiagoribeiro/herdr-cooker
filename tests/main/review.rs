@@ -35,6 +35,8 @@ macro_rules! review {
         mod status_kept;
         mod status_kept_board;
         mod store;
+        mod store_durable;
+        mod store_lines;
         mod store_rest;
         mod submit;
         mod submit_coordinator;

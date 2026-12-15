@@ -120,3 +120,13 @@ fn the_record_of_conflicts_a_repair_that_conflicts_again_is_one_conflict_the_min
     let all: Vec<_> = conflicts().iter().map(|c| (c.t("task"), strings(c.at("files")).join(","), c.f("minutes"), c.i("repairs"), c.b("review"))).collect();
     assert_eq!(all, vec![("proj/7".into(), "a.js,b.js,c.js".into(), 12.0, 2, false), ("proj/7".into(), "d.js".into(), 1.5, 1, true)]);
 }
+
+#[test]
+fn a_bad_line_in_the_record_of_conflicts_costs_only_that_line() {
+    let _w = world();
+    let line = |n: i64| json!({ "at": "t", "task": format!("proj/{n}"), "files": [], "minutes": 1, "repairs": 1, "review": true });
+    sw::store::files::append_line(&conflict_log(), &line(1)).unwrap();
+    { use std::io::Write; std::fs::OpenOptions::new().append(true).open(conflict_log()).unwrap().write_all(b"{\"at\":\"cut\n").unwrap(); }
+    sw::store::files::append_line(&conflict_log(), &line(3)).unwrap();
+    assert_eq!(conflicts().iter().map(|c| c.t("task")).collect::<Vec<_>>(), vec!["proj/1", "proj/3"]);
+}
