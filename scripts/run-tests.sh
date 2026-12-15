@@ -35,10 +35,9 @@ bins=$(grep '"profile":{[^}]*"test":true' "$tmp/built" | sed -n 's/.*"executable
 # folder too, and the store refuses the real ~/.herdr-cooker under them, loudly (crates/core/src/store/never_real.rs).
 HERDR_COOKER_TESTING=1; HERDR_COOKER_HOME="$tmp/board"; export HERDR_COOKER_TESTING HERDR_COOKER_HOME
 unset HERDR_COOKER_DATA_DIR HERDR_COOKER_CONFIG_DIR HERDR_COOKER_REPORTS_DIR
-# The same run on every machine: its temp folder (short, removed with $tmp), its words (C unless the caller asks for
-# another locale, as the CI job of the Git messages does), and its user (the owner of a task: `USER` alone does not set
-# it, files::me asks the system's list first).
-mkdir "$tmp/t"; TMPDIR="$tmp/t"; LC_ALL="${LC_ALL:-C}"; HERDR_COOKER_USER=tester; export TMPDIR LC_ALL HERDR_COOKER_USER; unset LANGUAGE
+# The same run on every machine: its temp folder (short, removed with $tmp) and its words (C unless the caller asks for
+# another locale, as the CI job of the Git messages does). The user's name is a world's (tests/common/mod.rs).
+mkdir "$tmp/t"; TMPDIR="$tmp/t"; LC_ALL="${LC_ALL:-C}"; export TMPDIR LC_ALL; unset LANGUAGE
 sc_share
 procs="${HERDR_COOKER_TEST_PROCS:-$((sc_threads * 2))}"
 case "$procs" in ''|0*|*[!0-9]*) procs=1 ;; esac

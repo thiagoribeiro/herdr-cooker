@@ -149,11 +149,11 @@ fn real_programs_the_tests_run_on_the_share_when_they_start_or_on_your_own_count
 }
 
 #[test]
-fn real_programs_the_tests_run_the_same_on_every_machine_a_short_temp_folder_c_words_and_the_testers_name() {
+fn real_programs_the_tests_run_the_same_on_every_machine_a_short_temp_folder_and_c_words() {
     let b = Bench::new("hermetic");
     let prog = b.base.join("bin/main-0");
-    // the test program writes down what it is given: its temp folder, its locale, its user
-    b.stub("main-0", &format!("[ \"$1\" = --list ] && {{ echo 'a::t: test'; exit 0; }}\necho \"$TMPDIR|$LC_ALL|${{LANGUAGE-unset}}|$HERDR_COOKER_USER\" >> '{}'\necho 'test result: ok. 1 passed; 0 failed;'", b.base.join("env").display()));
+    // the test program writes down what it is given: its temp folder and its locale
+    b.stub("main-0", &format!("[ \"$1\" = --list ] && {{ echo 'a::t: test'; exit 0; }}\necho \"$TMPDIR|$LC_ALL|${{LANGUAGE-unset}}\" >> '{}'\necho 'test result: ok. 1 passed; 0 failed;'", b.base.join("env").display()));
     b.stub("cargo", &format!("case \"$*\" in *--no-run*) echo '{{\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}' ;; *) echo 'test result: ok. 0 passed;' ;; esac", prog.display()));
     let long = format!("{}/{}", b.base.display(), "a-long-temp-folder-".repeat(6));
     let run = |b: &Bench, env: &[(&str, &str)]| {
@@ -164,7 +164,7 @@ fn real_programs_the_tests_run_the_same_on_every_machine_a_short_temp_folder_c_w
     };
     let got = run(&b, &[("TMPDIR", &long), ("LANGUAGE", "pt_BR")]);
     assert!(got[0].starts_with("/tmp/sw.") && got[0].len() < 30, "a short folder of its own, not {}", got[0]);
-    assert_eq!(&got[1..], ["C", "unset", "tester"]);
+    assert_eq!(&got[1..], ["C", "unset"]);
     assert!(!Path::new(&got[0]).exists(), "gone when the run is");
     assert_eq!(run(&b, &[("LC_ALL", "pt_BR.UTF-8")])[1], "pt_BR.UTF-8", "a locale the caller asks for is kept");
 }
