@@ -14,7 +14,9 @@ fn sleep_in(dir: &Path) -> Child { Command::new("sleep").arg("60").current_dir(d
 fn ended(c: &mut Child) -> bool { (0..50).any(|_| { if c.try_wait().unwrap().is_some() { return true; } std::thread::sleep(std::time::Duration::from_millis(20)); false }) }
 fn running(c: &mut Child) -> bool { c.try_wait().unwrap().is_none() }
 fn done_with(c: &mut Child) { let _ = c.kill(); let _ = c.wait(); }
-fn real(p: &str) -> String { std::fs::canonicalize(p).unwrap().display().to_string() }
+/// What a line says of the folder a process runs in, `, in <folder>`: where the system tells (Linux, `/proc/<pid>/cwd`;
+/// macOS has no such file, and the line names only the process: crates/flow/src/leftovers/ends.rs `found_where`).
+fn in_dir(p: &str) -> String { if cfg!(target_os = "linux") { format!(", in {}", std::fs::canonicalize(p).unwrap().display()) } else { String::new() } }
 
 #[test]
 fn a_merged_task_s_dev_server_in_its_worktree_is_ended_before_the_worktree_goes_and_nothing_is_kept() {
@@ -48,10 +50,10 @@ fn clear_ends_it_too_and_what_runs_in_another_of_its_panes_is_left_and_named() {
     let t = task(&id);
     let mine = sw::herdr::Herdr::new(None).pane_split(t.at("link").s("pane"), t.s("worktree"), "right", &[]).unwrap().t("pane_id");
     w.patch(|s| { let p = s["panes"].as_array_mut().unwrap().iter_mut().find(|p| p.s("pane_id") == mine).unwrap(); p["shell"] = json!(std::process::id()); });
-    let (mut theirs, wt) = (sleep_in(Path::new(t.s("worktree"))), real(t.s("worktree")));
+    let (mut theirs, wt) = (sleep_in(Path::new(t.s("worktree"))), in_dir(t.s("worktree")));
     let (_, _, ends) = archive::clear(&id).unwrap();
     assert!(running(&mut theirs), "{:?}", ends);
-    assert_eq!(ends.said(), format!("Still running, end it yourself: sleep 60 (pid {}), in {wt}, from another of its panes.", theirs.id()));
+    assert_eq!(ends.said(), format!("Still running, end it yourself: sleep 60 (pid {}){wt}, from another of its panes.", theirs.id()));
     done_with(&mut theirs);
 }
 
@@ -68,10 +70,10 @@ fn a_worktree_kept_for_its_uncommitted_changes_ends_nothing_and_archive_names_wh
     assert!(running(&mut server) && !c.s("msg").contains("Ended") && !c.s("msg").contains("Still running"), "{}", c.s("msg"));
     // archive keeps everything: it ends nothing, and its line names what still runs from the worktree
     let a = archive::archive(&id).unwrap();
-    let wt = real(t.s("worktree"));
+    let wt = in_dir(t.s("worktree"));
     assert!(running(&mut server), "{}", a.s("msg"));
-    assert!(a.s("msg").contains(&format!("Still running, end it yourself: sleep 60 (pid {}), in {wt}.", server.id())) && !a.s("msg").contains("Ended"), "{}", a.s("msg"));
-    assert_eq!(a.at("stillRunning"), &json!([format!("sleep 60 (pid {}), in {wt}", server.id())]));
+    assert!(a.s("msg").contains(&format!("Still running, end it yourself: sleep 60 (pid {}){wt}.", server.id())) && !a.s("msg").contains("Ended"), "{}", a.s("msg"));
+    assert_eq!(a.at("stillRunning"), &json!([format!("sleep 60 (pid {}){wt}", server.id())]));
     assert_eq!(finish_line::details(&id).unwrap().at("stillRunning"), a.at("stillRunning"));
     done_with(&mut server);
 }

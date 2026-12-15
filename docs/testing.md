@@ -364,6 +364,9 @@ when it asks what both have:
 - a temp folder by its real path (`canonicalize`) where a script's `pwd` is compared with it (macOS's is under `/var`,
   which is `/private/var`);
 - this machine's name as the board shows it, cut where it is long (GitHub's macOS runners' names are over 60 letters);
+- the folder a process runs in, where a line names it (`, in <folder>`): Linux tells it from `/proc/<pid>/cwd`, macOS has no
+  such file and the line names only the process, so a test expects the folder on Linux only (`in_dir` in
+  `tests/cleanup_in_use/procs.rs`);
 - a copy of one of the system's programs only where it runs: a Mac may kill it, or kill it once it is signed again.
 
 A new area of that kind goes in the macOS job's list. `warm-start` is not in it: it failed on the runners' image.
