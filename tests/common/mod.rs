@@ -5,6 +5,7 @@
 pub mod agents;
 pub mod board;
 pub mod endings;
+pub mod exec;
 pub mod fixtures;
 pub mod gh;
 pub mod herdr;

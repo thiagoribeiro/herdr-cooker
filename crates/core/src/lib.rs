@@ -11,6 +11,7 @@ pub mod clock;
 pub mod disk;
 pub mod err;
 pub mod evaluation;
+pub mod exec;
 pub mod gate;
 pub mod herdr;
 pub mod http;

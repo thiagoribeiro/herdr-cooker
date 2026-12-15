@@ -1,6 +1,10 @@
-//! Pull requests, rearm and remerge, remote boards, research, retry, settings, store, submit, sync and take over: one `mod` line for each of its test files.
+//! The execution contract, pull requests, rearm and remerge, remote boards, research, retry, settings, store, submit, sync and take over: one `mod` line for each of its test files.
 macro_rules! review {
     () => {
+        mod exec_crash;
+        mod exec_launch;
+        mod exec_manifest;
+        mod exec_records;
         mod pull_requests;
         mod pull_requests_actions_only;
         mod pull_requests_already;
