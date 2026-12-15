@@ -20,7 +20,7 @@ pub fn caller() -> Option<Co> {
     coordinator_of(&pane, &socket)
 }
 /// Is it still in the turn its last typed message started?
-fn in_that_turn(c: &Obj, socket: &str) -> bool {
+pub fn in_that_turn(c: &Obj, socket: &str) -> bool {
     if c.at("mark").i("run") != c.i("startedAt") || !c.b("pane") { return false; }
     Herdr::new(Some(socket.to_string())).agent_get(c.s("pane")).ok().flatten().map(|a| crate::herdr::turns::same_turn(&a, c.at("mark").at("seq"))).unwrap_or(false)
 }

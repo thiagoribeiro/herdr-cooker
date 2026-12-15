@@ -7,6 +7,7 @@ pub mod budget;
 pub mod economy;
 pub mod evaluate;
 pub mod help;
+pub mod mandate;
 pub mod pins;
 pub mod tasks;
 

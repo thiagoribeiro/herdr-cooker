@@ -35,5 +35,6 @@ macro_rules! agents {
         mod autopilot_board;
         mod autopilot_turn;
         mod autopilot_wake;
+        mod decisions;
     };
 }
