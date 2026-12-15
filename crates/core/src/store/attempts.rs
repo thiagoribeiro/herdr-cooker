@@ -64,7 +64,7 @@ pub fn create_attempt(task: &Task, letter: &str, agent: &str, extra: Obj) -> Res
         for k in ["afterDone", "afterEarly", "followUp"] { if task.b(k) { t.put(k, task.at(k).clone()); } }
         for (k, v) in obj(json!({ "stage": "queued", "msg": "", "created": now, "at": now, "since": now, "pinned": false, "archivedAt": null, "settings": { "worker.agent": agent } })) { t.insert(k, v); }
         for (k, v) in extra { t.insert(k, v); }
-        write_json(&file_of(&id), &Value::Object(t.clone()))?;
+        write_json_durable(&file_of(&id), &Value::Object(t.clone()))?;
         Ok(t)
     })
 }

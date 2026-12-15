@@ -3,7 +3,7 @@ pub mod config;
 pub mod evidence;
 pub mod ledger;
 pub mod view;
-use crate::{err::Res, json::*, store::files::{data_dir, read_json, with_lock_wait, write_json}};
+use crate::{err::Res, json::*, store::files::{data_dir, load_json, with_lock_wait, write_json_durable}};
 pub fn exists() -> bool { data_dir().join("budget-ledger.json").exists() }
 pub fn tracking() -> bool { exists() || config::any_enabled() }
 
@@ -12,11 +12,11 @@ fn change<T>(f: impl FnOnce(&mut Value) -> Res<T>) -> Res<T> {
     config::check()?;
     with_lock_wait("shared-budget", 5000, || {
         let path = data_dir().join("budget-ledger.json");
-        let mut state = if path.exists() { read_json(&path).ok_or("Shared budget ledger is unreadable; inspect it before starting more work")? } else { ledger::new() };
+        let mut state = match load_json(&path) { Ok(Some(v)) => v, Ok(None) => ledger::new(), Err(e) => crate::fail!("Shared budget ledger is unreadable; inspect it before starting more work: {e}") };
         ledger::validate(&state)?;
         ledger::window(&mut state, crate::clock::now());
         let result = f(&mut state);
-        write_json(&path, &state)?;
+        write_json_durable(&path, &state)?;
         result
     })
 }

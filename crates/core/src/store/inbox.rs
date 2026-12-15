@@ -8,30 +8,41 @@ use std::path::PathBuf;
 // ---- the inbox: text for an agent that could not be delivered yet. Never dropped. ----------------------------------
 fn inbox_file(id: &str) -> PathBuf { dir_of(id).join("inbox.jsonl") }
 fn offset_file(id: &str) -> PathBuf { dir_of(id).join("inbox.offset") }
-fn offset(id: &str) -> usize { read_json(&offset_file(id)).map(|v| number(&v) as usize).unwrap_or(0) }
+/// Where the inbox was read up to: a position (lines.rs), the first one not taken yet.
+fn offset(id: &str) -> Res<usize> { Ok(load_json(&offset_file(id))?.map(|v| number(&v) as usize).unwrap_or(0)) }
 pub fn queue_text(id: &str, text: &str, extra: Obj) -> Res<()> {
     let mut e = obj(json!({ "text": text, "at": now() }));
     for (k, v) in extra { e.insert(k, v); }
     append_line(&inbox_file(id), &Value::Object(e))
 }
-pub fn pending_text(id: &str) -> Vec<Value> { let all = read_lines(&inbox_file(id)); let off = offset(id).min(all.len()); all[off..].to_vec() }
-pub fn take_text(id: &str) -> Res<Vec<Value>> {
-    let all = read_lines(&inbox_file(id));
-    let off = offset(id).min(all.len());
-    write_json(&offset_file(id), &json!(all.len()))?;
-    Ok(all[off..].to_vec())
+/// The rows from `off` up to the last line that is whole (a cut-short last line is neither taken nor passed), and where
+/// that is.
+fn from(id: &str, off: usize) -> (Vec<Value>, usize) {
+    let r = read_rows(&inbox_file(id));
+    (r.rows.into_iter().filter(|(at, _)| (off..r.end).contains(at)).map(|(_, v)| v).collect(), r.end)
 }
-/// Put taken text back (the delivery failed after all).
-pub fn untake_text(id: &str, count: usize) -> Res<()> { write_json(&offset_file(id), &json!(offset(id).saturating_sub(count))) }
+/// Text waiting. An offset that cannot be read counts everything as waiting: words are never dropped.
+pub fn pending_text(id: &str) -> Vec<Value> { from(id, offset(id).unwrap_or(0)).0 }
+pub fn take_text(id: &str) -> Res<Vec<Value>> {
+    let off = offset(id)?;
+    let (rows, end) = from(id, off);
+    if off != end { write_json_durable(&offset_file(id), &json!(end))?; }
+    Ok(rows)
+}
+/// Put taken text back (the delivery failed after all): the offset goes back to the first of the last `count` rows.
+pub fn untake_text(id: &str, count: usize) -> Res<()> {
+    let off = offset(id)?;
+    if count == 0 { return Ok(()); }
+    let back = read_rows(&inbox_file(id)).rows.iter().rev().filter(|(at, _)| *at < off).nth(count - 1).map_or(0, |(at, _)| *at);
+    write_json_durable(&offset_file(id), &json!(back))
+}
 
 // ---- dispatcher instructions: siblings of the tasks on disk, so a running or failed one survives the board ---------
 fn dispatch_dir() -> PathBuf { data_dir().join("dispatch") }
 fn num_of(id: &str) -> String { id.rsplit('/').next().unwrap_or("").to_string() }
 pub fn new_dispatch(text: &str, extra: Obj) -> Res<Obj> {
     with_lock("seq:dispatch", || {
-        let seq = dispatch_dir().join("seq");
-        let n = read_json(&seq).map(|v| number(&v) as i64).unwrap_or(0) + 1;
-        write_json(&seq, &json!(n))?;
+        let n = bump(&dispatch_dir().join("seq"))?;
         let mut d = obj(json!({ "id": format!("dispatch/{n}"), "n": n, "text": text, "state": "working", "msg": "", "created": now() }));
         for (k, v) in extra { d.insert(k, v); }
         write_json(&dispatch_dir().join(format!("{n}.json")), &Value::Object(d.clone()))?;
