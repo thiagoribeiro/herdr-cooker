@@ -9,10 +9,11 @@ use common::*;
 
 const HERDR: &str = "/var/folders/gf/7lzcszfj0712mkfw2ptky5vw0000gn/T/herdr-clipboard-images-501/client-327-clipboard-1792608324073248000-0.png";
 fn herdr(n: usize) -> String { HERDR.replace("-0.png", &format!("-{n}.png")) }
-/// What is written, without the spaces and breaks: where a line wraps depends on how long a path is, which is the test's folder's.
-fn written(t: &str) -> String { t.chars().filter(|c| !c.is_whitespace()).collect() }
-/// The words as the box holds them, checked against its rows on the screen: the same words, in the same order.
-fn shown(s: &mut common::board::Board) -> String { let rows = s.draft(120).rows.join("\n"); let raw = s.s.input.raw(); assert_eq!(written(&rows), written(&raw), "on the screen as in the box"); raw }
+/// The words as the box holds them, checked against its rows on the screen (`same`: how they must agree).
+fn shown_by(s: &mut common::board::Board, same: fn(&str) -> String) -> String { let rows = s.draft(120).rows.join("\n"); let raw = s.s.input.raw(); assert_eq!(same(&rows), same(raw.trim_end()), "on the screen as in the box"); raw }
+fn shown(s: &mut common::board::Board) -> String { shown_by(s, |t| t.to_string()) }
+/// For a path as long as the test's folder is: where its line wraps is that folder's, so only its words are compared.
+fn shown_words(s: &mut common::board::Board) -> String { shown_by(s, |t| t.chars().filter(|c| !c.is_whitespace()).collect()) }
 
 #[test]
 fn herdrs_clipboard_path_stands_as_image_1_and_is_sent_as_the_path() {
@@ -151,7 +152,7 @@ fn a_picture_that_comes_as_keys_is_a_chip_too_also_right_after_another() {
     s.typed(" and ");
     // A picture file: a chip once a space follows it (its own escaped space is no end).
     s.typed(&shot);
-    assert!(shown(&mut s).ends_with(&shot), "still being typed");
+    assert!(shown_words(&mut s).ends_with(&shot), "still being typed");
     s.typed(" too");
     assert_eq!(shown(&mut s), "look [Image 1] [Image 2] and [Image 3] too");
     assert_eq!(s.s.value(), format!("look {} {} and {shot} too", herdr(0), herdr(1)), "each path as it came");

@@ -163,10 +163,15 @@ fn real_programs_the_tests_run_the_same_on_every_machine_a_short_temp_folder_and
         got.trim().split('|').map(String::from).collect::<Vec<_>>()
     };
     let got = run(&b, &[("TMPDIR", &long), ("LANGUAGE", "pt_BR")]);
-    assert!(got[0].starts_with("/tmp/sw.") && got[0].len() < 30, "a short folder of its own, not {}", got[0]);
+    assert!(got[0].starts_with("/tmp/sw.") && got[0].len() < 30, "a long TMPDIR gives a short folder in /tmp, not {}", got[0]);
     assert_eq!(&got[1..], ["C", "unset"]);
     assert!(!Path::new(&got[0]).exists(), "gone when the run is");
     assert_eq!(run(&b, &[("LC_ALL", "pt_BR.UTF-8")])[1], "pt_BR.UTF-8", "a locale the caller asks for is kept");
+    let short = PathBuf::from(format!("/tmp/sw-t-{}", std::process::id()));
+    std::fs::create_dir_all(&short).unwrap();
+    let got = run(&b, &[("TMPDIR", &short.display().to_string())]);
+    let _ = std::fs::remove_dir_all(&short);
+    assert!(got[0].starts_with(&format!("{}/sw.", short.display())), "a short TMPDIR keeps the folder under it (the board removes it): {}", got[0]);
 }
 
 #[test]

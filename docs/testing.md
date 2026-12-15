@@ -337,10 +337,11 @@ about them.
 
 `scripts/run-tests.sh` gives the tests what no machine should change:
 
-- **A short temp folder of its own** (`/tmp/sw.XXXXXX`, removed when the run ends) as `TMPDIR`, and the run's scratch
-  board in it. A unix socket's path holds 104 bytes on macOS, where `$TMPDIR` is long; the world's herdr socket is in
-  that folder, and with a path of 90 letters nearly every test stopped at `test socket: path must be shorter than
-  SUN_LEN`. A test is never told by where it runs: one that shows a path asserts the words, not where a long one wraps.
+- **A short temp folder of its own** (`sw.XXXXXX`, removed when the run ends) as `TMPDIR`, with the run's scratch
+  board in it: under your `TMPDIR` when that is 40 letters or less, else in `/tmp`. A unix socket's path holds 104
+  bytes on macOS, where `$TMPDIR` is long; the world's herdr socket is in that folder, and with a path of 90 letters
+  nearly every test stopped at `test socket: path must be shorter than SUN_LEN`. A test is never told by where it runs:
+  one that shows a path asserts the words, not where a long one wraps.
 - **`LC_ALL=C`**, unless you set one (`LC_ALL=pt_BR.UTF-8 npm run check -- --fresh workspace-from`: a pass is
   remembered by the code only, so another locale needs `--fresh`), and no `LANGUAGE`.
 - **The user is the world's** (`world()` in `tests/common/mod.rs`): `HERDR_COOKER_USER` and `USER` are `tester`.
@@ -350,7 +351,7 @@ about them.
 
 ## On macOS too, and in other locales
 
-GitHub runs three jobs (`.github/workflows/ci.yml`). `check`: the whole check on Linux. `locales`: the Git messages'
+GitHub runs three jobs, the rows of one matrix (`.github/workflows/ci.yml`). `check`: the whole check on Linux. `locales`: the Git messages'
 tests (`workspace-from`, `sync-many`) with the whole run in `pt_BR.UTF-8` and again in `C`; it fails when the machine has
 no pt_BR or git does not speak it, as the tests would pass without trying anything. `macos`: how a process is known and
 ended (`procid`, `cleanup-in-use`, `lifecycle`) and the areas whose tests differ there. A test holds on both systems

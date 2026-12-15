@@ -24,9 +24,10 @@ done
 # Built once, compile errors shown as cargo shows them; the test programs' paths come from cargo's own report (not the
 # program itself, which cargo builds for the tests too).
 sc_join
-# A short path of its own, whatever TMPDIR the machine has: a unix socket path is 104 bytes on macOS, and no test is drawn
-# or told by where it runs (the tests' own folders go under it, below).
-tmp=$(mktemp -d /tmp/sw.XXXXXX)
+# A short path of its own: a unix socket path is 104 bytes on macOS, and no test is drawn or told by where it runs. Under
+# the caller's TMPDIR when that is short (the board removes a task's), else in /tmp (the tests' own folders go under it).
+tmp_root="${TMPDIR:-/tmp}"; [ "${#tmp_root}" -le 40 ] || tmp_root=/tmp
+tmp=$(mktemp -d "${tmp_root%/}/sw.XXXXXX")
 trap 'rm -rf "$tmp"; sc_leave' EXIT
 sc_cargo test --profile quick --quiet --no-run --message-format=json-render-diagnostics > "$tmp/built"
 bins=$(grep '"profile":{[^}]*"test":true' "$tmp/built" | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p')
