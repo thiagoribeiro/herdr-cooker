@@ -7,7 +7,7 @@ use sw::json::*;
 use sw::exec::begin::{begin_step, create_run};
 use sw::exec::ids::Ref;
 use sw::exec::record::{self, Spec, Step, Unit};
-use sw::step::{mark, result};
+use sw::step::result;
 
 /// The unit `id`, prepared: a worktree of the world's repo on `work/<id>`, as its caller makes it before a step starts.
 pub fn unit(w: &World, id: &str) -> Unit {

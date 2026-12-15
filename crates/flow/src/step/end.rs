@@ -31,9 +31,9 @@ fn done(g: &mut Guard, s: &Step, text: &str) -> Res<()> {
 /// What the attempt used, from the row's own cumulative count (every conversation of it, subagents and cache included); None
 /// when the count is not complete.
 fn usage(id: &str) -> Option<Usage> {
-    let s = crate::limits::spent::count(id, "agent", 10000)?.at("spent").clone();
-    if s.b("partial") { return None; }
-    let m = s.at("metrics");
+    let t = crate::limits::spent::count(id, "agent", 10000)?;
+    if t.at("spent").b("partial") { return None; }
+    let m = t.at("spent").at("metrics");
     Some(Usage { input_tokens: (m.f("input") + m.f("cacheWrite") + m.f("cacheRead")) as u64, output_tokens: m.f("output") as u64 })
 }
 /// The attempt's result and every declared output, published once (the same call again is the entry already there).

@@ -15,7 +15,7 @@ use std::path::Path;
 
 /// What a step's row is told about its own settings: nothing of its place is cleaned, it starts with no plan, and it is
 /// neither research nor a conversation (the repo's own settings say nothing of a step).
-fn own() -> Vec<(String, Value)> { [("workspace.cleanup", false), ("research.only", false), ("chat.only", false)].into_iter().map(|(k, v)| (k.into(), json!(v))).chain([("plan.approve".into(), json!("none"))]).collect() }
+fn own() -> Vec<(String, Value)> { [("workspace.cleanup", json!(false)), ("research.only", json!(false)), ("chat.only", json!(false)), ("plan.approve", json!("none"))].into_iter().map(|(k, v)| (k.into(), v)).collect() }
 fn common_dir(dir: &Path) -> Res<std::path::PathBuf> { Ok(std::fs::canonicalize(git_out(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim())?) }
 /// The unit's place as declared: a worktree of this repo, not its own checkout, on the declared branch.
 pub fn prepared(repo: &Path, u: &Unit) -> Res<()> {

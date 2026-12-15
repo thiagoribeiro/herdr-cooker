@@ -5,7 +5,7 @@ use crate::common;
 use common::step::*;
 use common::*;
 use serde_json::json;
-use sw::exec::launch::{claim_launch, Evidence, claim_launch as claim};
+use sw::exec::launch::{claim_launch, Evidence};
 use sw::exec::status::{ProofKind, Status};
 use sw::json::*;
 use sw::step::{evidence, mark, settle, start};
@@ -28,7 +28,7 @@ fn a_row_with_no_agent_is_not_live_and_a_step_is_running_only_when_herdr_shows_i
     let w = world();
     let u = unit(&w, "u1");
     let s = planned(&u, "plan", &[]);
-    let c = claim(&s.at()).unwrap();
+    let c = claim_launch(&s.at()).unwrap();
     let row = start::make_row(&w.root, &s, &c, "Do it.").unwrap();
     assert!(matches!(evidence::of(&row, Status::Launching), Evidence::Nothing));
     // Queued: the agent is asked for as for any task; the step is still launching, with nothing against it.
@@ -54,7 +54,7 @@ fn a_crash_at_each_boundary_of_a_launch_makes_no_second_row_pane_or_agent() {
     // After the row (made with its mark), before it was queued: reconcile queues that row, once, however often it looks.
     let u = unit(&w, "u2"); // the unit of the step above is held while that one is unknown
     let s = planned(&u, "b", &[]);
-    let c = claim(&s.at()).unwrap();
+    let c = claim_launch(&s.at()).unwrap();
     start::make_row(&w.root, &s, &c, "Do b.").unwrap();
     assert_eq!(start::make_row(&w.root, &s, &c, "Do b.").unwrap().s("stage"), "todo");
     settle::reconcile(&s.at()).unwrap(); settle::reconcile(&s.at()).unwrap();
