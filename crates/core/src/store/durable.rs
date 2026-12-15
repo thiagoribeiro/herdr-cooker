@@ -13,10 +13,18 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// after it (SyncDir) leaves the new file in place, with its durability unconfirmed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Phase { Create, Write, SyncFile, Rename, SyncDir }
-thread_local! { static FAIL: Cell<Option<Phase>> = const { Cell::new(None) }; }
+thread_local! { static FAIL: Cell<Option<(Phase, u32)>> = const { Cell::new(None) }; }
 /// What tests use: every write of this thread fails at this step until it is called with None.
-pub fn inject(p: Option<Phase>) { FAIL.with(|f| f.set(p)); }
-fn at(p: Phase) -> io::Result<()> { if FAIL.with(|f| f.get()) == Some(p) { Err(io::Error::other(format!("injected failure at {p:?}"))) } else { Ok(()) } }
+pub fn inject(p: Option<Phase>) { FAIL.with(|f| f.set(p.map(|p| (p, 0)))); }
+/// Tests: the same, but the first `skip` times that step is reached it passes, so a later write of the same operation fails.
+pub fn inject_nth(p: Phase, skip: u32) { FAIL.with(|f| f.set(Some((p, skip)))); }
+fn at(p: Phase) -> io::Result<()> {
+    FAIL.with(|f| match f.get() {
+        Some((q, 0)) if q == p => Err(io::Error::other(format!("injected failure at {p:?}"))),
+        Some((q, n)) if q == p => { f.set(Some((q, n - 1))); Ok(()) }
+        _ => Ok(()),
+    })
+}
 
 /// Whether a failed full sync only says the file system has none (then a plain sync is all there is). Any other error
 /// is a real failure of the disk and is never covered up.
@@ -33,32 +41,41 @@ fn full_sync(f: &File) -> io::Result<()> { f.sync_all() }
 
 fn name_of(file: &Path) -> String { file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }
 /// A name no other write has, in this process or another: written with `create_new`.
-fn temp_of(file: &Path) -> PathBuf {
+fn temp_in(dir: &Path, label: &str) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    file.with_file_name(format!(".{}.{}.{}.tmp", name_of(file), std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
+    dir.join(format!(".{label}.{}.{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
 }
-fn stage(tmp: &Path, bytes: &[u8], durable: bool) -> io::Result<()> {
+fn stage<T>(tmp: &Path, durable: bool, fill: impl FnOnce(&mut File) -> io::Result<T>) -> io::Result<T> {
     at(Phase::Create)?;
     let mut f = OpenOptions::new().write(true).create_new(true).open(tmp)?;
     at(Phase::Write)?;
-    f.write_all(bytes)?;
+    let made = fill(&mut f)?;
     if durable { at(Phase::SyncFile)?; full_sync(&f)?; }
-    at(Phase::Rename)
+    at(Phase::Rename)?;
+    Ok(made)
 }
 /// Written whole or not at all: a temporary file of its own, then renamed over it. `durable`: the file is synced before
 /// the rename and its folder after it. A failure before the rename is an error with the old file untouched; one of the
 /// folder's sync is an error too, but the new file is in place (committed, not confirmed on disk): do not repeat what
 /// it records.
 pub fn put(file: &Path, bytes: &[u8], durable: bool) -> Res<()> {
-    if let Some(d) = file.parent() { fs::create_dir_all(d)?; }
-    let tmp = temp_of(file);
-    if let Err(e) = stage(&tmp, bytes, durable).and_then(|_| fs::rename(&tmp, file)) { let _ = fs::remove_file(&tmp); return Err(e.into()); }
+    let (dir, name) = (file.parent().unwrap_or(Path::new("")), name_of(file));
+    put_with(dir, &name, durable, |f| f.write_all(bytes), |_| name.clone()).map(|_| ())
+}
+/// The same for a file that is streamed: `fill` writes it (and may hash it on the way, so it is never read whole), and
+/// `name_of` names it in `dir` from what `fill` returned (a content address). `label` names the temporary file. Returns
+/// the file's path and what `fill` returned. The phases, failures and `inject` are those of `put`.
+pub fn put_with<T>(dir: &Path, label: &str, durable: bool, fill: impl FnOnce(&mut File) -> io::Result<T>, name_of: impl FnOnce(&T) -> String) -> Res<(PathBuf, T)> {
+    if !dir.as_os_str().is_empty() { fs::create_dir_all(dir)?; }
+    let tmp = temp_in(dir, label);
+    let done = stage(&tmp, durable, fill).and_then(|made| { let file = dir.join(name_of(&made)); fs::rename(&tmp, &file).map(|_| (file, made)) });
+    let (file, made) = match done { Ok(d) => d, Err(e) => { let _ = fs::remove_file(&tmp); return Err(e.into()); } };
     if durable {
-        let dir = file.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        at(Phase::SyncDir).and_then(|_| File::open(dir)?.sync_all())
+        let synced = if dir.as_os_str().is_empty() { Path::new(".") } else { dir };
+        at(Phase::SyncDir).and_then(|_| File::open(synced)?.sync_all())
             .map_err(|e| Error::new(format!("{} was written, but not confirmed on disk: {e}", file.display())))?;
     }
-    Ok(())
+    Ok((file, made))
 }
 
 /// What could not be read, kept beside the file as `<file>.corrupt-<hash of the bytes>`: a copy of its own, read-only,
