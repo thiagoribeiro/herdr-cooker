@@ -4,7 +4,7 @@
 //! decision; `end` says what became of it. A decision that has a receipt, in any state, refuses every later action: a
 //! turn typed twice, a crash after the command was accepted, a `tell` that queued its words while the task still shows
 //! the same stage. What is not known stays `uncertain` until the human settles it (`mandate resolve`).
-use super::decide::{decision_of, is, permits, right_of};
+use super::decide::{decision_of, is, right_of, still_allowed};
 use super::decide_turn::decision_turn;
 use crate::autopilot::allow::approve_barred;
 use crate::err::{Error, Kind, Res};
@@ -42,8 +42,7 @@ pub fn begin(cmd: &str, pos: &[String], flags: &Obj) -> Res<Option<Fence>> {
     if let Some(o) = read(item.s("key"))? { return no(already(&o)); }
     if !is(&now, item) { return no(format!("Refused in a decision turn: {} is no longer as this decision saw it (the plan, commit or question changed).", t.s("id"))); }
     let Some(right) = right_of(cmd, item.s("kind")) else { return no(format!("Refused in a decision turn: a {} decision never allows {cmd}.", item.s("kind"))) };
-    let ok = mandates::load()?.iter().any(|m| m.s("id") == item.at("mandate").s("id") && m.i("rev") == item.at("mandate").i("rev") && permits(m, &co, &t, &[right]));
-    if !ok {
+    if !still_allowed(item, &mandates::load()?, &co, &t, &[right]) {
         return no(format!("Refused in a decision turn: mandate {} was revoked or changed, or does not give {right} for {}.", item.at("mandate").s("id"), t.s("id")));
     }
     if cmd == "approve" { if let Some(why) = approve_barred(&t) { return no(format!("Refused in a decision turn: approve {}. {why}", t.s("id"))); } }

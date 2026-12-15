@@ -6,6 +6,7 @@
 use super::co::Co;
 use super::decide::{decision_of, holds, permits, rights_for};
 use super::decide_settle::{again, live, set, settle, Ctx};
+use super::decide_turn::turn_ended;
 use super::state::{change, get, pumping, strict};
 use crate::err::Res;
 use crate::json::*;
@@ -50,7 +51,8 @@ pub fn apply(co: &Co, tasks: &[Obj], ms: &[Obj], now: i64) -> Res<()> {
         Some((t, kind, object, *m))
     }).collect();
     let held = c0.as_ref().map(items).unwrap_or_default();
-    if found.is_empty() && !held.iter().any(|i| live(i.s("state"))) { return Ok(()); }
+    let turn_open = c0.as_ref().is_some_and(|c| c.at("decision").b("id") && !c.at("decision").b("ended"));
+    if found.is_empty() && !turn_open && !held.iter().any(|i| live(i.s("state"))) { return Ok(()); }
     let look = c0.as_ref().and_then(|c| crate::autopilot::tick::seen(co, c));
     let ctx = Ctx { co, tasks, ms, look, now };
     let mut kick = false;
@@ -63,7 +65,11 @@ pub fn apply(co: &Co, tasks: &[Obj], ms: &[Obj], now: i64) -> Res<()> {
             let why = format!("the Coordinator could not take it: {}", c.s("error"));
             for i in list.iter_mut().filter(|i| i.s("state") == "queued") { again(i, now, &why); }
         }
+        // It would wait at a permission prompt (coordinator.access ask): what was queued is taken back, and says why (hold).
+        if crate::autopilot::record::words(co, "coordinator.access") == "ask" { for i in list.iter_mut().filter(|i| i.s("state") == "queued") { set(i, "pending", ""); } }
         for i in list.iter_mut() { settle(i, &ctx, c); }
+        // The turn of the last decision ended: whatever is typed next in the terminal is the human's (decide_turn.rs).
+        if c.at("decision").b("id") && !c.at("decision").b("ended") && turn_ended(c.at("decision").at("mark"), c, &ctx.look) { c.obj_mut("decision").put("ended", true); }
         for (t, kind, object, m) in &found {
             let key = format!("{}|{kind}|{object}", t.s("id"));
             if list.iter().any(|i| i.s("key") == key) { continue; }
@@ -124,7 +130,7 @@ pub fn typed(c: &mut Obj, m: &Value, started: bool) {
     let mut keys = vec![];
     for i in list.iter_mut().filter(|i| i.s("msg") == m.s("id") && i.s("state") == "queued") { set(i, "delivered", ""); i["deliveredAt"] = json!(at); i["mark"] = mark.clone(); keys.push(i["key"].clone()); }
     save(c, list);
-    c.put("decision", json!({ "id": m.at("id"), "keys": keys, "at": at }));
+    c.put("decision", json!({ "id": m.at("id"), "keys": keys, "at": at, "mark": mark }));
 }
 /// The human settles a decision whose outcome was unknown (`mandate resolve <ref>`): `retry` clears its receipt and
 /// lets it be decided again; else it is closed. Returns what was done.

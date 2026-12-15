@@ -34,8 +34,11 @@ the herdr session it was written in. Tasks of other machines are never covered.
 | `approve_delivery` | `board approve <id>` | finished work whose review and checks passed, at the commit reviewed |
 | `correct` | `board tell <id> …`, `board retry <id>` | a plan, a delivery, or a blocked task (a question its agent asks, a failure) |
 
-A blocked task is never approved. A permission prompt, a limit, work held for you (agent control files, `.herdr-cooker.json`),
-a failed review or failed checks are not decisions: they stay with you.
+A blocked task is never approved. A **blocked** decision is a question its agent asks, a review that needs something, or a
+failed review, failed checks or a pull request that cannot go on: the coordinator may only correct it (`tell`, `retry`),
+never say yes to it, and `--anyway` stays yours. Left with you, and no decision at all: a permission prompt, a limit, work
+held for you (agent control files, `.herdr-cooker.json`), a task of another machine, and a delivery whose review has not
+passed.
 
 ## What happens
 
@@ -44,7 +47,7 @@ a failed review or failed checks are not decisions: they stay with you.
    once**; a new plan, commit or question is a new one and the older is `stale`. Several at once go in one message.
 2. It goes in the Coordinator's own queue and is typed by the pump like your words: only when the Coordinator is at rest, and
    never in front of a message of yours (yours take it out of the queue again). A Coordinator that is not running is started.
-3. In that turn the coordinator may read, and **act once for each decision**. Before the command runs the board checks the
+3. In that turn (only while it lasts: what you type in its terminal afterwards is yours) the coordinator may read, and **act once for each decision**. Before the command runs the board checks the
    mandate (revoked or changed: refused), the right, and that the task is still as the decision saw it, and writes a durable
    receipt. A decision with a receipt refuses every other action, a repeat included (a turn typed twice, a replay, a `batch`).
 

@@ -200,6 +200,8 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                     true
                 })?;
             }
+            // A decision goes in only at rest (never in the middle of a turn, a human's own included): it waits in the queue and the tick tries again.
+            if m.b("decision") && !at_rest && !started { stuck = true; break; }
             let id = if m.b("id") { m.t("id") } else { m.t("at") };
             let same = |x: &Value| if m.b("id") { x.s("id") == m.s("id") } else { x.at("at") == m.at("at") && x.at("text") == m.at("text") };
             let note = m.at("where").is_object().then(|| { let mut n = m.o("where").cloned().unwrap_or_default(); n.put("said", m.at("said").clone()); n.put("at", m.at("at").clone()); n.put("id", id.clone()); n.put("request", m.clone()); n });

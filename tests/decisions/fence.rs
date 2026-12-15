@@ -190,10 +190,11 @@ fn rights_are_per_action_a_blocked_task_is_never_approved_and_a_failed_review_ne
     assert_eq!(receipt(&co, &id), "");
     // a plan with only `correct`: no approve; and a delivery whose review failed is no decision at all
     let (p, d) = (w.add("P"), w.add("D"));
-    plan_ready(&p, "Plan"); delivery_ready(&d, "h"); set(&d, |t| { t.put("review", json!({ "verdict": "fail", "findings": [{ "severity": "critical" }] })); });
+    plan_ready(&p, "Plan"); delivery_ready(&d, "h"); set(&d, |t| { t.put("review", json!({ "recommend": false })); });
     in_pane(&w, "");
     end_turn(&w, &co); sw::clock::advance(61_000); beat(&w);
     assert!(decisions(&co).iter().any(|i| i.s("task") == p), "{:?}", decisions(&co));
+    assert!(decisions(&co).iter().all(|i| i.s("task") != d), "a delivery whose review failed is no decision: {:?}", decisions(&co));
     in_turn(&w, &co);
     assert!(refused(&["approve", &p]).contains("does not give approve_plan"));
 }
@@ -232,4 +233,19 @@ fn a_batch_is_fenced_item_by_item_and_a_task_of_another_machine_is_not_a_decisio
     assert!(refused(&["tell", &id, "again"]).contains("already acted on"));
     let far = obj(json!({ "id": "other/1", "host": "vm-b", "stage": "plan", "plan": { "asked": 1 } }));
     assert!(sw::coordinator::decide::decision_of(&far).is_none());
+}
+
+#[test]
+fn what_the_human_types_into_the_terminal_after_a_decision_turn_ended_is_theirs_and_is_not_refused() {
+    let w = pilot_world();
+    let (co, _id) = turn_on_plan(&w);
+    end_turn(&w, &co);
+    in_pane(&w, "");
+    beat(&w); // the pass sees the turn end and latches it
+    assert_eq!(sw::coordinator::state::get(&co).unwrap().at("decision").at("ended"), &json!(true));
+    // herdr leaves completion_seq out of a turn typed straight into the terminal: it looks like the same turn
+    busy(&w, &co);
+    in_pane(&w, &pane_of(&co));
+    assert!(sw::coordinator::decide_turn::decision_turn(&co).is_none());
+    assert!(ok(&["add", "Their own task", "--repo", "proj"]).contains("added"));
 }

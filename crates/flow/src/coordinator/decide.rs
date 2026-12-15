@@ -43,6 +43,11 @@ pub fn holds(m: &Obj, co: &Co) -> bool {
 pub fn permits(m: &Obj, co: &Co, t: &Obj, rights: &[&str]) -> bool {
     holds(m, co) && mandates::covers(m, t) && rights.iter().any(|r| m.arr("rights").iter().any(|g| g == r))
 }
+/// Does the mandate a decision was made under (its id and rev, among `ms`) still let this coordinator decide for this task
+/// with one of `rights`: the one check that settles a decision and guards its action.
+pub fn still_allowed(item: &Value, ms: &[Obj], co: &Co, t: &Obj, rights: &[&str]) -> bool {
+    ms.iter().any(|m| m.s("id") == item.at("mandate").s("id") && m.i("rev") == item.at("mandate").i("rev") && permits(m, co, t, rights))
+}
 /// The housekeeping pass (next to `notify_pass`): for each coordinator named by a mandate of this session, its
 /// decisions are brought up to date and the new ones put in its queue (decide_queue.rs). A mandates file that cannot
 /// be read delivers nothing, and says so in the hook log and in `mandate list`.

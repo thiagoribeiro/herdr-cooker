@@ -226,3 +226,48 @@ fn decisions_that_come_while_one_waits_untyped_join_its_message_and_none_is_lost
     assert_eq!(said(&w, &co).len(), 1);
     assert_eq!((state_of(&co, &a), state_of(&co, &b)), ("delivered".into(), "delivered".into()));
 }
+
+#[test]
+fn a_queued_decision_is_not_typed_into_a_turn_under_way_and_goes_in_when_it_is_at_rest() {
+    let w = pilot_world();
+    let co = all_rights(&w);
+    working(&w);
+    let id = w.add("Plan"); plan_ready(&id, "Plan");
+    // queued at rest; the human starts a turn of their own in the terminal before the pump types it
+    sw::coordinator::decide::pass(&sw::store::tasks::list(Default::default()), &w.socket);
+    assert_eq!(state_of(&co, &id), "queued");
+    drain(); // starts the coordinator and types it: first turn is the decision's
+    end_turn(&w, &co);
+    ok(&["coordinator", "tell", "Another", "--project", "proj"]); drain();
+    end_turn(&w, &co);
+    let other = w.add("Other"); plan_ready(&other, "Plan 2");
+    sw::clock::advance(61_000);
+    sw::coordinator::decide::pass(&sw::store::tasks::list(Default::default()), &w.socket);
+    assert_eq!(state_of(&co, &other), "queued");
+    busy(&w, &co);
+    let before = prompts_of(&w, &co).len();
+    drain();
+    assert_eq!(prompts_of(&w, &co).len(), before, "nothing typed into a turn under way");
+    assert_eq!(state_of(&co, &other), "queued");
+    assert!(sw::coordinator::decide_turn::decision_turn(&co).is_none());
+    end_turn(&w, &co);
+    sw::coordinator::requests::kick(&co); drain();
+    assert_eq!(prompts_of(&w, &co).len(), before + 1);
+    assert_eq!(state_of(&co, &other), "delivered");
+}
+
+#[test]
+fn a_decision_queued_before_coordinator_access_became_ask_is_taken_back_with_its_reason() {
+    let w = pilot_world();
+    let co = all_rights(&w);
+    working(&w);
+    let id = w.add("Plan"); plan_ready(&id, "Plan");
+    let pass = || sw::coordinator::decide::pass(&sw::store::tasks::list(Default::default()), &w.socket);
+    pass();
+    assert_eq!(state_of(&co, &id), "queued");
+    ok(&["set", "coordinator.access", "ask", "--project-coordinator", "proj"]);
+    pass();
+    assert_eq!(state_of(&co, &id), "pending");
+    assert!(decisions(&co)[0].s("why").contains("asks before it acts"), "{:?}", decisions(&co));
+    assert!(sw::coordinator::state::get(&co).unwrap().arr("queue").is_empty());
+}

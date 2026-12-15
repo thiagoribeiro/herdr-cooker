@@ -11,6 +11,7 @@ use sw::store::tasks::{update, Change};
 
 mod fence;
 mod mandates;
+mod real;
 mod wake;
 
 pub fn set(id: &str, f: impl Fn(&mut Obj)) { update(id, |t| { f(t); Ok(Change::Write) }).unwrap(); }

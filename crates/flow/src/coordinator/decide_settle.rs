@@ -3,8 +3,9 @@
 //! the queue; `delivered` was typed in a turn; `acted` and `uncertain` follow an action (never repeated); `consumed` is
 //! settled by the task moving on; `stale` was replaced or its mandate ended; `failed` could not be delivered or got no
 //! decision in `MAX_TRIES` turns (the human has it, visibly, with why). The board never runs an action itself.
-use super::decide::{decision_of, is, permits, rights_for};
+use super::decide::{decision_of, is, rights_for, still_allowed};
 use super::decide_fence::read;
+use super::decide_turn::turn_ended;
 use crate::autopilot::tick::ANSWER_MS;
 use crate::json::*;
 
@@ -21,10 +22,6 @@ pub fn again(i: &mut Value, now: i64, why: &str) {
     let n = i.i("tries") + 1;
     i["tries"] = json!(n); i["retryAt"] = json!(now + RETRY_MS);
     if n >= MAX_TRIES { set(i, "failed", &format!("{why} ({n} tries): left to the human")); } else { set(i, "deferred", why); }
-}
-/// Its mandate still holds the same: not revoked, not changed, covering the task and giving a right for the kind.
-fn valid(i: &Value, x: &Ctx, t: &Obj) -> bool {
-    x.ms.iter().any(|m| m.s("id") == i.at("mandate").s("id") && m.i("rev") == i.at("mandate").i("rev") && permits(m, x.co, t, rights_for(i.s("kind"))))
 }
 /// Brings one decision up to date (`c`: the coordinator's state, for its queue).
 pub fn settle(i: &mut Value, x: &Ctx, c: &Obj) {
@@ -47,13 +44,12 @@ pub fn settle(i: &mut Value, x: &Ctx, c: &Obj) {
     let Some(t) = t.filter(|_| same) else {
         return if cur.is_some() { set(i, "stale", "the task has a newer decision now") } else { set(i, "consumed", "the task moved on") };
     };
-    if !valid(i, x, t) { return set(i, "stale", "its mandate was revoked or changed"); }
+    if !still_allowed(i, x.ms, x.co, t, rights_for(i.s("kind"))) { return set(i, "stale", "its mandate was revoked or changed"); }
     match i.s("state") {
         "queued" if !c.arr("queue").iter().any(|m| m.s("id") == i.s("msg")) => set(i, "pending", "its message left the queue before it went in"),
         "delivered" => {
-            let turn_ended = x.look.as_ref().is_some_and(|(rest, seq)| *rest && !seq.is_null() && seq != i.at("mark").at("seq")) || c.i("startedAt") != i.at("mark").i("run");
             let late = x.now - i.i("deliveredAt") >= ANSWER_MS && x.look.as_ref().is_some_and(|(rest, _)| *rest);
-            if turn_ended || late { again(i, x.now, "its turn ended with no action on it"); }
+            if turn_ended(i.at("mark"), c, &x.look) || late { again(i, x.now, "its turn ended with no action on it"); }
         }
         _ => {}
     }
