@@ -1,0 +1,45 @@
+//! Keeping a step's record and its row in step: the one table from the row's stage to the step's status, applied after
+//! every job of the row and every hook reading. A step runs when Herdr shows its agent; it waits for a person whenever its
+//! row does (a question, a failure, a stop); it never ends here (that is `end`, with a result) and a failure never stays `running`.
+use super::{evidence, mark};
+use crate::err::Res;
+use crate::exec::finish::{finish, resume, End};
+use crate::exec::launch::{reconcile as settle_with, Evidence};
+use crate::exec::record;
+use crate::exec::status::Status;
+use crate::json::*;
+use crate::store::tasks::{get, Task};
+
+/// The row waits for a person, or has stopped without a result.
+pub fn waiting(t: &Task) -> bool { ["asks", "nosummary", "failed", "stopped"].contains(&t.s("stage")) }
+/// Row to record, once; errors leave both as they are (the next job or reading tries again).
+pub fn settle(id: &str) { let _ = apply(id); }
+fn apply(id: &str) -> Res<()> {
+    let Some(t) = get(id) else { return Ok(()) };
+    let Some(m) = mark::of(&t) else { return Ok(()) };
+    let Some(mut s) = record::step(&m.at)? else { return Ok(()) };
+    if s.claim.as_deref() != Some(&m.claim) { return Ok(()); } // the row of another launch: nothing of this record's
+    if matches!(s.status, Status::Launching | Status::Unknown) {
+        match evidence::of(&t, s.status) { Evidence::Nothing => {} ev => s = settle_with(&m.at, ev)? }
+    }
+    match (s.status, waiting(&t)) {
+        (Status::Running, true) => { finish(&m.at, End { status: Status::NeedsHuman, outcome: None, proof: None, usage: None })?; }
+        (Status::NeedsHuman, false) if t.s("stage") != "done" => { resume(&m.at)?; }
+        _ => {}
+    }
+    Ok(())
+}
+/// Recovery: what is found out about a step that is `launching`, `running` or `unknown`, taken by the contract's `reconcile`
+/// (without evidence it is `unknown`, never launched again). A row that was made and not queued is queued; one already asked
+/// for is left to its own job (a start whose runner was lost is retried by the hook).
+pub fn reconcile(r: &crate::exec::ids::Ref) -> Res<record::Step> {
+    let s = record::must(r)?;
+    if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { return Ok(s); }
+    let row = mark::row_of(r).filter(|t| mark::of(t).is_some_and(|m| s.claim.as_deref() == Some(&m.claim)));
+    let Some(t) = row else { return settle_with(r, Evidence::Nothing) };
+    if t.s("stage") == "todo" { let _ = super::start::queue(&t); }
+    let t = get(t.s("id")).unwrap_or(t);
+    settle_with(r, evidence::of(&t, s.status))?;
+    apply(t.s("id"))?;
+    record::must(r)
+}

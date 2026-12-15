@@ -107,14 +107,16 @@ pub fn claim(id: &str, job: &str, patch: impl FnOnce(&mut Task)) -> Res<Option<T
 /// The one way a marker is given up: one update under the task lock that also looks at the turn-ended events. `keep`
 /// (the finish runner): with an unhandled event, keep the marker and return true, so the caller processes it.
 pub fn release(id: &str, keep: bool) -> bool {
-    let mut more = false;
+    let (mut more, mut step) = (false, false);
     let _ = update_wait(id, 10000, |t| {
         if !mine(t.at("runner")) { return Ok(Change::Keep); }
         more = !pending_events(t).is_empty();
+        step = crate::step::mark::is(t);
         if more && keep { return Ok(Change::Keep); }
         t.put("runner", Value::Null); t.put("retried", 0); // its step was not lost: a later loss is tried again (hook/lost.rs)
         Ok(Change::Write)
     });
+    if step { crate::step::settle::settle(id); } // a step's record follows its row after every job of it
     if more && !keep { spawn_runner("finish", id, &[]); }
     more && keep
 }

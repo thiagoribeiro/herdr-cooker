@@ -38,6 +38,8 @@ macro_rules! review {
         mod start_together;
         mod status_kept;
         mod status_kept_board;
+        mod step;
+        mod step_result;
         mod store;
         mod store_durable;
         mod store_lines;
