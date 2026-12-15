@@ -185,6 +185,7 @@ pub fn apply(id: &str, a: &Value, api: &Herdr) {
         }
         Ok(Change::Write)
     }) else { return };
+    if crate::step::mark::is(&t) { crate::step::settle::settle(id); } // a person's answer or a stop moves the step with its row
     match then {
         Then::Inbox => deliver_inbox(&t, api),
         Then::CancelAuto => {

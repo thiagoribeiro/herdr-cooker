@@ -116,7 +116,9 @@ pub fn set(id: &str, fields: Value) -> Res<Task> { patch(id, |t| { if let Value:
 pub fn save(t: &Task) -> Res<()> { write_json_durable(&task_file(t.s("id")), &Value::Object(t.clone())) }
 
 /// A new task in the repo of `folder`, as to do.
-pub fn create(folder: &Path, title: &str, description: &str, owner: Option<&str>) -> Res<Task> {
+pub fn create(folder: &Path, title: &str, description: &str, owner: Option<&str>) -> Res<Task> { create_with(folder, title, description, owner, Obj::new()) }
+/// The same with fields it is born with, in the one write that makes it (a step's mark, step/start.rs).
+pub fn create_with(folder: &Path, title: &str, description: &str, owner: Option<&str>, extra: Obj) -> Res<Task> {
     let (name, root) = repos::repo_of(folder)?;
     super::archived_repos::refuse_archived(&name)?;
     let t = titles::titled(title, description);
@@ -124,9 +126,10 @@ pub fn create(folder: &Path, title: &str, description: &str, owner: Option<&str>
     with_lock(&format!("seq:{name}"), || {
         let n = bump(&tasks_dir().join(&name).join("seq"))?;
         let now = now();
-        let task = obj(json!({ "id": format!("{name}/{n}"), "repo": name, "n": n, "root": root.display().to_string(), "title": t.title,
+        let mut task = obj(json!({ "id": format!("{name}/{n}"), "repo": name, "n": n, "root": root.display().to_string(), "title": t.title,
             "description": t.description, "owner": owner.map(String::from).unwrap_or_else(me), "app": null,
             "stage": "todo", "msg": "", "created": now, "at": now, "pinned": false, "archivedAt": null, "settings": {} }));
+        task.extend(extra);
         save(&task)?;
         crate::journal::write(&[crate::journal::event("task.created", Some(&task), json!({}))]);
         Ok(task)

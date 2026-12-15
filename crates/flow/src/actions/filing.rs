@@ -104,7 +104,8 @@ pub fn report(id: &str, r: Report) -> Res<Task> {
     })?;
     // Called done by you: its space leaves herdr's sidebar as after a merge. Unmerged work stays on its branch.
     if r.state == "done" && flow::task::is_agent_task(&t) { flow::sidebar::tell_sidebar(&t); spawn_runner("cleanup", t.s("id"), &["--merged"]); }
-    Ok(t)
+    if crate::step::mark::is(&t) { crate::step::settle::settle(t.s("id")); } // a step's record follows what was said of its row
+    Ok(get(t.s("id")).unwrap_or(t))
 }
 /// The human's own tasks: "I am on it".
 pub fn start_human(id: &str) -> Res<Task> { report(id, Report { state: "working".into(), ..Default::default() }) }
