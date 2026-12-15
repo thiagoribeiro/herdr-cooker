@@ -34,7 +34,12 @@ pub fn finish(r: &Ref, e: End) -> Res<Step> {
     }).map(|(s, ())| s)
 }
 /// A person answered: a `needs_human` attempt is `running` again.
-pub fn resume(r: &Ref) -> Res<Step> { record::update(r, |s| s.go(Status::Running)).map(|(s, ())| s) }
+pub fn resume(r: &Ref) -> Res<Step> {
+    record::update(r, |s| {
+        if s.status != Status::NeedsHuman { crate::refuse!("{}/{} is {:?}, not waiting for a person: only evidence (`reconcile`) moves it to running", r.key.run, r.key.step, s.status); }
+        s.go(Status::Running)
+    }).map(|(s, ())| s)
+}
 /// The basic barrier before anything that follows this attempt: open only for a `completed` + `approved` result with its
 /// outputs verified and no cancel. It is necessary and never enough: the policy (/51) decides, after validating the result
 /// and its inputs. Closed says why.

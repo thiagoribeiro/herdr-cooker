@@ -205,6 +205,15 @@ fn an_unknown_attempt_is_reattached_to_its_own_session_and_a_waiting_one_goes_on
     finish(&r, ends(Status::NeedsHuman)).unwrap();
     assert!(resume(&r).is_ok() && resume(&r).is_err());
     assert_eq!(now(&r).status, Status::Running);
+    // `resume` answers a person and nothing else: an unknown or launching attempt only moves on evidence.
+    reconcile(&r, Evidence::Nothing).unwrap();
+    assert!(resume(&r).is_err());
+    assert_eq!(now(&r).status, Status::Unknown);
+    let l = planned("l", "u2", true, &[]).at();
+    claim_launch(&l).unwrap();
+    assert!(resume(&l).is_err());
+    assert_eq!((now(&l).status, now(&l).session), (Status::Launching, None));
+    assert!(resume(&planned("p", "u3", true, &[]).at()).is_err());
 }
 #[test]
 fn a_cancel_asked_while_the_effect_is_out_is_settled_by_an_effect_that_never_started() {
