@@ -7,7 +7,7 @@ follows a step (BRD-51 does); it makes the one launch safe and the one end hones
 ## Launch
 - **The unit is prepared before.** `step::start::start(repo, ref, prompt)` refuses, before any claim, unless the unit's
   worktree is a worktree of the repo (not its own checkout) on the declared branch. Nothing is made, renamed or cleaned: every
-  step of the unit gets the same declared worktree and branch, each in a pane of its own in the unit's space.
+  step of the unit gets the same declared worktree and branch, each in a pane of its own in the unit's space. The repo's `.git/info/exclude` gets the rule for `.herdr-cooker/` when a step starts, so the step's result and outputs are never part of a commit of the unit. Limit: each step splits a pane of its own into the unit's space and nothing closes those panes (the sessions stay visible and no row owns the space): they pile up over a run until a person closes them.
 - **Claim, then row, then queue.** The contract's claim (`planned` → `launching`) is taken first; the row is made with its
   mark `step {run, step, iteration, attempt, claim}` in the one write that creates it (`create_with`), then asked for like any
   task (slots, `board.agents`, shared-budget admission before the program and before every prompt). Its own settings: no
@@ -33,7 +33,7 @@ An agent that is not there is **not** a proof. A row that failed before any pane
 ## The row and the record follow each other (`step::settle`)
 Run after every job of the row and every hook reading, one table: the row waits for a person (`asks`, `nosummary`, `failed`,
 `stopped`) → the step is `needs_human`; the row works again (a reply, a typed turn) → `resume`. A failure before the finish
-never leaves a step `running`. A step never ends here.
+never leaves a step `running`. A step ends here in one way only: a person marks its row done (`report <id> --state done`) and its own result is there, which finishes it as `end` does; with no valid result the row is put back to waiting ("Marked done, but …") and the step is `needs_human`. Saying done is no result.
 
 ## No automatic retry
 A step is never started again on its own: no hand-over to another agent (`worker.fallback`), no model change (`model_refused`),
