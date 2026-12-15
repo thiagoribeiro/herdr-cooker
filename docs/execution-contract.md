@@ -20,7 +20,7 @@ the state a workflow engine, the headless executor and the board read. It starts
   **Not hashed (it changes):** attempt, `rev`, status, outcome, cancel, claim, session, late sessions, proofs, usage, published
   outputs, times.
 - Asking again for the same key with the same hash gives back the record as it is, in any state, and writes nothing. The same
-  key with another hash is refused. Steps of one unit name the same branch and worktree.
+  key with another hash is refused. Steps of one unit name the same branch and worktree, and two units of a run never name the same branch or worktree (a worktree is written by one unit's steps, one after the other).
 
 ## Status, outcome, cancel
 | | values |
@@ -30,8 +30,8 @@ the state a workflow engine, the headless executor and the board read. It starts
 | cancel | `none`, `requested`, `confirmed`, `unknown` |
 
 Moves: `planned` → `launching` (the claim), `failed`, `cancelled`; `launching` → `running` (the link), `unknown`, `failed`;
-`running` → any of `completed`, `failed`, `timed_out`, `needs_human`, `unknown`, `cancelled`; `needs_human` → `running` or an end;
-`unknown` → `running`, `completed`, `failed`, `cancelled`. A terminal status moves no more. Technically done is not approved:
+`running` → any of `completed`, `failed`, `timed_out`, `needs_human`, `unknown`, `cancelled`; `needs_human` → `running` (`resume`, when a person answered) or an end;
+`unknown` → `running`, `completed`, `failed`, `cancelled`. A terminal status moves no more. An attempt folder with no `step.json` (a write that failed) is not an attempt: asking again never rewrites the attempt before it. Technically done is not approved:
 `completed` + `changes_required` is a finished execution that asks for another round.
 
 **Terminal is not safe.** An attempt that is `failed` or `timed_out` may still have a live agent. What frees its unit (a

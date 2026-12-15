@@ -75,7 +75,12 @@ fn the_same_identity_gives_the_same_record_and_any_other_input_is_refused() {
     // Another iteration is another step; a step of the same unit must name the same branch and worktree.
     assert!(begin_step(&Key::new("r1", "a", 1).unwrap(), spec("u", true, &["out"])).is_ok());
     let mut clash = spec("u", true, &[]); clash.unit.worktree = "/elsewhere".into();
-    assert!(begin_step(&key("b"), clash).unwrap_err().msg.contains("already"));
+    assert!(begin_step(&key("b"), clash).unwrap_err().msg.contains("clashes"));
+    // Two ids may not name one branch or one worktree (a trailing slash is the same place), or two writers share a tree.
+    let mut same_branch = spec("v", true, &[]); same_branch.unit.worktree = "/wt/v".into(); same_branch.unit.branch = "work/u".into();
+    let mut same_tree = spec("w", true, &[]); same_tree.unit.branch = "work/w".into(); same_tree.unit.worktree = "/wt/u/".into();
+    assert!(begin_step(&key("c"), same_branch).is_err() && begin_step(&key("d"), same_tree).is_err());
+    assert!(begin_step(&key("e"), spec("x", true, &[])).is_ok());
     // What is not identity changes freely: the step asked for again is the step as it is.
     sw::exec::launch::launch(&first.at(), || Ok("s".into())).unwrap();
     assert_eq!(begin_step(&key("a"), spec("u", true, &["out"])).unwrap().status, Status::Running);

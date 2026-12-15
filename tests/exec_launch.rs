@@ -7,7 +7,7 @@ use common::*;
 use std::sync::mpsc::channel;
 use sw::exec::begin::{begin_step, next_attempt};
 use sw::exec::cancel::{cancel_unknown, confirm_cancel, request_cancel};
-use sw::exec::finish::{barrier, finish, End};
+use sw::exec::finish::{barrier, finish, resume, End};
 use sw::exec::launch::{abandon, add_proof, claim_launch, launch, reconcile, resolve_unknown, EffectError, Evidence, Launched};
 use sw::exec::record::{self, Step};
 use sw::exec::status::{Cancel, Outcome, Proof, ProofKind, Status};
@@ -190,4 +190,27 @@ fn many_threads_asking_to_launch_the_same_step_run_one_effect() {
     }) }).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect();
     assert_eq!((started.iter().filter(|s| **s).count(), runs.load(std::sync::atomic::Ordering::SeqCst)), (1, 1));
     assert_eq!(now(&r).status, Status::Running);
+}
+#[test]
+fn an_unknown_attempt_is_reattached_to_its_own_session_and_a_waiting_one_goes_on_when_answered() {
+    let _w = world();
+    let r = running("a", "u", true, &[]);
+    reconcile(&r, Evidence::Nothing).unwrap();
+    assert_eq!(now(&r).status, Status::Unknown);
+    let s = resolve_unknown(&r, Evidence::Live("s".into())).unwrap();
+    assert_eq!((s.status, s.session.as_deref(), s.late.len()), (Status::Running, Some("s"), 0));
+    let rev = s.rev;
+    assert_eq!(reconcile(&r, Evidence::Live("s".into())).unwrap().rev, rev, "the same evidence again writes nothing");
+    assert_eq!(reconcile(&r, Evidence::Live("other".into())).unwrap().late.len(), 1);
+    finish(&r, ends(Status::NeedsHuman)).unwrap();
+    assert!(resume(&r).is_ok() && resume(&r).is_err());
+    assert_eq!(now(&r).status, Status::Running);
+}
+#[test]
+fn a_cancel_asked_while_the_effect_is_out_is_settled_by_an_effect_that_never_started() {
+    let _w = world();
+    let r = planned("a", "u", true, &[]).at();
+    let r2 = r.clone();
+    let Launched::Stopped(s) = launch(&r, move || { request_cancel(&r2).unwrap(); Err(EffectError::NotStarted("refused".into())) }).unwrap() else { panic!() };
+    assert_eq!((s.status, s.cancel, s.free()), (Status::Failed, Cancel::Confirmed, true));
 }

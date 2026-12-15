@@ -4,9 +4,9 @@
 use crate::common;
 use common::exec::*;
 use common::*;
-use sw::exec::begin::{begin_step, latest};
+use sw::exec::begin::{begin_step, latest, next_attempt};
 use sw::exec::finish::{finish, End};
-use sw::exec::launch::{launch, reconcile, Evidence, Launched};
+use sw::exec::launch::{launch, reconcile, EffectError, Evidence, Launched};
 use sw::exec::record;
 use sw::exec::status::{Outcome, Status};
 use sw::store::durable::{inject, Phase};
@@ -90,4 +90,29 @@ fn a_crash_while_a_result_is_written_keeps_the_running_step_and_after_the_rename
     assert_eq!((s.status, s.outcome, s.proofs.len(), s.rev), (Status::Completed, Some(Outcome::Approved), 1, before.rev + 1));
     assert!(finish(&r, end()).is_err(), "the result is not taken twice");
     assert_eq!(record::must(&r).unwrap(), s);
+}
+#[test]
+fn a_crash_while_a_new_attempt_is_made_never_lets_asking_again_rewrite_the_one_before() {
+    let _w = world();
+    let r = planned("a", "u", true, &[]).at();
+    launch(&r, || Err(EffectError::NotStarted("no".into()))).unwrap();
+    let failed = record::must(&r).unwrap();
+    let e = Effect::new();
+    for ph in BEFORE {
+        inject(Some(ph));
+        assert!(next_attempt(&r).is_err(), "{ph:?}");
+        inject(None);
+        // Whatever the failed write left in the folder of attempt 2, the step asked for again is attempt 1, as it was.
+        assert_eq!(begin_step(&key("a"), spec("u", true, &[])).unwrap(), failed, "{ph:?}");
+        assert!(matches!(launch(&r, e.ok("s")).unwrap(), Launched::Already(_)), "{ph:?}");
+        assert_eq!(latest(&key("a")).unwrap().unwrap().attempt, 1);
+    }
+    assert_eq!(e.count(), 0);
+    inject(Some(Phase::SyncDir));
+    assert!(next_attempt(&r).unwrap_err().msg.contains("not confirmed"));
+    inject(None);
+    let two = next_attempt(&r).unwrap();
+    assert_eq!((two.attempt, two.rev), (2, 1));
+    assert_eq!(begin_step(&key("a"), spec("u", true, &[])).unwrap(), two);
+    assert_eq!(record::must(&r).unwrap(), failed, "attempt 1 is not touched");
 }

@@ -3,7 +3,7 @@
 use super::hash::{hex_of, of_value};
 use super::ids::{check, run_dir, Key, Ref};
 use super::record::{self, Refs, Run, Spec, Step, SCHEMA};
-use super::status::{Cancel, Status};
+use super::status::Status;
 use crate::err::Res;
 use crate::json::*;
 use crate::store::files::with_lock;
@@ -39,11 +39,13 @@ fn subdirs(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut v: Vec<_> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| e.path().is_dir()).map(|e| e.path()).collect();
     v.sort(); v
 }
-/// The latest attempt of a step in an iteration.
+/// The latest attempt of a step in an iteration: the highest one that has its record. A folder left empty by a write that
+/// failed (a `next_attempt` cut short) is not an attempt, and never hides the one before it.
 pub fn latest(key: &Key) -> Res<Option<Step>> {
     let dir = run_dir(&key.run).join(&key.step);
     let prefix = format!("{}-", key.iteration);
-    let last = subdirs(&dir).iter().filter_map(|d| d.file_name()?.to_str()?.strip_prefix(&prefix)?.parse::<u32>().ok()).max();
+    let last = subdirs(&dir).iter().filter(|d| d.join("step.json").exists())
+        .filter_map(|d| d.file_name()?.to_str()?.strip_prefix(&prefix)?.parse::<u32>().ok()).max();
     match last { Some(n) => record::step(&key.at(n)), None => Ok(None) }
 }
 fn identity(run_hash: &str, key: &Key, spec: &Spec) -> Res<String> {
@@ -69,12 +71,10 @@ pub fn begin_step(key: &Key, mut spec: Spec) -> Res<Step> {
             if old.identity_hash != identity_hash { crate::refuse!("{}/{} (iteration {}) already exists with other inputs: ask with the same ones, or a new step id or iteration", key.run, key.step, key.iteration); }
             return Ok(old);
         }
-        if let Some(o) = steps_of(&key.run)?.iter().find(|o| o.spec.unit.id == spec.unit.id && o.spec.unit != spec.unit) {
-            crate::refuse!("unit {} is already {}/{} on branch {} in {}", spec.unit.id, o.run_id, o.step_id, o.spec.unit.branch, o.spec.unit.worktree);
+        if let Some(o) = steps_of(&key.run)?.iter().find(|o| o.spec.unit.clashes(&spec.unit)) {
+            crate::refuse!("unit {} clashes with unit {} ({}/{}: branch {}, worktree {}): one worktree, one unit", spec.unit.id, o.spec.unit.id, o.run_id, o.step_id, o.spec.unit.branch, o.spec.unit.worktree);
         }
-        let now = crate::clock::now();
-        let s = Step { schema_version: SCHEMA, run_id: key.run.clone(), step_id: key.step.clone(), iteration: key.iteration, attempt: 1, identity_hash, spec, rev: 1,
-            status: Status::Planned, outcome: None, cancel: Cancel::None, claim: None, session: None, late: vec![], proofs: vec![], outputs: vec![], usage: None, created_at: now, updated_at: now };
+        let s = Step::fresh(key, 1, identity_hash, spec);
         record::write(&s.at().file(), &s)?;
         Ok(s)
     })
@@ -89,8 +89,7 @@ pub fn next_attempt(r: &Ref) -> Res<Step> {
         if let Some(l) = latest(&r.key)? { if l.attempt != r.attempt { crate::refuse!("attempt {} is not the latest ({})", r.attempt, l.attempt); } }
         if !matches!(last.status, Status::Failed | Status::TimedOut) { crate::refuse!("attempt {} is {:?}: only a failed or timed out attempt is tried again", last.attempt, last.status); }
         if !last.free() { crate::refuse!("attempt {} has no proof that its work stopped (or a cancel is still open): a new one could run beside it", last.attempt); }
-        let now = crate::clock::now();
-        let s = Step { attempt: last.attempt + 1, rev: 1, status: Status::Planned, outcome: None, cancel: Cancel::None, claim: None, session: None, late: vec![], proofs: vec![], outputs: vec![], usage: None, created_at: now, updated_at: now, ..last };
+        let s = Step::fresh(&r.key, last.attempt + 1, last.identity_hash, last.spec);
         record::write(&s.at().file(), &s)?;
         Ok(s)
     })

@@ -70,7 +70,11 @@ pub fn launch(r: &Ref, effect: impl FnOnce() -> Result<String, EffectError>) -> 
         Err(e) => record::update(r, |s| {
             if s.status != Status::Launching || s.claim.as_deref() != Some(&c.token) { return Ok(()); }
             match e {
-                EffectError::NotStarted(why) => { s.prove(Proof::new(ProofKind::NeverStarted, &why), Status::Failed)?; s.go(Status::Failed) }
+                EffectError::NotStarted(why) => {
+                    s.prove(Proof::new(ProofKind::NeverStarted, &why), Status::Failed)?; s.go(Status::Failed)?;
+                    if s.cancel != Cancel::None { s.cancel = Cancel::Confirmed; } // nothing started, so there is nothing left to stop
+                    Ok(())
+                }
                 EffectError::Unknown(_) => s.go(Status::Unknown),
             }
         }).map(|(s, ())| Launched::Stopped(s)),
@@ -93,9 +97,11 @@ pub fn reconcile(r: &Ref, ev: Evidence) -> Res<Step> {
         if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { crate::refuse!("{}/{} is {:?}: there is nothing to reconcile", r.key.run, r.key.step, s.status); }
         match ev {
             Evidence::Live(session) => match s.session.as_deref() {
-                Some(x) if x == session => {}
-                Some(_) => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
-                None => { s.session = Some(session); if s.status == Status::Running { s.touch(); } else { s.go(Status::Running)?; } }
+                Some(x) if x != session => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
+                _ => {
+                    if s.session.is_none() { s.session = Some(session); s.touch(); }
+                    if s.status != Status::Running { s.go(Status::Running)?; }
+                }
             },
             Evidence::Ended(p) => {
                 if !matches!(p.kind, ProofKind::NeverStarted | ProofKind::SessionGone | ProofKind::Operator) { crate::refuse!("a {:?} proof does not settle a reconcile", p.kind); }

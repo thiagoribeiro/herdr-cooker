@@ -49,7 +49,22 @@ pub struct Step {
     pub claim: Option<String>, pub session: Option<String>, pub late: Vec<Late>, pub proofs: Vec<Proof>,
     pub outputs: Vec<Entry>, pub usage: Option<Usage>, pub created_at: i64, pub updated_at: i64,
 }
+impl Unit {
+    /// Two units of a run clash when one id names two places, or two ids name one branch or one worktree: a worktree is
+    /// written by one unit's steps, one after the other.
+    pub fn clashes(&self, o: &Unit) -> bool {
+        if self.id == o.id { return self != o; }
+        self.branch == o.branch || std::path::Path::new(&self.worktree).components().eq(std::path::Path::new(&o.worktree).components())
+    }
+}
 impl Step {
+    /// A step not yet launched: `planned`, nothing linked, proved or published. The one place that says what a fresh
+    /// attempt is (the first, and each one `next_attempt` makes).
+    pub fn fresh(key: &Key, attempt: u32, identity_hash: String, spec: Spec) -> Step {
+        let now = crate::clock::now();
+        Step { schema_version: SCHEMA, run_id: key.run.clone(), step_id: key.step.clone(), iteration: key.iteration, attempt, identity_hash, spec, rev: 1,
+            status: Status::Planned, outcome: None, cancel: Cancel::None, claim: None, session: None, late: vec![], proofs: vec![], outputs: vec![], usage: None, created_at: now, updated_at: now }
+    }
     pub fn key(&self) -> Key { Key { run: self.run_id.clone(), step: self.step_id.clone(), iteration: self.iteration } }
     pub fn at(&self) -> Ref { self.key().at(self.attempt) }
     /// The work is known to have stopped (a proof is recorded), so its unit is free and a new attempt may be made.
