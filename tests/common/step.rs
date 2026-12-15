@@ -31,6 +31,5 @@ pub fn answers_with(s: &Step, result_json: &str, outputs: &[(&str, &str)]) -> Va
 }
 /// The step started with a prompt; the row that is its agent's.
 pub fn start(w: &World, r: &Ref) -> String { sw::step::start::start(&w.root, r, "Do the step.").unwrap().t("id") }
-pub fn row(r: &Ref) -> sw::json::Obj { mark::row_of(r).unwrap_or_else(|| panic!("no row for {r:?}")) }
 pub fn now(r: &Ref) -> Step { record::must(r).unwrap() }
 pub fn head(u: &Unit) -> String { git(std::path::Path::new(&u.worktree), &["rev-parse", "HEAD"]) }

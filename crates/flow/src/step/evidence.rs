@@ -12,7 +12,7 @@ use crate::store::files::marker_alive;
 use crate::store::tasks::Task;
 
 /// Is the row's own start or restart still on its way? Then an agent that is not there yet proves nothing.
-fn starting(t: &Task) -> bool { runner_alive(t) || marker_alive(t.at("launching")) || ["todo", "queued", "starting", "setup"].contains(&t.s("stage")) }
+pub fn starting(t: &Task) -> bool { runner_alive(t) || marker_alive(t.at("launching")) || ["todo", "queued", "starting", "setup"].contains(&t.s("stage")) }
 fn ended(t: &Task, status: Status, how: &str) -> Evidence {
     let kind = if status == Status::Launching && !t.b("startedAgentAt") { ProofKind::NeverStarted } else { ProofKind::SessionGone };
     Evidence::Ended(Proof::new(kind, &format!("herdr: {how} (task {})", t.s("id"))))

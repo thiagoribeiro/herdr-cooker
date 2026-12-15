@@ -47,6 +47,8 @@ executor never turn `changes_required` or `needs_human` into a decision and neve
 with a proof may be tried again.
 
 ## Launching without launching twice (for the executor, BRD-49)
+How a step is run by an agent on top of this: [execution-steps.md](execution-steps.md).
+
 `launch(step, effect)`: (1) `claim_launch`: `planned` → `launching` with a claim of its own, durable, lock let go (refused while a
 cancel is open, or while another writing step of the unit is not free); (2) `effect()` runs with no lock held, at most once per
 claim; a second `launch`, at the same time or after a crash, gets `Already` and does not run its effect; (3) `link` under the

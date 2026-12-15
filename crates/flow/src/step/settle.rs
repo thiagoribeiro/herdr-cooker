@@ -39,7 +39,7 @@ pub fn reconcile(r: &crate::exec::ids::Ref) -> Res<record::Step> {
     let Some(t) = row else { return settle_with(r, Evidence::Nothing) };
     if t.s("stage") == "todo" { let _ = super::start::queue(&t); }
     let t = get(t.s("id")).unwrap_or(t);
-    settle_with(r, evidence::of(&t, s.status))?;
+    match evidence::of(&t, s.status) { Evidence::Nothing if evidence::starting(&t) => {} ev => { settle_with(r, ev)?; } } // its own start is on its way: not found, not lost
     apply(t.s("id"))?;
     record::must(r)
 }
