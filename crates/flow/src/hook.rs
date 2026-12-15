@@ -258,9 +258,20 @@ pub fn human_turn_ended(t: &mut Task) {
     t.put("armedAt", armed); t.put("expectedWake", Value::Null); t.put("turnOpen", false);
     t.put("stage", "working"); t.put("msg", ""); t.del("kind"); t.put("mergeFailed", false); t.put("turnBy", "typed");
 }
+/// The words waiting for the agent cannot be taken (the cursor of its inbox is corrupt): the task says so and waits for a
+/// person, as a failure, instead of staying "Starting" with nothing sent. The same hook again says it once.
+fn held_back(id: &str, why: &str) {
+    const TITLE: &str = "Its waiting words cannot be delivered";
+    let _ = update_wait(id, 10000, |t| {
+        if t.at("failure").s("title") == TITLE { return Ok(Change::Keep); }
+        t.put("stage", "failed"); t.put("msg", TITLE);
+        for (k, v) in failure_patch(&obj(json!({ "stage": "inbox", "title": TITLE, "detail": why, "next": "Fix or remove its inbox.offset (a copy of the bad file is kept beside it), then reply to the agent.", "agentCanFix": false, "auth": false }))) { t.insert(k, v); }
+        Ok(Change::Write)
+    });
+}
 fn deliver_inbox(t: &Task, api: &Herdr) {
     let id = t.s("id");
-    let items = take_text(id).unwrap_or_default();
+    let items = match take_text(id) { Ok(i) => i, Err(e) => return held_back(id, &e.msg) };
     if items.is_empty() { return; }
     let wake = items.iter().filter_map(|m| m.at("wake").as_object().filter(|_| m.b("wake")).cloned()).last();
     // The send time arms the pipeline for the turn this starts, so it is written before the text goes out.

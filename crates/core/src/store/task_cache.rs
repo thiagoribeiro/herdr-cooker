@@ -62,6 +62,7 @@ pub fn read(ids: &[String], keep: &dyn Fn(&Task) -> bool) -> Vec<Arc<Task>> {
     let read_one = |(id, st, bytes): &(String, Stamp, Option<Vec<u8>>)| -> (String, Seen) {
         let bytes = bytes.clone().or_else(|| std::fs::read(file_of(id)).ok()).unwrap_or_default();
         let task = parse(&bytes);
+        if task.is_none() && serde_json::from_slice::<Value>(&bytes).is_err() { super::durable::keep_evidence(&file_of(id), &bytes); } // a task file that is not JSON is not lost
         (id.clone(), Seen { stamp: *st, task, bytes: if settled(st, now) { None } else { Some(bytes) } })
     };
     // Many at once (the first look of a board with a long history) on several threads.

@@ -31,11 +31,11 @@ fn full_sync(f: &File) -> io::Result<()> {
 #[cfg(not(target_os = "macos"))]
 fn full_sync(f: &File) -> io::Result<()> { f.sync_all() }
 
+fn name_of(file: &Path) -> String { file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() }
 /// A name no other write has, in this process or another: written with `create_new`.
 fn temp_of(file: &Path) -> PathBuf {
     static N: AtomicU64 = AtomicU64::new(0);
-    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    file.with_file_name(format!(".{name}.{}.{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
+    file.with_file_name(format!(".{}.{}.{}.tmp", name_of(file), std::process::id(), N.fetch_add(1, Ordering::Relaxed)))
 }
 fn stage(tmp: &Path, bytes: &[u8], durable: bool) -> io::Result<()> {
     at(Phase::Create)?;
@@ -66,26 +66,28 @@ pub fn put(file: &Path, bytes: &[u8], durable: bool) -> Res<()> {
 pub fn keep_evidence(file: &Path, bytes: &[u8]) {
     if bytes.iter().all(|b| b.is_ascii_whitespace()) { return; }
     let sum = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
-    let kept = file.with_file_name(format!("{}.corrupt-{sum:016x}", file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()));
+    let kept = file.with_file_name(format!("{}.corrupt-{sum:016x}", name_of(file)));
     if kept.exists() || put(&kept, bytes, false).is_err() { return; }
     let _ = fs::set_permissions(&kept, fs::Permissions::from_mode(0o400));
 }
-/// A JSON file: Ok(None) when it is missing, Ok(Some) when valid, an error when it cannot be read or is not JSON (its
-/// bytes are kept as evidence).
-pub fn load_json(file: &Path) -> Res<Option<Value>> {
+/// A JSON file with the bytes it was read from: Ok(None) when it is missing, an error when it cannot be read or is not
+/// JSON (its bytes are kept as evidence).
+fn load(file: &Path) -> Res<Option<(Value, Vec<u8>)>> {
     let bytes = match fs::read(file) {
         Ok(b) => b,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(Error::new(format!("{} cannot be read: {e}", file.display()))),
     };
-    serde_json::from_slice(&bytes).map(Some).map_err(|e| corrupt(file, &bytes, &e.to_string()))
+    match serde_json::from_slice(&bytes) { Ok(v) => Ok(Some((v, bytes))), Err(e) => Err(corrupt(file, &bytes, &e.to_string())) }
 }
+/// A JSON file: Ok(None) when it is missing, Ok(Some) when valid, an error when it cannot be read or is not JSON.
+pub fn load_json(file: &Path) -> Res<Option<Value>> { Ok(load(file)?.map(|(v, _)| v)) }
 /// The same for a file that holds one JSON object: anything else is corrupt.
 pub fn load_obj(file: &Path) -> Res<Option<Obj>> {
-    match load_json(file)? {
+    match load(file)? {
         None => Ok(None),
-        Some(Value::Object(o)) => Ok(Some(o)),
-        Some(_) => Err(corrupt(file, &fs::read(file).unwrap_or_default(), "not a JSON object")),
+        Some((Value::Object(o), _)) => Ok(Some(o)),
+        Some((_, bytes)) => Err(corrupt(file, &bytes, "not a JSON object")),
     }
 }
 fn corrupt(file: &Path, bytes: &[u8], why: &str) -> Error {
@@ -95,10 +97,10 @@ fn corrupt(file: &Path, bytes: &[u8], why: &str) -> Error {
 /// The next number of a counter file (a task's `seq`): a missing file starts at 1, a corrupt one is an error, so a
 /// number is never given twice.
 pub fn bump(file: &Path) -> Res<i64> {
-    let n = match load_json(file)? {
+    let n = match load(file)? {
         None => 0,
-        Some(v) if v.is_u64() => v.as_u64().unwrap_or(0) as i64,
-        Some(_) => return Err(corrupt(file, &fs::read(file).unwrap_or_default(), "not a number")),
+        Some((v, _)) if v.is_u64() => v.as_u64().unwrap_or(0) as i64,
+        Some((_, bytes)) => return Err(corrupt(file, &bytes, "not a number")),
     } + 1;
     put(file, n.to_string().as_bytes(), true)?;
     Ok(n)

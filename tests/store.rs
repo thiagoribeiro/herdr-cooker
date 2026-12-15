@@ -231,3 +231,14 @@ fn a_task_keeps_every_review_it_had_which_one_the_score_the_advice_the_summary_a
     assert_eq!(hist(&o(json!({ "reviewRound": 1, "review": { "meets": false, "gate": "major", "pass": false, "text": "No.", "findings": [] } }))).iter().map(|e| json!([e.at("round"), e.at("pass"), e.at("text")])).collect::<Vec<_>>(), vec![json!([1, false, "No."])]);
     assert!(hist(&Obj::new()).is_empty());
 }
+
+#[test]
+fn a_task_file_that_is_not_json_is_kept_as_evidence_when_the_list_passes_it_by() {
+    let w = world();
+    let id = w.add("Cut");
+    let file = sw::store::files::dir_of(&id).join("task.json");
+    std::fs::write(&file, "{\"id\":\"proj/1\",\"ti").unwrap();
+    assert!(list(Default::default()).is_empty());
+    let kept = std::fs::read_dir(file.parent().unwrap()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("task.json.corrupt-")).count();
+    assert_eq!(kept, 1);
+}

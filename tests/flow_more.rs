@@ -120,3 +120,26 @@ fn real_programs_the_agents_command_names_its_board_with_nothing_in_the_environm
     assert!(sw::flow::live::board(false).iter().any(|x| x.s("title") == "Found on the way"));
     assert!(!w.base.join("default-home").exists(), "nothing went to the default board");
 }
+
+#[test]
+fn words_waiting_behind_a_dialog_with_a_corrupt_inbox_cursor_fail_the_task_in_plain_words_and_are_not_sent_twice() {
+    let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    w.patch(|s| s["dialogs"]["claude"] = json!(1));
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    let id = w.add("Behind a dialog");
+    delegate(&id);
+    let pane = settle(&id).at("link").t("pane");
+    assert_eq!(sw::store::inbox::pending_text(&id).len(), 1);
+    let off = sw::store::files::dir_of(&id).join("inbox.offset");
+    std::fs::write(&off, "{cut").unwrap();
+    sw::herdr::Herdr::new(None).agent_keys(&pane, &["down", "enter"]).unwrap();
+    on_pane(&w, &pane);
+    let t = task(&id);
+    assert_eq!((t.s("stage"), t.s("msg")), ("failed", "Its waiting words cannot be delivered"));
+    assert!(t.at("failure").s("detail").contains("inbox.offset"), "{}", t.at("failure").s("detail"));
+    assert!(prompts(&w, &pane).is_empty(), "nothing was typed");
+    assert_eq!(std::fs::read(&off).unwrap(), b"{cut", "the cursor is left as it is");
+    let at = t.at("failure").at("at").clone();
+    on_pane(&w, &pane);
+    assert_eq!(task(&id).at("failure").at("at"), &at, "the same hook again does not write it again");
+}
