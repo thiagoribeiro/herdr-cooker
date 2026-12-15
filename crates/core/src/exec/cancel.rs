@@ -1,0 +1,33 @@
+//! Cancelling an execution as three separate facts: it was asked for, it is confirmed (with proof that the work stopped),
+//! or nobody can tell. Only a confirmation ends the execution as `cancelled`; the other two hold its unit and its
+//! successors. The contract records; stopping the work is the executor's.
+use super::ids::Ref;
+use super::record::{self, Step};
+use super::status::{Cancel, Proof, ProofKind, Status};
+use crate::err::Res;
+
+/// A cancel is asked for. Asked again, it is still asked for.
+pub fn request_cancel(r: &Ref) -> Res<Step> {
+    record::update(r, |s| {
+        if s.status.terminal() { crate::refuse!("{}/{} is already {:?}", r.key.run, r.key.step, s.status); }
+        if s.cancel == Cancel::None { s.cancel = Cancel::Requested; s.touch(); }
+        Ok(())
+    }).map(|(s, ())| s)
+}
+/// The cancel is confirmed with proof that the work stopped (`CancelConfirmed`, `SessionGone`, or `NeverStarted` for a step
+/// that was never launched). Only after `request_cancel`, and not while `launching` (reconcile that first).
+pub fn confirm_cancel(r: &Ref, p: Proof) -> Res<Step> {
+    record::update(r, |s| {
+        if !matches!(s.cancel, Cancel::Requested | Cancel::Unknown) { crate::refuse!("{}/{} has no cancel open: ask for one first", r.key.run, r.key.step); }
+        if !matches!(p.kind, ProofKind::CancelConfirmed | ProofKind::SessionGone | ProofKind::NeverStarted) { crate::refuse!("a {:?} proof does not confirm a cancel", p.kind); }
+        s.prove(p, Status::Cancelled)?; s.go(Status::Cancelled)?; s.cancel = Cancel::Confirmed;
+        Ok(())
+    }).map(|(s, ())| s)
+}
+/// The executor could not tell whether the work stopped. It blocks like a cancel that is asked for, until confirmed.
+pub fn cancel_unknown(r: &Ref) -> Res<Step> {
+    record::update(r, |s| {
+        if s.cancel != Cancel::Requested { crate::refuse!("{}/{} has no cancel asked for", r.key.run, r.key.step); }
+        s.cancel = Cancel::Unknown; s.touch(); Ok(())
+    }).map(|(s, ())| s)
+}
