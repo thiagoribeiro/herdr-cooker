@@ -66,13 +66,16 @@ pub fn bin() -> PathBuf {
 }
 pub fn absolute(p: &Path) -> PathBuf { if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf()) } }
 
-/// The user's name, as the owner of a task.
+/// The user's name, as the owner of a task. `HERDR_COOKER_USER` names someone else (the tests' user: `USER` cannot,
+/// the system's list of users comes before it).
 pub fn me() -> String {
-    let name = unsafe {
-        let pw = libc::getpwuid(libc::getuid());
-        if pw.is_null() { String::new() } else { std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned() }
-    };
-    let name = if name.is_empty() { env("USER").unwrap_or_default() } else { name };
+    let name = env("HERDR_COOKER_USER").unwrap_or_else(|| {
+        let name = unsafe {
+            let pw = libc::getpwuid(libc::getuid());
+            if pw.is_null() { String::new() } else { std::ffi::CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned() }
+        };
+        if name.is_empty() { env("USER").unwrap_or_default() } else { name }
+    });
     let clean: String = name.chars().filter(|c| c.is_ascii_alphanumeric() || "_.+-".contains(*c)).take(32).collect();
     if clean.is_empty() { "you".into() } else { clean }
 }

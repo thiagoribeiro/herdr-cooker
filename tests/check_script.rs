@@ -149,6 +149,27 @@ fn real_programs_the_tests_run_on_the_share_when_they_start_or_on_your_own_count
 }
 
 #[test]
+fn real_programs_the_tests_run_the_same_on_every_machine_a_short_temp_folder_c_words_and_the_testers_name() {
+    let b = Bench::new("hermetic");
+    let prog = b.base.join("bin/main-0");
+    // the test program writes down what it is given: its temp folder, its locale, its user
+    b.stub("main-0", &format!("[ \"$1\" = --list ] && {{ echo 'a::t: test'; exit 0; }}\necho \"$TMPDIR|$LC_ALL|${{LANGUAGE-unset}}|$HERDR_COOKER_USER\" >> '{}'\necho 'test result: ok. 1 passed; 0 failed;'", b.base.join("env").display()));
+    b.stub("cargo", &format!("case \"$*\" in *--no-run*) echo '{{\"profile\":{{\"test\":true}},\"executable\":\"{}\"}}' ;; *) echo 'test result: ok. 0 passed;' ;; esac", prog.display()));
+    let long = format!("{}/{}", b.base.display(), "a-long-temp-folder-".repeat(6));
+    let run = |b: &Bench, env: &[(&str, &str)]| {
+        let (code, err, _) = b.sh(&["scripts/run-tests.sh"], env);
+        assert_eq!(code, 0, "{err}");
+        let got = std::fs::read_to_string(b.base.join("env")).unwrap(); let _ = std::fs::remove_file(b.base.join("env"));
+        got.trim().split('|').map(String::from).collect::<Vec<_>>()
+    };
+    let got = run(&b, &[("TMPDIR", &long), ("LANGUAGE", "pt_BR")]);
+    assert!(got[0].starts_with("/tmp/sw.") && got[0].len() < 30, "a short folder of its own, not {}", got[0]);
+    assert_eq!(&got[1..], ["C", "unset", "tester"]);
+    assert!(!Path::new(&got[0]).exists(), "gone when the run is");
+    assert_eq!(run(&b, &[("LC_ALL", "pt_BR.UTF-8")])[1], "pt_BR.UTF-8", "a locale the caller asks for is kept");
+}
+
+#[test]
 fn real_programs_a_check_that_stops_before_it_starts_says_why_once() {
     let b = Bench::new("refused");
     let (code, err, saw) = {
