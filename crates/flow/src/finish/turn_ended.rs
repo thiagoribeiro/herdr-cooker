@@ -183,17 +183,18 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, force: 
         g.set(&keep)?;
         // A passing provider error is nobody's to fix: the board waits and tells the agent to carry on, a few times with
         // growing waits, before it gives up. A turn that was itself such a retry counts on from the one before.
+        let manual = crate::step::mark::is(&t); // a step is never started again, on another model or by waiting, but by its policy: a person decides
         let tries = if wake.s("reason") == "retry" && wake.b("tries") { wake.i("tries") } else { t.at("cutRetry").i("tries") };
         let waits_ms = retry_waits();
         let keep_intent = (wake.b("keepIntent") || t.at("cutRetry").b("keepIntent")) && t.b("mergeIntent");
-        if x.passing && tries < waits_ms.len() as i64 {
+        if x.passing && !manual && tries < waits_ms.len() as i64 {
             if let Some((limit, used)) = tokens_over(id, "agent") { stop_at(id, "tokens", &limit, used, StopHow::default()); return Ok(()); }
             let f = failure("agent", "Agent cut off", &format!("{why}\n\nThe {}. That passes by itself: the board tells the agent to carry on, up to {} times with growing waits.", gave_up("agent", &x.reason, 1), waits_ms.len()), &format!("Nothing: the board tells the agent to continue by itself. Reply or press {} to do it now.", key_name("sendBack")));
             wait_agent(g, f, &format!("Agent stopped: {}", one_line(&why, 200)), keep_intent, json!({ "reason": x.reason, "error": one_line(&why, 400), "until": now() + waits_ms[tries as usize], "tries": tries + 1 }))?;
             return Ok(());
         }
         // Its model was refused: the program again on its own default model, once (finish/model_refused.rs).
-        let refused = if x.error.is_empty() || x.auth || x.passing { None } else { crate::agents::model_refused::read(&k, &x.error) };
+        let refused = if manual || x.error.is_empty() || x.auth || x.passing { None } else { crate::agents::model_refused::read(&k, &x.error) };
         let outage = crate::agents::models::equivalents::unavailable(&x.error, x.passing, x.auth);
         if let Some(r) = &refused { if (crate::store::settings::lookup::setting("fallback.corresponding", Some(&t)) != json!(true) || outage) && model_refused::on_default(id, g, &t, r)? { return Ok(()); } }
         // It cannot go on: the next agent on `worker.fallback` takes the task over; with nobody left it waits for you.
@@ -201,7 +202,7 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, force: 
         if if outage { super::hand_over::unavailable(id, g, &hw)? } else { hand_over(id, g, &hw, "")? } { return Ok(()); }
         if let Some(r) = &refused { return model_refused::fail_refused(g, &t, r, &why); }
         // Out of allowance until a time that is ahead: nobody can take over, so it waits for the allowance, then carries on.
-        if let Some(back) = allowance_back(&why, now()).filter(|_| !x.passing && !x.auth) {
+        if let Some(back) = allowance_back(&why, now()).filter(|_| !x.passing && !x.auth && !manual) {
             let until = back + ALLOWANCE_SLACK;
             let f = failure("agent", "Out of allowance", &format!("{why}\n\nThe board tells the agent to continue by itself at {}.", when(until, now())), &format!("Nothing: it resumes by itself. Reply or press {} to do it now.", key_name("sendBack")));
             wait_agent(g, f, "Waiting for allowance", keep_intent, json!({ "reason": ALLOWANCE, "error": one_line(&why, 400), "until": until, "tries": 0 }))?;

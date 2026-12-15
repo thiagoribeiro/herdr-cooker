@@ -55,6 +55,7 @@ pub fn unavailable(id: &str, g: &mut Guard, why: &str) -> Res<bool> { run(id, g,
 fn run(id: &str, g: &mut Guard, why: &str, findings: &str, first: Option<&str>, outage: bool) -> Res<bool> {
     crate::limits::spent::count(id, "agent", 2000);
     let mut t = g.check()?;
+    if crate::step::mark::is(&t) { return Ok(false); } // no other agent or model takes a step over on its own: its policy says (docs/execution-steps.md)
     let w = work(Some(&t));
     let from = on_now(&t, &w.t("worker.agent"));
     let choices = crate::store::corresponding::choices(&t, "worker", &from, &w, outage);

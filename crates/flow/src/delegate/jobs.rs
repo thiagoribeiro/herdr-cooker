@@ -122,7 +122,9 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
             patch = obj(json!({ "repoFile": facts, "repoRefused": refused, "fresh": !t.b("startedOnce"), "startMark": if is_repo(&root) { r::start_mark(&root) } else { None } }));
             if !t.b("startedOnce") { patch.put("ownNote", true); }
         }
-        let pane = root_pane(&api, &res)?;
+        let mut pane = root_pane(&api, &res)?;
+        // A step of a unit whose space is open already (an earlier step's agent is in its first pane): its agent gets a pane of its own.
+        if crate::step::mark::is(&t) && api.agent_get(pane.s("pane_id"))?.is_some() { pane = api.pane_split(pane.s("pane_id"), &cwd_of(&t).display().to_string(), "right", &board_env())?; }
         let ws = res.at("workspace").t("workspace_id");
         let root2 = root.clone();
         t = g.set(|t| {
@@ -131,7 +133,7 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
             let f = t.obj_mut("fallbacks");
             if refused.is_empty() { f.del("repoFile"); } else { f.put("repoFile", refused.join("\n")); }
             t.put("root", root2.display().to_string()); t.put("startedOnce", true);
-            let owns = !t.b("attemptOf");
+            let owns = !t.b("attemptOf") && !crate::step::mark::is(t); // a unit's space is its steps', not one row's
             link_pane(t, &pane, &ws, owns);
             if res.at("tab").b("tab_id") { t.obj_mut("link").put("tab", res.at("tab").at("tab_id").clone()); }
         })?;
