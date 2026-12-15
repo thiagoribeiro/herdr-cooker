@@ -39,6 +39,10 @@ pub fn right_of(cmd: &str, kind: &str) -> Option<&'static str> {
 pub fn holds(m: &Obj, co: &Co) -> bool {
     mandates::active(m) && m.s("co") == co.settings_key() && crate::herdr::cli::same_socket(m.s("socket"), &co.socket) && m.s("session") == crate::herdr::cli::session_name(&co.socket)
 }
+/// Does this mandate let this coordinator decide for this task with one of `rights`?
+pub fn permits(m: &Obj, co: &Co, t: &Obj, rights: &[&str]) -> bool {
+    holds(m, co) && mandates::covers(m, t) && rights.iter().any(|r| m.arr("rights").iter().any(|g| g == r))
+}
 /// The housekeeping pass (next to `notify_pass`): for each coordinator named by a mandate of this session, its
 /// decisions are brought up to date and the new ones put in its queue (decide_queue.rs). A mandates file that cannot
 /// be read delivers nothing, and says so in the hook log and in `mandate list`.

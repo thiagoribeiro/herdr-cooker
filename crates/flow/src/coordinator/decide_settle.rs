@@ -3,11 +3,10 @@
 //! the queue; `delivered` was typed in a turn; `acted` and `uncertain` follow an action (never repeated); `consumed` is
 //! settled by the task moving on; `stale` was replaced or its mandate ended; `failed` could not be delivered or got no
 //! decision in `MAX_TRIES` turns (the human has it, visibly, with why). The board never runs an action itself.
-use super::decide::{decision_of, holds, is, rights_for};
+use super::decide::{decision_of, is, permits, rights_for};
 use super::decide_fence::read;
 use crate::autopilot::tick::ANSWER_MS;
 use crate::json::*;
-use crate::store::mandates;
 
 /// How long a command may run before its receipt `inFlight` is taken for one that was cut off.
 pub const ACTING_MS: i64 = 60_000;
@@ -25,7 +24,7 @@ pub fn again(i: &mut Value, now: i64, why: &str) {
 }
 /// Its mandate still holds the same: not revoked, not changed, covering the task and giving a right for the kind.
 fn valid(i: &Value, x: &Ctx, t: &Obj) -> bool {
-    x.ms.iter().any(|m| m.s("id") == i.at("mandate").s("id") && m.i("rev") == i.at("mandate").i("rev") && holds(m, x.co) && mandates::covers(m, t) && rights_for(i.s("kind")).iter().any(|r| m.arr("rights").iter().any(|g| g == r)))
+    x.ms.iter().any(|m| m.s("id") == i.at("mandate").s("id") && m.i("rev") == i.at("mandate").i("rev") && permits(m, x.co, t, rights_for(i.s("kind"))))
 }
 /// Brings one decision up to date (`c`: the coordinator's state, for its queue).
 pub fn settle(i: &mut Value, x: &Ctx, c: &Obj) {

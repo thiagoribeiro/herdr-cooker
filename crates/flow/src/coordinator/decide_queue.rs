@@ -4,7 +4,7 @@
 //! `task|kind|object`, is entered once, in any state: the same plan, commit or question is never a second decision.
 //! The ledger is read strictly: one that cannot be read delivers nothing and is never started afresh.
 use super::co::Co;
-use super::decide::{decision_of, holds, rights_for};
+use super::decide::{decision_of, holds, permits, rights_for};
 use super::decide_settle::{again, live, set, settle, Ctx};
 use super::state::{change, get, pumping, strict};
 use crate::err::Res;
@@ -45,9 +45,9 @@ pub fn apply(co: &Co, tasks: &[Obj], ms: &[Obj], now: i64) -> Res<()> {
     let mine: Vec<&Obj> = ms.iter().filter(|m| holds(m, co)).collect();
     // What waits for a decision now, under a mandate that gives a right for it.
     let found: Vec<(&Obj, &'static str, String, &Obj)> = tasks.iter().filter_map(|t| {
-        let m = mine.iter().find(|m| crate::store::mandates::covers(m, t))?;
         let (kind, object) = decision_of(t)?;
-        Some((t, kind, object, *m)).filter(|(_, k, _, m)| rights_for(k).iter().any(|r| m.arr("rights").iter().any(|g| g == r)))
+        let m = mine.iter().find(|m| permits(m, co, t, rights_for(kind)))?;
+        Some((t, kind, object, *m))
     }).collect();
     let held = c0.as_ref().map(items).unwrap_or_default();
     if found.is_empty() && !held.iter().any(|i| live(i.s("state"))) { return Ok(()); }

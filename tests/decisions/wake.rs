@@ -206,3 +206,23 @@ fn a_coordinator_that_cannot_be_started_or_is_out_of_budget_keeps_the_decision_v
     assert_eq!(d[0].s("state"), "failed", "{d:?}");
     assert!(d[0].s("why").contains("budget") && d[0].s("why").contains("human"), "{}", d[0].s("why"));
 }
+
+#[test]
+fn decisions_that_come_while_one_waits_untyped_join_its_message_and_none_is_lost() {
+    let w = pilot_world();
+    let co = all_rights(&w);
+    working(&w);
+    let (a, b) = (w.add("A"), w.add("B"));
+    plan_ready(&a, "Plan A");
+    let pass = || sw::coordinator::decide::pass(&sw::store::tasks::list(Default::default()), &w.socket);
+    pass();
+    delivery_ready(&b, "c9");
+    pass();
+    let queue = sw::coordinator::state::get(&co).unwrap().arr("queue").to_vec();
+    assert_eq!(queue.len(), 1, "one message at most: {queue:?}");
+    assert!(queue[0].s("text").contains(&a) && queue[0].s("text").contains(&b));
+    assert_eq!(decisions(&co).iter().filter(|i| i.s("state") == "queued" && i.s("msg") == queue[0].s("id")).count(), 2);
+    drain();
+    assert_eq!(said(&w, &co).len(), 1);
+    assert_eq!((state_of(&co, &a), state_of(&co, &b)), ("delivered".into(), "delivered".into()));
+}

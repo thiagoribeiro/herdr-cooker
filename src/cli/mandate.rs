@@ -30,7 +30,7 @@ fn list() -> Res<(Value, String)> {
         let co = crate::autopilot::record::co_of(&socket, m.s("co"));
         let ledger = queue::of(&co);
         let state = if mandates::active(m) { "active".to_string() } else { "revoked".to_string() };
-        said.push(format!("{} {state} · {} · {}/{}-{} · rights {} · {}", m.s("id"), co.name(), m.s("repo"), m.i("from"), m.i("to"), m.arr("rights").iter().map(text).collect::<Vec<_>>().join(","), { let c = counts(&ledger, m.s("id")); if c.is_empty() { "no decisions yet".into() } else { c } }));
+        said.push(format!("{} {state} · {} · {} tasks {}-{} · rights {} · {}", m.s("id"), co.name(), m.s("repo"), m.i("from"), m.i("to"), m.arr("rights").iter().map(text).collect::<Vec<_>>().join(","), { let c = counts(&ledger, m.s("id")); if c.is_empty() { "no decisions yet".into() } else { c } }));
         for i in ledger.iter().filter(|i| i.at("mandate").s("id") == m.s("id") && ["uncertain", "failed", "deferred", "acted"].contains(&i.s("state"))) { said.push(format!("  {} {} {} ({}): {}", i.s("ref"), i.s("task"), i.s("kind"), i.s("state"), i.s("why"))); }
         let mut row = m.clone(); row.put("decisions", ledger.iter().filter(|i| i.at("mandate").s("id") == m.s("id")).cloned().collect::<Vec<_>>());
         out.push(Value::Object(row));
@@ -47,7 +47,7 @@ pub fn command(pos: &[String], flags: &Obj) -> Res<(Value, String)> {
             let (repo, from, to) = tasks_of(&flags.t("tasks"))?;
             let rights: Vec<String> = flags.t("rights").split(',').map(|r| r.trim().to_string()).filter(|r| !r.is_empty()).collect();
             let m = mandates::add(&key_of(&co), &socket, &repo, from, to, &rights)?;
-            Ok((json!(m), format!("Mandate {}: the {} may decide {}/{}-{} ({}). Revoke it with: herdr-cooker mandate revoke {}", m.s("id"), co.name(), repo, from, to, rights.join(", "), m.s("id"))))
+            Ok((json!(m), format!("Mandate {}: the {} may decide {} tasks {}-{} ({}). Revoke it with: herdr-cooker mandate revoke {}", m.s("id"), co.name(), repo, from, to, rights.join(", "), m.s("id"))))
         }
         "revoke" => {
             let id = pos.get(2).cloned().unwrap_or_default();

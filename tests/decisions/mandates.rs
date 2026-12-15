@@ -7,7 +7,7 @@ fn a_mandate_is_written_listed_and_revoked_by_the_human_and_nothing_is_granted_b
     let w = pilot_world();
     assert!(ok(&["mandate", "list"]).contains("No mandates"));
     let said = mandate(&["--project", "proj", "--tasks", "proj/48-54", "--rights", "approve_plan,correct"]);
-    assert!(said.contains("m1") && said.contains("proj/48-54") && said.contains("revoke m1"), "{said}");
+    assert!(said.contains("m1") && said.contains("proj tasks 48-54") && said.contains("revoke m1"), "{said}");
     let list = ok(&["mandate", "list"]);
     assert!(list.contains("m1 active") && list.contains("approve_plan,correct") && list.contains("no decisions yet"), "{list}");
     for bad in [vec!["--tasks", "proj", "--rights", "correct"], vec!["--tasks", "proj/9-3", "--rights", "correct"], vec!["--tasks", "proj/1-3", "--rights", "everything"], vec!["--tasks", "proj/1-3"]] {
