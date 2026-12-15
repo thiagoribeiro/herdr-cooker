@@ -196,7 +196,9 @@ fn git_cmd_sets_c_on_the_child_and_what_it_says_is_classified() {
     let before = std::env::var("LC_ALL").ok();
     let bin = w.base.join("fake-bin");
     std::fs::create_dir_all(&bin).unwrap();
-    let script = "#!/bin/sh\nif [ \"$LC_ALL\" = C ] && [ \"$LANGUAGE\" = C ]; then c=\"fatal: couldn't find remote ref nope\"; n=\"fatal: unable to access 'https://x/': Could not resolve host: x\"; else c='fatal: nao foi possivel encontrar a referencia remota nope'; n='fatal: nao foi possivel resolver o host: x'; fi\nif [ \"$1\" = fetch ]; then echo \"$c\" >&2; else echo \"$n\" >&2; fi\nexit 128\n";
+    // The stand-in is on the PATH of the whole test program, where other tests run side by side: it answers only in this
+    // test's own folder and is the real git anywhere else.
+    let script = format!("#!/bin/sh\ncase \"$(pwd -P)\" in '{root}') ;; *) PATH=${{PATH#'{bin}':}}; exec git \"$@\" ;; esac\nif [ \"$LC_ALL\" = C ] && [ \"$LANGUAGE\" = C ]; then c=\"fatal: couldn't find remote ref nope\"; n=\"fatal: unable to access 'https://x/': Could not resolve host: x\"; else c='fatal: nao foi possivel encontrar a referencia remota nope'; n='fatal: nao foi possivel resolver o host: x'; fi\nif [ \"$1\" = fetch ]; then echo \"$c\" >&2; else echo \"$n\" >&2; fi\nexit 128\n", root = w.root.display(), bin = bin.display());
     std::fs::write(bin.join("git"), script).unwrap();
     std::fs::set_permissions(bin.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());

@@ -36,6 +36,17 @@ fn tasks_are_added_per_repo_numbered_and_changed_atomically_under_a_lock() {
     assert!(!std::fs::read_dir(sw::store::files::dir_of(a.s("id"))).unwrap().any(|f| f.unwrap().file_name().to_string_lossy().ends_with(".tmp")));
 }
 
+/// The tests' user is theirs to name: `USER` alone cannot, the system's list of users comes before it.
+#[test]
+fn the_owner_is_the_user_the_test_names_not_the_one_who_runs_it() {
+    let w = world();
+    let _user = scoped_env(&w, &[("HERDR_COOKER_USER", "tester.one"), ("USER", "someone-else")]);
+    assert_eq!(sw::store::files::me(), "tester.one");
+    assert_eq!(create(&w.root, "Mine", "", None).unwrap().t("owner"), "tester.one");
+    let _empty = scoped_env(&w, &[("HERDR_COOKER_USER", "")]);
+    assert!(!sw::store::files::me().is_empty() && sw::store::files::me() != "tester.one", "an empty name is no name");
+}
+
 /// Rust holds a lock per thread: a lock this thread holds is free to it again (nested), so the next holder is
 /// another thread. Only the real lock (flock) exists: the JS tests' in-process stand-in is not ported.
 #[test]

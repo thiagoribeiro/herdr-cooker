@@ -12,6 +12,7 @@ pub mod herdr;
 pub mod opener;
 pub mod panes;
 pub mod pilot;
+pub mod procs;
 pub mod worktrees;
 
 use serde_json::{json, Value};
@@ -28,6 +29,7 @@ static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0
 pub struct World { pub base: PathBuf, pub root: PathBuf, pub fake: Rc<herdr::FakeHerdr>, pub gh: Rc<gh::FakeGh>, pub opener: Rc<opener::FakeOpener>, pub socket: String, _listen: Option<std::os::unix::net::UnixListener>, _one: MutexGuard<'static, ()> }
 #[derive(Default)]
 pub struct Opts { pub repo: bool, pub settings: Value, pub repo_settings: Option<Value>, pub origin: bool }
+pub use procs::{until, zombie};
 pub fn git(cwd: &Path, a: &[&str]) -> String { worktrees::git(cwd, a).unwrap_or_else(|e| panic!("git {a:?}: {e}")) }
 /// Environment variables changed for a while: the earlier values come back when it is dropped, also on a panic.
 pub struct Scoped(Vec<(&'static str, Option<std::ffi::OsString>)>);
@@ -68,7 +70,9 @@ pub fn world_with(o: Opts) -> World {
         ("CLAUDE_CONFIG_DIR", b("claude")), ("CODEX_HOME", b("codex")), ("PI_CODING_AGENT_DIR", b("pi")), ("HERDR_COOKER_CLAUDE_JSON", b("claude.json")), ("HERDR_COOKER_CODEX_TOML", b("codex.toml"))] { set(k, &v); }
     for (k, v) in [("HERDR_COOKER_INLINE", "1"), ("HERDR_COOKER_SETTLE_MS", "0"), ("HERDR_COOKER_PR_LAG_MS", "0"), ("HERDR_COOKER_FETCH_PAUSE_MS", "0"), ("HERDR_COOKER_READY_STEP_MS", "0"), ("HERDR_COOKER_POLL_MS", "20"),
         ("HERDR_COOKER_NO_KEEPER", "1"), ("HERDR_COOKER_NO_SWEEP", "1"), ("HERDR_COOKER_FREE", "1000000000000"), ("HERDR_COOKER_NO_HOOK", "1"), ("HERDR_COOKER_NO_MODEL_LIST", "1"), ("HERDR_COOKER_READ_MS", "0"), ("HERDR_COOKER_NO_SERVER", "1"), ("HERDR_COOKER_LINKS", "local"),
-        ("HERDR_BIN_PATH", "/bin/false"), ("GIT_AUTHOR_NAME", "tester"), ("GIT_AUTHOR_EMAIL", "t@test"), ("GIT_COMMITTER_NAME", "tester"), ("GIT_COMMITTER_EMAIL", "t@test"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1")] { set(k, v); }
+        ("HERDR_BIN_PATH", "/bin/false"), ("GIT_AUTHOR_NAME", "tester"), ("GIT_AUTHOR_EMAIL", "t@test"), ("GIT_COMMITTER_NAME", "tester"), ("GIT_COMMITTER_EMAIL", "t@test"), ("GIT_CONFIG_GLOBAL", "/dev/null"), ("GIT_CONFIG_NOSYSTEM", "1"),
+        // The user, as the owner of a task (files::me) and as the account of an ssh target (remote::machines): neither is the machine's.
+        ("HERDR_COOKER_USER", "tester"), ("USER", "tester")] { set(k, v); }
     let data = sw::store::files::data_dir();
     let config = sw::store::files::config_dir();
     std::fs::create_dir_all(&data).unwrap(); std::fs::create_dir_all(&config).unwrap();
