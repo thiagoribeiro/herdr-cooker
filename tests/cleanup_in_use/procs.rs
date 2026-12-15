@@ -111,7 +111,12 @@ fn a_clear_never_signals_a_runner_marker_that_is_not_the_runner_s_and_names_no_z
     let _ = other.kill(); let _ = other.wait();
     // A dev server that ended but waits for its parent to read it is no longer named as running.
     let mut zombie = Command::new("sh").args(["-c", "exit 0"]).spawn().unwrap();
-    while !matches!(sw::store::procid::inspect(zombie.id() as i64), sw::store::procid::Seen::Info(i) if i.zombie) { std::thread::yield_now(); }
+    // Bounded: a system that never says "zombie" (macOS: its own process call) must fail this test, not hold the run for ever.
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !matches!(sw::store::procid::inspect(zombie.id() as i64), sw::store::procid::Seen::Info(i) if i.zombie) {
+        assert!(std::time::Instant::now() < end, "the ended child is never seen as a zombie (pid {})", zombie.id());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     w.script(json!({ "worker": [{ "files": { "g.txt": "x\n" }, "commit": "g", "note": "Did it." }] }));
     let id = to_approval(&w, "Zombie");
     let msg = format!("Merged. Still running, end it yourself: sh (pid {}), in /x.", zombie.id());

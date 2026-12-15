@@ -30,6 +30,7 @@ jobs:
   check:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -49,7 +50,11 @@ jobs:
               LC_ALL=C npm run check -- --fresh workspace-from sync-many
           - name: macos
             os: macos-latest
-            run: npm run check -- --fresh procid cleanup-in-use lifecycle plan-sandbox plan-steps detached-jobs home-folder-more finish-commit take-over-more coordinator-levels board-coordinators-inks
+            run: |
+              # The check says nothing while it runs its tests, and a test that hangs only shows as a job that never ends:
+              # every two minutes, what is running and which test the test programs say is slow (libtest says so after 60 s).
+              (while sleep 120; do date; ps -axo pid,etime,command | grep -E 'main-|sleep|scripts/' | grep -v grep | cut -c1-160 | head -12; grep -h 'running for over' /tmp/sw.*/*.out "${TMPDIR:-/tmp}"/sw.*/*.out 2>/dev/null | cut -c1-200; done) &
+              npm run check -- --fresh procid cleanup-in-use lifecycle plan-sandbox plan-steps detached-jobs home-folder-more finish-commit take-over-more coordinator-levels board-coordinators-inks
     steps:
       - uses: actions/checkout@v7
 

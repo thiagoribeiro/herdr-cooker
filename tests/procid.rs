@@ -9,7 +9,7 @@ use sw::store::procid::{inspect, judge, life, marker_alive, marker_of, signal_ma
 
 fn sleeper() -> Child { Command::new("sleep").arg("60").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap() }
 /// One that started in another tick (they are 10 ms apart on Linux: two spawned together can share one).
-fn another(a: &Child) -> Child { loop { let mut b = sleeper(); if start_of(&b) != start_of(a) { return b; } done(&mut b); } }
+fn another(a: &Child) -> Child { for _ in 0..500 { let mut b = sleeper(); if start_of(&b) != start_of(a) { return b; } done(&mut b); } panic!("no process ever started in another tick than {}", start_of(a)) }
 fn runs(c: &mut Child) -> bool { c.try_wait().unwrap().is_none() }
 fn done(c: &mut Child) { let _ = c.kill(); let _ = c.wait(); }
 fn start_of(c: &Child) -> String { sw::store::files::proc_start(c.id() as i64).unwrap() }
