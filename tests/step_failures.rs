@@ -83,3 +83,48 @@ fn an_ordinary_task_goes_its_own_way_beside_a_step() {
     assert!(mine.contains("opens the pull request") && mine.contains("Your work only counts as done") || mine.contains("Commit your work on this branch"), "{mine}");
     assert!(theirs.contains("do not commit, push, open a pull request") && theirs.contains("result.json") && !theirs.contains("opens the pull request"), "{theirs}");
 }
+
+fn marked_done(id: &str) -> Obj { sw::actions::filing::report(id, sw::actions::filing::Report { state: "done".into(), ..Default::default() }).unwrap(); task(id) }
+
+#[test]
+fn a_person_marking_the_row_done_ends_the_step_only_with_its_result_and_never_leaves_it_running() {
+    // No result: saying done is no result. The row is not done, the step waits for a person, its unit stays held.
+    let w = world();
+    let u = unit(&w, "u1");
+    let s = planned(&u, "plan", &[]);
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    let id = start(&w, &s.at());
+    settle(&id);
+    assert_eq!(now(&s.at()).status, Status::Running);
+    let t = marked_done(&id);
+    assert_eq!((t.s("stage"), now(&s.at()).status), ("asks", Status::NeedsHuman), "{}", t.s("msg"));
+    assert!(t.s("msg").contains("Marked done, but No valid result"), "{}", t.s("msg"));
+    assert!(barrier(&now(&s.at())).is_err());
+}
+
+#[test]
+fn a_person_marking_the_row_done_with_the_result_written_completes_the_step() {
+    let w = world();
+    let u = unit(&w, "u1");
+    let s = planned(&u, "plan", &["plan.md"]);
+    let mut turn = answers(&s, "approved", &[("plan.md", "ok")]);
+    turn["status"] = json!("working"); turn.as_object_mut().unwrap().remove("note");
+    w.script(json!({ "worker": [turn] }));
+    let id = start(&w, &s.at());
+    settle(&id);
+    let t = marked_done(&id);
+    let done = now(&s.at());
+    assert_eq!((t.s("stage"), done.status, done.outcome), ("done", Status::Completed, Some(sw::exec::status::Outcome::Approved)), "{}", t.s("msg"));
+    assert!(barrier(&done).is_ok());
+}
+
+#[test]
+fn what_a_step_writes_in_its_unit_is_not_left_untracked() {
+    let w = world();
+    let u = unit(&w, "u1");
+    let s = planned(&u, "plan", &["plan.md"]);
+    w.script(json!({ "worker": [answers(&s, "approved", &[("plan.md", "ok")])] }));
+    settle(&start(&w, &s.at()));
+    assert_eq!(now(&s.at()).status, Status::Completed);
+    assert_eq!(git(std::path::Path::new(&u.worktree), &["status", "--porcelain"]), "");
+}

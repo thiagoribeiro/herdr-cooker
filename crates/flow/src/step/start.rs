@@ -39,6 +39,7 @@ pub fn queue(t: &Task) -> Res<Task> { delegate(t.s("id"), own()) }
 pub fn start(repo: &Path, r: &Ref, prompt: &str) -> Res<Task> {
     let s = record::must(r)?;
     prepared(repo, &s.spec.unit)?;
+    crate::delegate::worktree::exclude_rule_dir(repo); // the step's files under `.herdr-cooker/` are no part of a commit of the unit
     let c = claim_launch(r)?;
     queue(&make_row(repo, &s, &c, prompt)?)
 }

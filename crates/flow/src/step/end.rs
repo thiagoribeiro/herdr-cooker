@@ -4,14 +4,13 @@
 use super::{mark, result, settle::settle};
 use crate::err::Res;
 use crate::exec::finish::{finish, resume, End};
-use crate::exec::ids::Ref;
 use crate::exec::manifest::publish;
 use crate::exec::record::{self, Step, Usage};
 use crate::exec::status::{Outcome, Status};
 use crate::flow;
 use crate::json::*;
 use crate::runner::Guard;
-use crate::store::tasks::one_line;
+use crate::store::tasks::{one_line, Task};
 use std::path::Path;
 
 /// The row waits for a person, with why; the step follows it.
@@ -43,19 +42,22 @@ fn collect(s: &Step, worktree: &Path) -> Res<Outcome> {
     for name in &s.spec.outputs { publish(&s.at(), name, worktree, &format!("{rel}/{name}"))?; }
     Ok(outcome)
 }
+/// The attempt's end from its own result, for a step that is `running` or waits for a person: the finished step, or why it is
+/// not. Nothing of the row changes here.
+pub fn complete(t: &Task) -> Result<Step, String> {
+    let Some(m) = mark::of(t) else { return Err("not a step's row".into()) };
+    let mut s = record::step(&m.at).map_err(|e| e.msg)?.ok_or("its step record is gone")?;
+    if s.status == Status::NeedsHuman { s = resume(&m.at).map_err(|e| e.msg)?; }
+    if s.status != Status::Running { return Err(format!("the step is {:?}, not running: a turn ending is not its result", s.status)); }
+    let outcome = collect(&s, Path::new(t.s("worktree"))).map_err(|e| format!("No valid result for this attempt: {}", e.msg))?;
+    finish(&m.at, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }).map_err(|e| format!("The step could not be finished: {}", e.msg))
+}
 pub fn end(g: &mut Guard, text: &str) -> Res<()> {
     let t = g.check()?;
     let Some(m) = mark::of(&t) else { return Ok(()) };
-    let r: &Ref = &m.at;
-    let Some(mut s) = record::step(r)? else { return hold(g, "its step record is gone") };
+    let Some(s) = record::step(&m.at)? else { return hold(g, "its step record is gone") };
     if s.claim.as_deref() != Some(&m.claim) { return hold(g, "this row is not the step's current launch"); }
     if s.status.terminal() { return done(g, &s, text); } // a repeat or a late turn end: already settled
-    if matches!(s.status, Status::Launching | Status::Unknown) { settle(t.s("id")); s = record::must(r)?; }
-    if s.status == Status::NeedsHuman { s = resume(r)?; }
-    if s.status != Status::Running { return hold(g, &format!("the step is {:?}, not running: a turn ending is not its result", s.status)); }
-    let outcome = match collect(&s, Path::new(t.s("worktree"))) { Ok(o) => o, Err(e) => return hold(g, &format!("No valid result for this attempt: {}", e.msg)) };
-    match finish(r, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }) {
-        Ok(s) => done(g, &s, text),
-        Err(e) => hold(g, &format!("The step could not be finished: {}", e.msg)),
-    }
+    if matches!(s.status, Status::Launching | Status::Unknown) { settle(t.s("id")); }
+    match complete(&t) { Ok(s) => done(g, &s, text), Err(why) => hold(g, &why) }
 }

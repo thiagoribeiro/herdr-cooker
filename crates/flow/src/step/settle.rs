@@ -8,7 +8,7 @@ use crate::exec::launch::{reconcile as settle_with, Evidence};
 use crate::exec::record;
 use crate::exec::status::Status;
 use crate::json::*;
-use crate::store::tasks::{get, Task};
+use crate::store::tasks::{get, one_line, update_wait, Change, Task};
 
 /// The row waits for a person, or has stopped without a result.
 pub fn waiting(t: &Task) -> bool { ["asks", "nosummary", "failed", "stopped"].contains(&t.s("stage")) }
@@ -21,6 +21,13 @@ fn apply(id: &str) -> Res<()> {
     if s.claim.as_deref() != Some(&m.claim) { return Ok(()); } // the row of another launch: nothing of this record's
     if matches!(s.status, Status::Launching | Status::Unknown) {
         match evidence::of(&t, s.status) { Evidence::Nothing => {} ev => s = settle_with(&m.at, ev)? }
+    }
+    // A person marked the row done: that is no result. The step ends if its own result is there; else the row is not done.
+    if t.s("stage") == "done" && !s.status.terminal() {
+        if let Err(why) = super::end::complete(&t) {
+            update_wait(id, 10000, |t| { if t.s("stage") != "done" { return Ok(Change::Keep); } t.put("stage", "asks"); t.put("kind", "question"); t.put("msg", one_line(&format!("Marked done, but {why}"), 2048)); Ok(Change::Write) })?;
+        }
+        return apply(id);
     }
     match (s.status, waiting(&t)) {
         (Status::Running, true) => { finish(&m.at, End { status: Status::NeedsHuman, outcome: None, proof: None, usage: None })?; }
