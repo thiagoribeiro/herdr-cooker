@@ -67,17 +67,19 @@ fn real_programs_an_agent_in_the_mount_cannot_connect_to_herdr_and_so_cannot_sta
     drop(control);
 }
 #[test]
-fn a_ledger_that_did_not_exist_is_held_empty_for_the_mount_and_the_board_still_writes_it_whole_afterwards() {
+fn a_ledger_that_does_not_exist_yet_is_out_of_the_mounts_reach_when_the_board_writes_it_later() {
     let w = world_with(Opts { repo: true, settings: json!({ "budget.tokens": "1k" }), ..Default::default() });
-    let file = sw::store::files::data_dir().join("budget-ledger.json");
-    assert!(!file.exists() && !sw::budget::exists());
+    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    let f = step_fence(&w);
-    assert!(file.exists() && f.guard.iter().any(|g| g.ends_with("budget-ledger.json")), "a file is there to hold read-only before anything is written: {:?}", f.guard);
-    assert!(!sw::budget::exists(), "an empty file is no ledger: nothing is tracked by it");
-    sw::budget::acquire("task:a", "r", "agent", Some(0)).unwrap();
-    assert!(sw::budget::exists() && std::fs::read_to_string(&file).unwrap().contains("task:a"), "the board writes it whole, as before");
-    assert!(sw::budget::status().unwrap()["owners"]["task:a"].is_object());
+    let file = sw::store::files::data_dir().join("budget-ledger.json");
+    assert!(!file.exists());
+    let words = Tool::Bwrap.wrap(&step_fence(&w));
+    let run = |script: String| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", &script]).output().unwrap().status.success();
+    assert!(!run(format!("echo '{{\"owners\":{{}}}}' > {}", file.display())), "no ledger of its own making either");
+    sw::budget::acquire("task:a", "r", "agent", Some(0)).unwrap(); // the board, outside, writes it whole
+    assert!(file.exists());
+    assert!(run(format!("grep -q task:a {}", file.display())), "the mount sees what the board wrote after it was made");
+    assert!(!run(format!("echo '{{}}' > {0} || rm {0}", file.display())) && std::fs::read_to_string(&file).unwrap().contains("task:a"), "and cannot clear it");
 }
 #[test]
 fn real_programs_a_step_agent_cannot_make_a_task_nor_queue_a_job_the_keeper_would_start_outside_the_mount() {
@@ -94,6 +96,10 @@ fn real_programs_a_step_agent_cannot_make_a_task_nor_queue_a_job_the_keeper_woul
     assert!(!run(format!("mkdir {0}/tasks/made && echo {{}} > {0}/tasks/made/task.json", data.display())), "a task of its own making");
     assert!(!run(format!("echo x >> {}/task.json", sw::store::files::dir_of(&w.add("The person's")).display())), "an edit of another task");
     assert!(!run(format!("echo '{{\"job\":\"delegate\",\"id\":\"x\"}}' > {}/asked-jobs/x.json", data.display())), "a job beside the board's");
+    // Nor the other files the board acts on by itself: a scheduled automation (the keeper fires it as a task of no mount), the settings, a mandate.
+    for rel in ["automations/automations.json", "mandates.json"] { assert!(!run(format!("mkdir -p $(dirname {0}/{1}) && echo '{{}}' > {0}/{1}", data.display(), rel)), "{rel}"); }
+    assert!(!run(format!("mkdir -p {0} && echo '{{}}' > {0}/config.json", sw::store::files::config_dir().display())), "the settings");
+    assert!(!run(format!("mkdir -p {0}/x && echo hi > {0}/x/y.md", sw::store::files::reports_dir().display())), "reports of another");
     // Control: what a step does need still works.
     assert!(run(format!("echo done > {}/closing-note.md && echo '{{\"job\":\"finish\",\"id\":\"{}\"}}' > {}/x.json", own.display(), t.s("id"), sw::runner::outside::step_folder().display())), "its own folder and its own asks");
 }

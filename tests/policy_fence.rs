@@ -202,7 +202,7 @@ fn real_programs_an_agent_cannot_take_the_data_folder_away_to_put_its_own_where_
     assert!(!run(&format!("mv {d}/policy {d}/policy.moved")) && !run(&format!("mv {d}/exec {d}/exec.moved")));
     assert!(data.exists() && data.join("policy").exists() && !Path::new(&format!("{d}.moved")).exists());
     // What the board lets it do is as it was: the rest of the data folder is written, and a new file made there.
-    assert!(run(&format!("mkdir -p {d}/stamps/x && echo ok > {d}/stamps/x/f && rm -r {d}/stamps/x")));
+    assert!(run(&format!("mkdir -p {d}/locks/x && echo ok > {d}/locks/x/f && rm -r {d}/locks/x")));
 }
 #[test]
 fn a_key_that_cannot_be_read_says_so_and_is_never_taken_for_a_forged_record() {

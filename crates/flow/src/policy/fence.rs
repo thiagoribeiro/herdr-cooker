@@ -17,12 +17,12 @@ fn records() -> Fence {
     let real = |d: PathBuf| std::fs::canonicalize(&d).ok();
     // The folders that hold them are pinned (each a mount of its own, up to the root): renaming one, to put another where it was, is refused.
     let pin = real(crate::store::files::data_dir()).map(|d| { let mut up: Vec<PathBuf> = d.ancestors().filter(|a| *a != Path::new("/") && !a.as_os_str().is_empty()).map(Path::to_path_buf).collect(); up.reverse(); up }).unwrap_or_default();
-    // The shared budget ledger is what the run's token cap and its unknown usage are read from. Its file is mounted as it is (the board, outside,
-    // writes it by replacing it, which this view does not follow: nothing in the mount reads the budget).
-    let open = [crate::runner::outside::step_folder()].into_iter().filter_map(real).collect(); // made first: a folder that is not there cannot be guarded
-    // The board's queue is out of its reach too: no task is made or edited (`add`, `delegate`, a task's file), and no job is asked for outside the folder the board
-    // reads for a step's own row, or the keeper would start an agent with no mount and any prompt.
-    let guard = [policy::dir(), crate::exec::ids::root(), crate::budget::place(), crate::store::files::data_dir().join("tasks"), crate::store::files::data_dir().join("asked-jobs")].into_iter().filter_map(real).collect();
+    // The board's whole home is read-only: its records and ledger, but also all the keeper or a pass reads and acts on (tasks, queue, automations, settings,
+    // mandates), or what an agent wrote there would be started outside the mount, with any prompt. A folder is guarded whole, so what the board adds to it later is too.
+    // Open: what a step itself writes (its row's folder and reports, see `of`), the locks every command takes, and the one folder the board reads for a step's own row.
+    let queue = crate::runner::outside::step_folder(); // made first: a folder that is not there cannot be bound
+    let guard = [crate::store::files::home_dir(), crate::store::files::data_dir(), crate::store::files::config_dir(), crate::store::files::reports_dir()].into_iter().filter_map(real).fold(vec![], |mut v: Vec<PathBuf>, p| { if !v.contains(&p) { v.push(p); } v });
+    let open = [queue, crate::store::files::data_dir().join("locks")].into_iter().filter_map(real).collect();
     // Ways to have something run outside the mount, for a program that can reach them: herdr's control sockets (a pane), the session manager and the container
     // services of the user's session (`systemd-run --user`, a container with the disk mounted in it). A socket reads as an empty file; a folder of them as an empty one,
     // so the sockets made in it later (a named herdr session) are out of reach too. What a hook of an agent tells herdr is told by the board, from outside.
@@ -63,7 +63,8 @@ pub fn of(t: &Obj) -> Fence {
     let tree = PathBuf::from(t.s("worktree"));
     let canon = std::fs::canonicalize(&tree).unwrap_or(tree);
     let mut f = match of_row(t) { Some((s, p, role)) => for_role(&s, &p, &role, &canon), None => whole(&canon, vec![]) };
-    f.open.extend(std::fs::canonicalize(crate::store::files::dir_of(t.s("id"))).ok()); // its own row's folder: what it reports and writes as its closing note
+    // its own row's folder (its state, its closing note) and its reports
+    f.open.extend([crate::store::files::dir_of(t.s("id")), crate::store::files::reports_dir().join(t.s("id"))].into_iter().filter_map(|d| { let _ = std::fs::create_dir_all(&d); std::fs::canonicalize(d).ok() }));
     f
 
 }
