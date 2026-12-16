@@ -2,7 +2,6 @@
 //! a step is tried again only by a person, inside the policy, once per attempt; what is not known stays unknown.
 use crate::common;
 use common::workflow::*;
-use common::*;
 use serde_json::json;
 use sw::json::*;
 use sw::workflow::{control, effect, project};
