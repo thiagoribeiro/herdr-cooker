@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 /// baseline and approval); the key of the authorizations reads as empty. So no agent makes or edits what a gate relies on, or seals a record.
 fn records() -> Fence {
     let real = |d: PathBuf| std::fs::canonicalize(&d).ok();
-    Fence { guard: [policy::dir(), crate::exec::ids::root()].into_iter().filter_map(real).collect(), open: vec![], hide: real(policy::dir().join(".key")).into_iter().collect() }
+    // The folders that hold them are pinned (each a mount of its own, up to the root): renaming one, to put another where it was, is refused.
+    let pin = real(crate::store::files::data_dir()).map(|d| { let mut up: Vec<PathBuf> = d.ancestors().filter(|a| *a != Path::new("/") && !a.as_os_str().is_empty()).map(Path::to_path_buf).collect(); up.reverse(); up }).unwrap_or_default();
+    Fence { guard: [policy::dir(), crate::exec::ids::root()].into_iter().filter_map(real).collect(), open: vec![], hide: real(policy::dir().join(".key")).into_iter().collect(), pin }
 }
 /// The records' fence for an agent that is no step's, once the human has authorized a policy (the key exists); None before.
 pub fn records_of_policies() -> Option<Fence> { policy::dir().join(".key").exists().then(records) }

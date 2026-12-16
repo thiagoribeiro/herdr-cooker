@@ -99,7 +99,7 @@ fn file(hash: &str) -> Res<PathBuf> { Ok(dir().join(format!("{}.json", hex_of(ha
 /// written straight into the folder, or an edit of one (a revoke undone), is not an authorization.
 fn key(make: bool) -> Res<Option<String>> {
     let f = dir().join(".key");
-    if let Ok(k) = std::fs::read_to_string(&f) { return Ok(Some(k.trim().to_string())); }
+    match std::fs::read_to_string(&f) { Ok(k) => return Ok(Some(k.trim().to_string())), Err(_) if f.exists() => return Ok(Some(String::new())), _ => {} } // there, and not to be read: it is hidden
     if !make { return Ok(None); }
     std::fs::create_dir_all(dir())?;
     let k = crate::util::random_hex(32);
@@ -122,7 +122,9 @@ pub fn get(hash: &str) -> Res<Authorized> {
     let Some(o) = load_obj(&file(hash)?)? else { crate::refuse!("policy {hash} is not authorized: ask the human to run `herdr-cooker policy authorize <file>`") };
     let policy: Policy = serde_json::from_value(o.at("policy").clone()).map_err(|e| crate::err::Error::refused(format!("policy {hash} cannot be read: {e}")))?;
     if policy.hash() != hash { crate::refuse!("policy {hash} does not hold what its name says: it is not used"); }
-    let sealed = key(false)?.map(|k| seal(&k, hash, o.i("authorized_at"), o.i("revoked_at")));
+    let key = key(false)?;
+    if key.as_deref() == Some("") { crate::refuse!("policy {hash}: the authorizations' key is not readable here (a program the board started runs without it): only the human's own commands use policies"); }
+    let sealed = key.map(|k| seal(&k, hash, o.i("authorized_at"), o.i("revoked_at")));
     if sealed.as_deref() != Some(o.s("seal")) { crate::refuse!("policy {hash} was not authorized by the human's command (its record is not sealed, or was changed): it is not used"); }
     Ok(Authorized { policy, hash: hash.to_string(), revoked: o.i("revoked_at") > 0 })
 }

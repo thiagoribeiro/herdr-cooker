@@ -42,7 +42,8 @@ fn q(s: &str) -> String { if !s.is_empty() && s.chars().all(|c| c.is_ascii_alpha
 /// What the OS keeps a program from writing: `guard` read-only, except `open` (a folder inside a guarded one), and from reading: `hide`
 /// (a file that reads as empty: the key of the human's authorizations). The plan's
 /// writer and reviewer: the task's own worktree and its git folder. A step's agent: its role's fence (policy/fence.rs).
-pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf>, pub hide: Vec<PathBuf> }
+pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf>, pub hide: Vec<PathBuf>, pub pin: Vec<PathBuf> }
+impl Fence { pub fn guarding(guard: Vec<PathBuf>) -> Fence { Fence { guard, open: vec![], hide: vec![], pin: vec![] } } }
 /// The folder that may not change: the task's own worktree, or the checkout it works in. None for a folder no repo.
 pub fn guarded(t: &Obj) -> Option<PathBuf> { let dir = cwd_of(t); (dir.exists() && is_repo(&dir)).then_some(dir) }
 /// Where this task's program runs fenced, if it does: a step's role, or the open plan's worktree, and, once the human has authorized a
@@ -53,12 +54,23 @@ pub fn fence(t: &Obj) -> Option<Fence> {
     let plan = open(t).then(|| guarded(t)).flatten().map(|tree| {
         let mut guard = vec![tree.clone()];
         guard.extend(git_dir_of(&tree)); // a worktree's git folder is elsewhere; a checkout's is inside it
-        Fence { guard, open: vec![], hide: vec![] }
+        Fence::guarding(guard)
     });
     match (plan, records) {
-        (Some(mut p), Some(r)) => { p.guard.extend(r.guard); p.hide.extend(r.hide); Some(p) }
+        (Some(mut p), Some(r)) => { p.guard.extend(r.guard); p.hide.extend(r.hide); p.pin.extend(r.pin); Some(p) }
         (p, r) => p.or(r),
     }
+}
+/// A program the board runs for itself (a headless helper), in the mount once a policy is authorized: the words to start instead, None
+/// where it runs as it always did. Where the mount cannot be made it does not run.
+pub fn confined(program: &std::path::Path, args: &[String]) -> Result<Option<(PathBuf, Vec<String>)>, String> {
+    let Some(fence) = crate::policy::fence::records_of_policies() else { return Ok(None) };
+    let Some(tool) = tool() else { return Err(crate::policy::fence::no_mount("(a helper)")) };
+    let mut words = tool.wrap(&fence);
+    let first = PathBuf::from(words.remove(0));
+    words.push(program.display().to_string());
+    words.extend(args.iter().cloned());
+    Ok(Some((first, words)))
 }
 /// Does this task's program run in such a mount?
 pub fn boxed(t: &Obj) -> bool { fence(t).is_some() && sandbox_ok() }
@@ -68,9 +80,9 @@ pub fn no_mount(id: &str, who: &str) -> String { tool().unwrap_or(Tool::native()
 /// The command that starts a program there. The name it would have had from `agent start` rides along.
 pub fn boxed_command(t: &Obj, name: &str, kind: &str, args: &[String]) -> String {
     let tool = tool().unwrap_or(Tool::native());
-    let fence = fence(t).unwrap_or(Fence { guard: vec![], open: vec![], hide: vec![] });
+    let fence = fence(t).unwrap_or(Fence::guarding(vec![]));
     let mut all: Vec<String> = vec!["env".into(), format!("HERDR_COOKER_AGENT={name}"), format!("{}=1", inside::MARK)];
-    all.extend(tool.wrap(&fence.guard, &fence.open, &fence.hide));
+    all.extend(tool.wrap(&fence));
     all.push(crate::agents::kinds::program(kind).into());
     all.extend(tool.unnested(kind, args));
     all.iter().map(|s| q(s)).collect::<Vec<_>>().join(" ")

@@ -23,7 +23,7 @@ fn policy(protected: &[&str]) -> String {
 fn row(w: &World, s: &sw::exec::record::Step) -> sw::store::tasks::Task { let c = claim_launch(&s.at()).unwrap(); sw::step::start::make_row(&w.root, s, &c, "go").unwrap() }
 /// Runs `script` in the mount of this fence, in `tree`: did it succeed?
 fn in_mount(f: &sw::plan::sandbox::Fence, tree: &Path, script: &str) -> bool {
-    let words = Tool::Bwrap.wrap(&f.guard, &f.open, &f.hide);
+    let words = Tool::Bwrap.wrap(&f);
     Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).current_dir(tree).env("T", tree).output().unwrap().status.success()
 }
 
@@ -166,7 +166,7 @@ fn real_programs_a_manual_agent_cannot_read_the_key_nor_write_a_record_of_the_bo
     let (dir, root) = (sw::exec::policy::dir(), sw::exec::ids::root());
     std::fs::create_dir_all(root.join("r1")).unwrap(); // a run exists
     let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
-    let words = Tool::Bwrap.wrap(&f.guard, &f.open, &f.hide);
+    let words = Tool::Bwrap.wrap(&f);
     let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap();
     let key = std::fs::read_to_string(dir.join(".key")).unwrap();
     assert!(!key.trim().is_empty());
@@ -196,4 +196,63 @@ fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_m
     claude_is("2.1.348");
     w.script(json!({ "worker": [{ "status": "working" }] }));
     assert_eq!(settle_row(&start(&w, &s.at())).s("stage"), "working");
+}
+#[test]
+fn the_ordinary_reviewer_of_a_task_and_the_boards_helper_calls_run_in_the_mount_once_a_policy_is_authorized_and_not_before() {
+    let w = world_with(Opts { repo: true, settings: json!({ "review.rounds": 0 }), ..Default::default() });
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    let pass = json!({ "verdict": { "meets": true, "findings": [], "text": "Fine." } });
+    let script = |f: &str| json!({ "worker": [{ "files": { f: "v1\n" }, "commit": "v1", "note": "Did v1." }], "reviewer": [pass.clone()] });
+    let reviewer_start = |w: &World| -> Vec<String> { calls(w).into_iter().filter(|c| c.contains("-r ") && (c.starts_with("agent start") || c.starts_with("pane run"))).collect() };
+    // No policy: the reviewer starts as it always did, and a helper runs as it did.
+    assert!(sw::plan::sandbox::confined(Path::new("claude"), &[]).unwrap().is_none());
+    w.script(script("a.txt"));
+    let id = w.add("Before");
+    delegate(&id); assert_eq!(settle(&id).s("stage"), "approval");
+    assert!(reviewer_start(&w).iter().all(|c| c.starts_with("agent start") && !c.contains("bwrap")), "{:?}", reviewer_start(&w));
+    // A policy is authorized: the worker AND its reviewer start in the mount, the key unread; so does a helper call.
+    policy(&[]);
+    w.script(script("b.txt"));
+    let id = w.add("After");
+    delegate(&id); assert_eq!(settle(&id).s("stage"), "approval");
+    let after: Vec<String> = reviewer_start(&w).into_iter().filter(|c| c.starts_with("pane run")).collect();
+    assert_eq!(after.len(), 1, "{:?}", reviewer_start(&w));
+    assert!(after[0].contains("bwrap") && after[0].contains("--ro-bind /dev/null"), "{}", after[0]);
+    let (first, words) = sw::plan::sandbox::confined(Path::new("claude"), &["-p".into(), "x".into()]).unwrap().unwrap();
+    assert_eq!((first.to_string_lossy().as_ref(), &words[words.len() - 3..]), ("bwrap", &["claude".to_string(), "-p".into(), "x".into()][..]));
+    drop(_e);
+    let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
+    assert!(sw::plan::sandbox::confined(Path::new("claude"), &[]).unwrap_err().contains("needs the OS mount"), "no mount, no helper call");
+}
+#[test]
+fn real_programs_an_agent_cannot_take_the_data_folder_away_to_put_its_own_where_it_was() {
+    let w = world();
+    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    policy(&[]);
+    let data = sw::store::files::data_dir().canonicalize().unwrap();
+    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let words = Tool::Bwrap.wrap(&f);
+    let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap().status.success();
+    let d = data.display().to_string();
+    // The folder that holds the records, and each folder above it, cannot be renamed or moved; so no other can be made in its place.
+    assert!(!run(&format!("mv {d} {d}.moved")), "the data folder");
+    let base = w.base.canonicalize().unwrap();
+    for up in data.ancestors().skip(1).take_while(|a| a.starts_with(&base) || *a == base) { assert!(!run(&format!("mv {0} {0}.moved", up.display())), "{}", up.display()); }
+    assert!(!run(&format!("mv {d}/policy {d}/policy.moved")) && !run(&format!("mv {d}/exec {d}/exec.moved")));
+    assert!(data.exists() && data.join("policy").exists() && !Path::new(&format!("{d}.moved")).exists());
+    // What the board lets it do is as it was: the rest of the data folder is written, and a new file made there.
+    assert!(run(&format!("mkdir -p {d}/tasks/x && echo ok > {d}/tasks/x/f && rm -r {d}/tasks/x")));
+}
+#[test]
+fn a_key_that_cannot_be_read_says_so_and_is_never_taken_for_a_forged_record() {
+    let w = world();
+    let h = policy(&[]);
+    let key = sw::exec::policy::dir().join(".key");
+    std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+    let e = sw::exec::policy::get(&h).unwrap_err().msg;
+    std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+    assert!(e.contains("not readable here"), "{e}");
+    assert!(sw::exec::policy::get(&h).is_ok());
+    drop(w);
 }
