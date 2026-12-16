@@ -46,6 +46,7 @@ fn a_policy_that_cannot_be_enforced_or_that_reaches_beyond_a_role_is_refused_whe
         r#"{"schema_version":2,"roles":{"a":{"writes":true}}}"#,
         r#"{"schema_version":1,"roles":{}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"shell":true,"web":false}}}}"#,          // a cut network would cut the agent's API too
+        r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"read":false}}}}"#,                      // the shell reads every file
         r#"{"schema_version":1,"roles":{"a":{"writes":true,"tools":{"edit":false}}}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true,"agents":[" "]}}}"#,
         r#"{"schema_version":1,"roles":{"a/b":{"writes":true}}}"#,

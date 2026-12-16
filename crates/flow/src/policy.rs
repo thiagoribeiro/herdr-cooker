@@ -9,14 +9,18 @@ pub mod launch;
 pub mod spend;
 
 use crate::err::Res;
-use crate::exec::policy::{self, Policy, Role};
+use crate::exec::policy::{self, Authorized, Policy, Role};
 use crate::exec::record::{self, Step};
 use crate::json::*;
 
-/// The policy and role of a step, as the human authorized them (readable after a revoke: what runs goes on).
-pub fn of_step(s: &Step) -> Res<(Policy, Role)> {
+/// The policy of a step's run as the human left it (readable after a revoke: what runs goes on; a launch asks `launchable`).
+pub fn authorized(s: &Step) -> Res<Authorized> {
     let Some(run) = record::run(&s.run_id)? else { crate::refuse!("no run {}", s.run_id) };
-    let p = policy::get(&run.refs.policy_hash)?.policy;
+    policy::get(&run.refs.policy_hash)
+}
+/// The policy and role of a step.
+pub fn of_step(s: &Step) -> Res<(Policy, Role)> {
+    let p = authorized(s)?.policy;
     let r = p.role(&s.spec.role)?.clone();
     Ok((p, r))
 }

@@ -26,7 +26,7 @@ its policy for life. The human's settings are never written; what a policy asks 
 - `tools`: `read`, `edit`, `shell`, `web`, `mcp`, each true unless set false. The program is told to deny a class with **its own flag**, from one table
   (`Kind.tools`, `agents/tools.rs`): claude `--disallowedTools` and `--strict-mcp-config` (the opt-in `real_programs_claude_denies_…` run proves each class on the
   real program: the tools it lists at start-up and what it does when asked). A class a program has no flag for (Codex, every other program) **blocks the role on it**:
-  the step is not started. `shell` allowed with `web` denied is refused when the policy is read: cutting the network of a shell would cut the agent's own API.
+  the step is not started. Two combinations are refused when the policy is read, as they cannot be enforced: `shell` allowed with `web` denied (cutting a shell's network would cut the agent's own API) and `read` denied with `shell` allowed (the shell reads every file).
 - **Edits are the OS's** (`edit` is also checked by the fence, whatever the flag): a role that does not write runs where the unit's worktree, its git folder and the
   common git folder (refs, objects, config) are read-only, but its own attempt folder; a role that writes has only the `protected` paths read-only. The mount is the plan's
   (bubblewrap, `sandbox-exec` on macOS). Where it cannot be made the step is not started; a protected path with a link along it, or a policy that cannot be read, fences the
@@ -39,7 +39,7 @@ its policy for life. The human's settings are never written; what a policy asks 
 - **Baseline** (`baseline.json`, taken before the claim, the first one kept). At the end of an attempt the unit is as its role allows or the step is held (`needs_human`):
   a role that does not write changed nothing; one that writes changed no protected file and moved no `HEAD`.
 - **Seal** (`approval.json`): an approved step writes the fingerprint after it, its inputs and its outputs. `gate::check` reads it all again: its barrier, its record, each input's
-  producer (itself open), its outputs' hashes, its protected files. A producer that asked for changes only feeds a round (its outputs verified). An input no step published and no
+  producer (itself open), its outputs' hashes, and the unit (tree, `HEAD`, protected files) against the last approval of the unit. A producer that asked for changes only feeds a round (its outputs verified). An input no step published and no
   role makes is external: held by its hash alone.
 - **A step starts only when** its inputs' producers are open and the unit is as the last approval of the unit left it: a second edit with the same status, a link put where a file
   was, a manual commit or a replaced output closes it, with the reason, and nothing is claimed. A failed writing attempt that left the unit changed blocks its own retry until it is put back.

@@ -27,12 +27,16 @@ fn producers(all: &[Step], e: &Entry, declared: &[String]) -> Result<Option<Vec<
 fn inputs_open(all: &[Step], inputs: &[Entry], declared: &[String], depth: u32) -> Result<(), String> {
     for e in inputs {
         let Some(from) = producers(all, e, declared)? else { continue };
-        let ok = from.iter().any(|p| match (p.status, p.outcome) {
-            (Status::Completed, Some(Outcome::Approved)) => check_in(all, p, depth + 1).is_ok(),
-            (Status::Completed, Some(Outcome::ChangesRequired)) => verify_all(p).is_ok(),
-            _ => false,
+        let mut why = String::from("it is not approved");
+        let ok = from.iter().any(|p| {
+            let open = match (p.status, p.outcome) {
+                (Status::Completed, Some(Outcome::Approved)) => check_in(all, p, depth + 1).map(|_| ()),
+                (Status::Completed, Some(Outcome::ChangesRequired)) => verify_all(p).map_err(message),
+                _ => Err(why.clone()),
+            };
+            open.map_err(|w| why = w).is_ok()
         });
-        if !ok { return Err(format!("input `{}`: its producer {} is not approved, or its gate is no longer open", e.name, from[0].step_id)); }
+        if !ok { return Err(format!("input `{}`: its producer {} is closed: {why}", e.name, from[0].step_id)); }
     }
     Ok(())
 }
@@ -43,15 +47,12 @@ fn check_in(all: &[Step], s: &Step, depth: u32) -> Result<Approval, String> {
     if a.outputs != s.outputs || a.inputs != s.spec.inputs { return Err("its record is no longer what was approved".into()); }
     let (p, _) = of_step(s).map_err(message)?;
     inputs_open(all, &a.inputs, &outputs_of(&p), depth)?;
-    if !p.protected.is_empty() {
-        let now = seal::protected_of(Path::new(&s.spec.unit.worktree), &p.protected, &s.run_id).map_err(message)?;
-        if let Some(why) = seal::changed(&a.print, &Print { protected: now, ..a.print.clone() }) { return Err(why); }
-    }
+    unit_state(all, s, &p)?;
     Ok(a)
 }
 /// The output names the policy's roles make.
 fn outputs_of(p: &Policy) -> Vec<String> { p.roles.values().flat_map(|r| r.outputs.clone()).collect() }
-/// Is this step's approval still what it was? Its barrier, its record, its inputs' producers and its protected files, read again.
+/// Is this step's approval still what it was? Its barrier, its record, its inputs' producers and the unit (tree, `HEAD`, protected files), read again.
 pub fn check(s: &Step) -> Result<Approval, String> { check_in(&steps_of(&s.run_id).map_err(message)?, s, 0) }
 /// The unit as it is now, if it is as the last approval of the unit left it (or nothing was approved yet).
 fn unit_state(all: &[Step], s: &Step, p: &Policy) -> Result<Print, String> {

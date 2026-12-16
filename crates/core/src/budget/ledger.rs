@@ -86,6 +86,8 @@ pub struct Tie { pub run: String, pub at: String, pub cap: Option<u64> }
 fn run_sum(s: &Value, run: &str, key: &str, except: &str) -> u64 {
     s.at("owners").as_object().unwrap().iter().filter(|(id, o)| id.as_str() != except && o.at("tie").s("run") == run).fold(0u64, |a, (_, o)| a.saturating_add(n(o, key)))
 }
+/// What a run's owners observed in all, or `None` while the usage of one of them is unknown.
+pub fn run_used(s: &Value, run: &str) -> Option<u64> { (!s.at("owners").as_object()?.values().any(|o| o.b("uncertain") && o.at("tie").s("run") == run)).then(|| run_sum(s, run, "last", "")) }
 pub fn acquire(s: &mut Value, owner: &str, repo: &str, role: &str, tie: Option<&Tie>) -> Res<Value> {
     let review = role == "reviewer";
     if let Some(t) = tie { if !s.at("owners").at(owner).at("tie").is_object() { s["owners"][owner]["tie"] = json!({ "run": t.run, "at": t.at, "cap": t.cap }); } }
@@ -93,14 +95,14 @@ pub fn acquire(s: &mut Value, owner: &str, repo: &str, role: &str, tie: Option<&
     let (run, cap) = (old.at("tie").s("run").to_string(), old.at("tie").at("cap").as_u64());
     let uncertain = s.at("owners").as_object().unwrap().iter().any(|(id, o)| o.b("uncertain") &&
         (id == owner || config::global().is_some() || (!repo.is_empty() && o.s("repo") == repo)));
-    let run_uncertain = cap.is_some() && s.at("owners").as_object().unwrap().values().any(|o| o.b("uncertain") && o.at("tie").s("run") == run);
+    let run_uncertain = cap.is_some() && run_used(s, &run).is_none();
     if (config::enabled(repo) && uncertain) || run_uncertain { crate::fail!("Shared budget has unknown usage; inspect `herdr-cooker budget` and reconcile it before starting more model work"); }
     let limited = config::enabled(repo) || cap.is_some();
     let held = if limited {
         let own = n(&old, "held");
         let a = if config::enabled(repo) { free(config::global(), n(s, "used"), reserved(s, None).saturating_sub(own), review) } else { u64::MAX };
         let b = if config::enabled(repo) { free(config::project(repo), s.at("projects").at(repo).as_u64().unwrap_or(0), reserved(s, Some(repo)).saturating_sub(own), review) } else { u64::MAX };
-        let c = free(cap, run_sum(s, &run, "last", owner).saturating_add(n(&old, "last")), run_sum(s, &run, "held", owner), true);
+        let c = free(cap, run_sum(s, &run, "last", ""), run_sum(s, &run, "held", owner), true);
         (if old.b("active") && own > 0 { own } else { config::quantum() }).min(a).min(b).min(c)
     } else { 0 };
     if limited && held == 0 { crate::fail!("{} has no available allowance for {role}; wait for its next period or ask the human to raise it", if cap.is_some() && config::enabled(repo) { "Shared token budget or the run's cap" } else if cap.is_some() { "The run's token cap" } else { "Shared token budget" }); }

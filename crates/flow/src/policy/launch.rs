@@ -3,9 +3,9 @@
 //! tools, the OS mount exists where the role needs it, the inputs and the unit are as the last approval left them, the run has
 //! tokens. Then the baseline of the unit is taken and the attempt's folder is made. `settings` is what the row is asked with:
 //! the policy's agent for the attempt and its limits, never above what the human set.
-use super::{fence, of_step, spend};
+use super::{authorized, fence, of_step, spend};
 use crate::err::{Error, Res};
-use crate::exec::policy::{self, lower, Role};
+use crate::exec::policy::{lower, Role};
 use crate::exec::record::Step;
 use crate::exec::seal;
 use crate::json::*;
@@ -30,16 +30,20 @@ pub fn settings(repo: &str, s: &Step) -> Res<Vec<(String, Value)>> {
     if let Some(n) = lower(role.timeout_ms, none(ms(&human("limit.time", repo)))) { out.push(("limit.time".to_string(), json!(format!("{}s", n.div_ceil(1000))))); }
     Ok(out)
 }
+/// The arguments that tell `kind` to deny what the role denies; a program that cannot be told is an error.
+fn deny(role: &Role, kind: &str) -> Res<Vec<String>> {
+    let denied = role.tools.denied();
+    if denied.is_empty() { return Ok(vec![]); }
+    crate::agents::tools::deny_args(kind, &denied).map_err(Error::refused)
+}
 /// Everything checked before the claim; the baseline taken and the attempt's folder made (the same again changes nothing).
 pub fn prepare(repo: &Path, s: &Step) -> Res<()> {
-    let hash = crate::exec::record::run(&s.run_id)?.map(|r| r.refs.policy_hash).unwrap_or_default();
-    let p = policy::launchable(&hash)?;
+    let p = authorized(s)?.launchable()?;
     let role = p.role(&s.spec.role)?;
     let name = crate::store::repos::repo_of(repo)?.0;
-    let denied = role.tools.denied();
-    if !denied.is_empty() { crate::agents::tools::deny_args(&kind_of(role, s.attempt, &name), &denied).map_err(Error::refused)?; }
-    if fence::needed(&p, role) && !crate::plan::sandbox::sandbox_ok() { crate::refuse!("step {}/{}: its role needs the unit's folders read-only for the OS, and no mount can be made here (bubblewrap or sandbox-exec): nothing was started", s.run_id, s.step_id); }
+    deny(role, &kind_of(role, s.attempt, &name))?;
     let tree = Path::new(&s.spec.unit.worktree);
+    if fence::for_role(s, &p, role, tree).is_some() && !crate::plan::sandbox::sandbox_ok() { return Err(Error::refused(fence::no_mount(&format!("{}/{}", s.run_id, s.step_id)))); }
     let now = crate::policy::gate::ready(s, &p).map_err(Error::refused)?;
     spend::check(&s.run_id, p.max_tokens).map_err(Error::refused)?;
     seal::baseline(&s.at(), || Ok(now))?;
@@ -51,9 +55,7 @@ pub fn prepare(repo: &Path, s: &Step) -> Res<()> {
 pub fn tools(t: &Obj, kind: &str) -> Res<Vec<String>> {
     if !crate::step::mark::is(t) { return Ok(vec![]); }
     let Some((_, _, role)) = super::of_row(t) else { crate::refuse!("the policy of this step cannot be read: it is not started") };
-    let denied = role.tools.denied();
-    if denied.is_empty() { return Ok(vec![]); }
-    crate::agents::tools::deny_args(kind, &denied).map_err(Error::refused)
+    deny(&role, kind)
 }
 /// The time an attempt may take: the role's, lowered by what was asked (`--timeout`), never raised by it.
 pub fn timeout(r: &crate::exec::ids::Ref, asked: Option<u64>) -> Res<Option<u64>> {

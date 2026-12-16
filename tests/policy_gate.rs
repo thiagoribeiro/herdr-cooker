@@ -151,14 +151,18 @@ fn an_output_replaced_a_protected_file_edited_or_a_commit_after_the_approval_clo
     assert!(gate::check(&a).is_ok());
     // A protected test, edited by hand.
     std::fs::write(tree.join("tests/t.txt"), "weaker\n").unwrap();
-    assert_eq!(gate::check(&a).unwrap_err(), "protected file `tests/t.txt` changed");
+    assert!(gate::check(&a).unwrap_err().contains("protected file `tests/t.txt` changed"), "{:?}", gate::check(&a));
     std::fs::write(tree.join("tests/t.txt"), "ok\n").unwrap();
     assert!(gate::check(&a).is_ok());
 }
 #[test]
 fn a_manual_commit_after_the_approval_is_seen_as_a_change_of_the_unit() {
     let (w, _e, u, h, a) = approved();
-    git(std::path::Path::new(&u.worktree), &["commit", "-q", "--allow-empty", "-m", "by hand"]);
+    put(&u, "src/a.txt", "by hand\n");
+    commit(&u, "by hand");
+    // What follows an approved step says so too: not proceed, for an engine that would then meet the refusal.
+    assert!(gate::check(&a).unwrap_err().contains("the unit changed since step a was approved"), "{:?}", gate::check(&a));
+    assert!(matches!(sw::policy::decide::decide(&a), sw::policy::decide::Decision::Human(_)));
     let b = next_of(&u, &h, &a);
-    assert!(refused_start(&w, &b).contains("HEAD moved"), "{}", refused_start(&w, &b));
+    assert!(refused_start(&w, &b).contains("unit changed since step a"), "{}", refused_start(&w, &b));
 }

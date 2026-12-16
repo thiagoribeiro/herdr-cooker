@@ -63,6 +63,7 @@ impl Policy {
             check("role", name)?;
             for n in r.inputs.iter().chain(&r.outputs) { check("input or output name", n)?; }
             if r.tools.shell && !r.tools.web { crate::refuse!("role {name}: shell without web cannot be enforced (a cut network would cut the agent's own API too); drop `shell` or allow `web`"); }
+            if !r.tools.read && r.tools.shell { crate::refuse!("role {name}: `read` denied with `shell` allowed cannot be enforced (the shell reads every file); drop `shell` or allow `read`"); }
             if r.writes && !r.tools.edit { crate::refuse!("role {name} writes but denies `edit`"); }
             if r.agents.iter().any(|a| a.trim().is_empty()) { crate::refuse!("role {name}: an agent is `program` or `program/model`"); }
         }
@@ -82,20 +83,21 @@ impl Policy {
 }
 /// A policy as the human left it.
 #[derive(Debug)]
-pub struct Authorized { pub policy: Policy, pub revoked: bool }
+pub struct Authorized { pub policy: Policy, pub hash: String, pub revoked: bool }
+impl Authorized {
+    /// The policy of a new launch or attempt: not revoked.
+    pub fn launchable(self) -> Res<Policy> {
+        if self.revoked { crate::refuse!("policy {} was revoked: nothing new starts under it", self.hash); }
+        Ok(self.policy)
+    }
+}
 fn file(hash: &str) -> Res<PathBuf> { Ok(data_dir().join("policy").join(format!("{}.json", hex_of(hash)?))) }
 /// The policy of this hash, if the human authorized it (revoked or not). Another content under its name is an error.
 pub fn get(hash: &str) -> Res<Authorized> {
     let Some(o) = load_obj(&file(hash)?)? else { crate::refuse!("policy {hash} is not authorized: ask the human to run `herdr-cooker policy authorize <file>`") };
     let policy: Policy = serde_json::from_value(o.at("policy").clone()).map_err(|e| crate::err::Error::refused(format!("policy {hash} cannot be read: {e}")))?;
     if policy.hash() != hash { crate::refuse!("policy {hash} does not hold what its name says: it is not used"); }
-    Ok(Authorized { policy, revoked: o.i("revoked_at") > 0 })
-}
-/// The policy of a new launch or attempt: authorized and not revoked.
-pub fn launchable(hash: &str) -> Res<Policy> {
-    let a = get(hash)?;
-    if a.revoked { crate::refuse!("policy {hash} was revoked: nothing new starts under it"); }
-    Ok(a.policy)
+    Ok(Authorized { policy, hash: hash.to_string(), revoked: o.i("revoked_at") > 0 })
 }
 /// The human's authorization: the policy (checked, its agents by the catalog) is kept under its hash. Again is the same.
 pub fn authorize(text: &str, agent_ok: impl Fn(&str) -> Res<()>) -> Res<String> {

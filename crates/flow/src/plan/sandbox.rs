@@ -73,7 +73,7 @@ fn herr(code: &str, msg: String) -> HerdrError { HerdrError { code: code.into(),
 /// Answers and fails as `agent start` does: a program whose start-up dialog is in the way is "agent_not_ready". `who`:
 /// the plan's `writer` or its `reviewer`, named where it cannot start.
 pub fn start_program(api: &Herdr, t: &Obj, name: &str, kind: &str, pane: &str, args: &[String], who: &str) -> Result<(), HerdrError> {
-    if fence(t).is_some() && !sandbox_ok() { return Err(herr("failed", if crate::step::mark::is(t) { crate::policy::fence::no_mount(t) } else { no_mount(t.s("id"), who) })); } // never a fenced program in a repo without it
+    if fence(t).is_some() && !sandbox_ok() { return Err(herr("failed", if crate::step::mark::is(t) { crate::policy::fence::no_mount(t.s("id")) } else { no_mount(t.s("id"), who) })); } // never a fenced program in a repo without it
     if !boxed(t) { return api.agent_start(name, kind, pane, args, 60000).map(|_| ()); }
     api.integration_ready(kind)?;
     api.pane_run(pane, &boxed_command(t, name, kind, args))?;
