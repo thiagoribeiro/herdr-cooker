@@ -1,0 +1,63 @@
+//! A task's timeline for its panel: the journal's events of the kinds a person follows (a turn's start and end, a turn
+//! you typed, a check, a commit, a state, an error, a hand-over, an approval, a question), read from the journal itself
+//! (no second record). One index per process, kept up to date with only the bytes added since the last look; a file is
+//! known by its inode, so a rotation reads nothing twice. Its first load reads at most the newest `FIRST_LOAD` bytes,
+//! and each task keeps its newest `PER_TASK` events: what is left out is said (`cut`).
+use crate::json::*;
+use std::collections::{HashMap, VecDeque};
+use std::os::unix::fs::MetadataExt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex};
+
+const FIRST_LOAD: u64 = 16 << 20;
+const PER_TASK: usize = 200;
+/// The kinds shown; tokens and the Watcher's own calls are not.
+const KINDS: [&str; 13] = ["agent.started", "agent.turn_ended", "human.intervened", "check.completed", "agent.committed", "task.state_changed",
+    "agent.error", "task.error", "agent.fallback", "plan.approved", "human.approved", "decision.requested", "review.completed"];
+
+#[derive(Default)]
+struct Index { read: HashMap<(u64, u64), u64>, tasks: HashMap<String, (VecDeque<Value>, bool)> }
+static INDEX: LazyLock<Mutex<Index>> = LazyLock::new(Default::default);
+static BYTES: AtomicU64 = AtomicU64::new(0);
+/// How many bytes of the journal this process has read for timelines (for the tests).
+pub fn bytes_read() -> u64 { BYTES.load(Ordering::Relaxed) }
+
+/// A task's timeline, oldest first by when each happened (processes write in their own order), and whether older
+/// events were left out. None: the journal is off (`board.journal`).
+pub fn of(id: &str) -> Option<(Vec<Value>, bool)> {
+    if !super::on() { return None; }
+    let mut ix = INDEX.lock().unwrap();
+    refresh(&mut ix);
+    let (mut list, cut) = ix.tasks.get(id).map(|(e, cut)| (e.iter().cloned().collect::<Vec<_>>(), *cut)).unwrap_or_default();
+    list.sort_by_key(|e| e.i("occurredAt"));
+    Some((list, cut))
+}
+fn refresh(ix: &mut Index) {
+    let files: Vec<_> = super::files().into_iter().filter_map(|f| std::fs::metadata(&f).ok().map(|m| (f, (m.dev(), m.ino()), m.len()))).collect();
+    // A file shorter than what was read of it was begun again (the journal deleted): everything is read anew.
+    if files.iter().any(|(_, k, len)| ix.read.get(k).is_some_and(|r| r > len)) { *ix = Index::default(); }
+    let first = ix.read.is_empty();
+    let mut budget = FIRST_LOAD;
+    // On the first load the newest files come first in the budget; the rest are taken as read.
+    let starts: Vec<u64> = files.iter().rev().map(|(_, k, len)| match ix.read.get(k) {
+        Some(r) => *r,
+        None if first => { let from = len.saturating_sub(budget); budget = budget.saturating_sub(*len); from }
+        None => 0,
+    }).collect::<Vec<_>>().into_iter().rev().collect();
+    let skipped = first && starts.iter().any(|s| *s > 0);
+    let tasks = &mut ix.tasks;
+    let mut read = HashMap::new();
+    for ((f, k, len), from) in files.iter().zip(starts) {
+        if from < *len {
+            BYTES.fetch_add(len - from, Ordering::Relaxed);
+            let (to, _) = super::read_from(f, from, &mut |e| if KINDS.contains(&e.s("eventType")) && e.b("taskId") {
+                let (list, cut) = tasks.entry(e.t("taskId")).or_default();
+                list.push_back(e);
+                if list.len() > PER_TASK { list.pop_front(); *cut = true; }
+            });
+            read.insert(*k, to);
+        } else { read.insert(*k, from); }
+    }
+    if skipped { for (_, cut) in tasks.values_mut() { *cut = true; } }
+    ix.read = read;
+}
