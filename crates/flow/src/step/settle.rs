@@ -42,7 +42,7 @@ fn apply(id: &str) -> Res<()> {
 pub fn reconcile(r: &crate::exec::ids::Ref) -> Res<record::Step> {
     let s = record::must(r)?;
     if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { return Ok(s); }
-    let row = mark::row_of(r).filter(|t| mark::of(t).is_some_and(|m| s.claim.as_deref() == Some(&m.claim)));
+    let row = mark::row_for(r, &s);
     let Some(t) = row else { return settle_with(r, Evidence::Nothing) };
     let t = super::window::adopt(&t).unwrap_or(t); // a pane it made and could not save its link for is found by its token
     if t.s("stage") == "todo" { let _ = super::start::queue(&t); }

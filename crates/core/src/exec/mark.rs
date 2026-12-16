@@ -15,3 +15,5 @@ pub fn of(t: &Obj) -> Option<Mark> {
 pub fn json(r: &Ref, claim: &str) -> Value { json!({ "run": r.key.run, "step": r.key.step, "iteration": r.key.iteration, "attempt": r.attempt, "claim": claim }) }
 /// The row made for an attempt, if there is one.
 pub fn row_of(r: &Ref) -> Option<Task> { list(ListOpts::default()).into_iter().find(|t| of(t).is_some_and(|m| m.at == *r)) }
+/// The row of this very launch of the step: the attempt's row whose mark has the step's claim (another launch's row is not it).
+pub fn row_for(r: &Ref, s: &crate::exec::record::Step) -> Option<Task> { row_of(r).filter(|t| of(t).is_some_and(|m| s.claim.as_deref() == Some(&m.claim))) }

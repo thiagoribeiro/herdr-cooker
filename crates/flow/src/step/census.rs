@@ -29,29 +29,27 @@ pub fn scan(t: &Task) -> Census {
     let (mut c, api) = (Census::default(), crate::flow::task::h(t));
     let Some(m) = mark::of(t) else { c.gaps.push("not a step's row".into()); return c };
     let ws = [t.at("paneIntent").s("workspace"), t.at("link").s("workspace")].into_iter().find(|w| !w.is_empty()).unwrap_or("");
-    let (mut own, mut shells, mut launched) = (own_line(), vec![], vec![]);
-    let listed = if ws.is_empty() { Ok(vec![]) } else { api.panes(Some(ws)) };
-    match listed {
+    let (mut own, mut shells, mut launched, mut blind) = (own_line(), vec![], vec![], false);
+    match if ws.is_empty() { Ok(window::Panes::default()) } else { window::sort(&api, ws, &m.claim) } {
         Err(e) if e.code == "workspace_not_found" => {} // its space is closed: it has no pane
-        Err(e) => c.gaps.push(format!("herdr does not list its space: {}", e.message)),
-        Ok(panes) => for p in panes {
-            let id = p.t("pane_id");
-            let shell = api.shell_pid(&id).map(|s| s as i32);
-            shells.extend(shell);
-            match api.pane_env(&id, window::ENV) {
-                Some(Some(v)) if v == m.claim => {}
-                Some(_) => continue, // another's pane (yours, another step's): its shell is only kept out of the strays
-                None => { c.gaps.push(format!("pane {id}: its environment cannot be read")); continue; }
+        Err(e) => { blind = true; c.gaps.push(format!("herdr does not list its space: {}", e.message)); }
+        Ok(panes) => {
+            shells.extend(panes.others.iter().chain(&panes.own).chain(&panes.unread).filter_map(|p| api.shell_pid(p.s("pane_id"))).map(|s| s as i32)); // kept out of the strays
+            for p in &panes.unread { blind = true; c.gaps.push(format!("pane {}: its environment cannot be read", p.s("pane_id"))); }
+            for p in &panes.own {
+                let id = p.s("pane_id");
+                c.panes.push(id.into());
+                match tree(&api, id, t.s("agent")) {
+                    Some(tr) => { own.extend(tr.own.iter().map(|p| *p as i32)); launched.extend(tr.launched.iter().map(|p| *p as i32)); }
+                    None => { blind = true; c.gaps.push(format!("herdr does not say what runs in pane {id}")); }
+                }
+                match api.agent_get(id) { Ok(Some(a)) if ["working", "unknown"].contains(&a.s("agent_status")) => c.gaps.push(format!("the agent in pane {id} is {}", a.s("agent_status"))), Err(e) => c.gaps.push(format!("agent of pane {id}: {}", e.message)), _ => {} }
             }
-            c.panes.push(id.clone());
-            match tree(&api, &id, t.s("agent")) {
-                Some(tr) => { own.extend(tr.own.iter().map(|p| *p as i32)); launched.extend(tr.launched.iter().map(|p| *p as i32)); }
-                None => c.gaps.push(format!("herdr does not say what runs in pane {id}")),
-            }
-            match api.agent_get(&id) { Ok(Some(a)) if ["working", "unknown"].contains(&a.s("agent_status")) => c.gaps.push(format!("the agent in pane {id} is {}", a.s("agent_status"))), Err(e) => c.gaps.push(format!("agent of pane {id}: {}", e.message)), _ => {} }
-        },
+        }
     }
-    if cfg!(target_os = "linux") { launched.extend(with_env(window::ENV, |v| v == m.claim)); } else { c.gaps.push("its token cannot be looked for here (needs /proc)".into()); }
+    // Every process that carries the token is tied, but the agent and its shell carry it too: where herdr cannot say which ones
+    // are the pane's own, none is taken for tied (and none is ended): the gap keeps the cancel open.
+    if !cfg!(target_os = "linux") { c.gaps.push("its token cannot be looked for here (needs /proc)".into()); } else if !blind { launched.extend(with_env(window::ENV, |v| v == m.claim)); }
     launched.retain(|p| !own.contains(p) && !this_program(*p));
     launched.sort(); launched.dedup();
     c.tied = launched.iter().map(|p| (*p, proc_start(*p as i64))).collect();

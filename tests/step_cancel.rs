@@ -153,12 +153,12 @@ fn a_job_of_the_row_that_cannot_be_told_ended_is_not_a_proof() {
     let (r, id) = working(&w, "a", &u);
     pane_status(&w, task(&id).at("link").s("pane"), "idle", false);
     let mut job = Command::new("sleep").arg("60").spawn().unwrap();
-    // A runner marker with a start that does not name the process alive under that pid: not alive, not gone either way: not proved.
-    sw::store::tasks::update_wait(&id, 1000, |t| { t.put("runner", json!({ "pid": job.id(), "start": "7" })); Ok(sw::store::tasks::Change::Write) }).unwrap();
+    // A runner marker whose start is of a kind this system cannot compare with the process under that pid (Life::Unknown): not proved.
+    sw::store::tasks::update_wait(&id, 1000, |t| { t.put("runner", json!({ "pid": job.id(), "start": "elsewhere:7" })); Ok(sw::store::tasks::Change::Write) }).unwrap();
     sw::clock::set(Some(sw::clock::now()));
     let d = cancel(&r, Cause::Asked).unwrap();
-    let gone = d.step.status == Status::Cancelled; // a start that is another process's is a pid reused: the runner is gone
-    assert!(gone || d.step.cancel == Cancel::Unknown, "{:?}", d.needs);
+    assert_eq!((d.step.status.terminal(), d.step.cancel), (false, Cancel::Unknown), "{:?}", d.needs);
+    assert!(d.needs.iter().any(|n| n.contains("its job")), "{:?}", d.needs);
     assert!(runs(&mut job), "the process under that pid was never signalled");
     job.kill().unwrap(); job.wait().unwrap();
 }
@@ -209,7 +209,7 @@ fn a_job_asked_for_before_the_cancel_does_not_start_the_agent_again_after_it() {
 
 #[test]
 fn the_time_running_out_ends_a_step_that_is_still_launching_and_a_cancel_asked_stays_asked() {
-    use sw::step::drive::{asked, tick, watch_signals, Ask, Job};
+    use sw::step::drive::{asked, on_signal, tick, Ask, Job};
     let w = world();
     let u = unit(&w, "u1");
     // Its row is queued (the job has not run: a slot, the budget, a pane that never came): launching, and the time runs out.
@@ -224,7 +224,26 @@ fn the_time_running_out_ends_a_step_that_is_still_launching_and_a_cancel_asked_s
     settle_row(&id);
     assert_eq!((starts(&w).len(), task(&id).at("link").b("pane")), (0, false), "its job started nothing after the time ran out");
     // SIGTERM then SIGINT (or a closed terminal): the cancel asked for is not taken back by the letting go.
-    watch_signals();
-    unsafe { libc::raise(libc::SIGTERM); libc::raise(libc::SIGINT); libc::raise(libc::SIGHUP); }
+    for sig in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] { on_signal(sig); } // the handler itself: no signal is installed in the test's process
     assert!(asked() == Ask::Cancel);
+}
+
+#[test]
+fn when_herdr_cannot_say_what_runs_in_the_pane_nothing_that_carries_the_token_is_ended_and_the_agent_is_kept() {
+    let w = world();
+    let u = unit(&w, "u1");
+    let (r, id) = working(&w, "a", &u);
+    pane_status(&w, task(&id).at("link").s("pane"), "idle", false);
+    // The agent and its shell carry the token as much as a child does: told apart only by what herdr says runs in the pane.
+    let mut carrier = tied(&claim_of(&r));
+    w.patch(|s| s["processInfoFails"] = json!(true));
+    sw::clock::set(Some(sw::clock::now()));
+    let d = cancel(&r, Cause::Asked).unwrap();
+    assert_eq!((d.step.status.terminal(), d.step.cancel), (false, Cancel::Unknown), "{:?}", d.needs);
+    assert!(d.needs.iter().any(|n| n.contains("herdr does not say what runs")), "{:?}", d.needs);
+    assert!(runs(&mut carrier), "nothing was ended: it may be the agent, which stays at rest and can be resumed");
+    // And a person's ordinary stop of the row does not end it either.
+    let _ = sw::actions::talk::stop(&id);
+    assert!(runs(&mut carrier));
+    carrier.kill().unwrap(); carrier.wait().unwrap();
 }

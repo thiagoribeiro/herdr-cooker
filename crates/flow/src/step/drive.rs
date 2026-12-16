@@ -16,7 +16,7 @@ use std::path::Path;
 pub enum Ask { Go, Cancel, Detach }
 static ASKED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 /// A cancel that was asked for stays asked: a later SIGINT or SIGHUP (letting go) never takes it back.
-extern "C" fn on_signal(sig: libc::c_int) { ASKED.fetch_max(if sig == libc::SIGTERM { 2 } else { 1 }, std::sync::atomic::Ordering::SeqCst); }
+pub extern "C" fn on_signal(sig: libc::c_int) { ASKED.fetch_max(if sig == libc::SIGTERM { 2 } else { 1 }, std::sync::atomic::Ordering::SeqCst); }
 /// From now on this process's own signals are answers: SIGTERM asks for the cancel, SIGINT and SIGHUP (a closed terminal) only let go.
 pub fn watch_signals() { unsafe { for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] { libc::signal(s, on_signal as *const () as usize); } } }
 /// What the signals said.

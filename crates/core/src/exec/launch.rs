@@ -107,8 +107,8 @@ pub fn reconcile(r: &Ref, ev: Evidence) -> Res<Step> {
         if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { crate::refuse!("{}/{} is {:?}: there is nothing to reconcile", r.key.run, r.key.step, s.status); }
         match ev {
             Evidence::Live(session) => match s.session.as_deref() {
-                _ if s.cancel != Cancel::None => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); } // a cancel is open: a session seen is evidence, never brought back
-                Some(x) if x != session => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
+                // another session than the one linked, or any while a cancel is open: evidence, never brought back
+                x if s.cancel != Cancel::None || x.is_some_and(|x| x != session) => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
                 _ => {
                     if s.session.is_none() { s.session = Some(session); s.touch(); }
                     if s.status != Status::Running { s.go(Status::Running)?; }

@@ -65,7 +65,7 @@ pub fn cancel(r: &Ref, why: Cause) -> Res<Settled> {
     let s = record::must(r)?;
     if s.status.terminal() { return Ok(Settled { step: s, needs: vec![] }); }
     request_cancel(r)?;
-    let row = mark::row_of(r).filter(|t| mark::of(t).is_some_and(|m| s.claim.as_deref() == Some(&m.claim)));
+    let row = mark::row_for(r, &s);
     let proof = match never(row.as_ref(), &s) { Some(p) => Ok(p), None => row.as_ref().ok_or_else(|| vec!["its row is not found".to_string()]).and_then(stop_work) };
     match proof {
         Ok(p) => Ok(Settled { step: if why == Cause::Asked { confirm_cancel(r, p)? } else { confirm_timeout(r, p)? }, needs: vec![] }),

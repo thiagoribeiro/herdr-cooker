@@ -5,6 +5,7 @@
 //! stays unknown. A title or a label is never an identifier.
 use super::mark;
 use crate::err::Res;
+use crate::herdr::cli::HRes;
 use crate::herdr::Herdr;
 use crate::json::*;
 use crate::runner::Guard;
@@ -14,18 +15,27 @@ use crate::store::tasks::{get, update_wait, Change, Task};
 /// The variable a step's pane is made with: its value is the launch's claim.
 pub const ENV: &str = "HERDR_COOKER_STEP";
 pub enum Found { One(Value), None, Unsure(String) }
-/// The panes of space `ws` made for `token`. A pane herdr cannot say anything of (its environment is not readable) makes the
-/// answer unsure: it may be the one.
-pub fn find(api: &Herdr, ws: &str, token: &str) -> Res<Found> {
-    let (mut own, mut unread) = (vec![], vec![]);
+/// The panes of a space as they stand towards a launch's token: the step's own, other panes (their environment read), and the
+/// ones herdr cannot say anything of (their environment is not readable: any may be the step's).
+#[derive(Default)]
+pub struct Panes { pub own: Vec<Value>, pub others: Vec<Value>, pub unread: Vec<Value> }
+/// The one place a pane is told to be a step's: its environment has the token.
+pub fn sort(api: &Herdr, ws: &str, token: &str) -> HRes<Panes> {
+    let mut out = Panes::default();
     for p in api.panes(Some(ws))? {
-        match api.pane_env(p.s("pane_id"), ENV) { Some(Some(v)) if v == token => own.push(p), Some(_) => {} None => unread.push(p.t("pane_id")) }
+        match api.pane_env(p.s("pane_id"), ENV) { Some(Some(v)) if v == token => out.own.push(p), Some(_) => out.others.push(p), None => out.unread.push(p) }
     }
-    Ok(match (own.len(), unread.is_empty()) {
-        (1, true) => Found::One(own.remove(0)),
+    Ok(out)
+}
+/// The panes of space `ws` made for `token`. A pane herdr cannot say anything of makes the answer unsure: it may be the one.
+pub fn find(api: &Herdr, ws: &str, token: &str) -> Res<Found> {
+    let mut p = sort(api, ws, token)?;
+    let unread: Vec<String> = p.unread.iter().map(|p| p.t("pane_id")).collect();
+    Ok(match (p.own.len(), unread.is_empty()) {
+        (1, true) => Found::One(p.own.remove(0)),
         (0, true) => Found::None,
         (1, false) | (0, false) => Found::Unsure(format!("{} of its space cannot be read", unread.join(", "))),
-        _ => Found::Unsure(format!("{} panes carry its token", own.len())),
+        _ => Found::Unsure(format!("{} panes carry its token", p.own.len())),
     })
 }
 fn unsure(why: &str) -> crate::err::Error { crate::err::Error::new(format!("Could not tell which pane is its own ({why}): none is made again. Close the pane it made, or ask for the step again by a new attempt.")) }
