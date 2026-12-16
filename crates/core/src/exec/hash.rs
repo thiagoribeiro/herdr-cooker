@@ -21,6 +21,8 @@ fn named(sum: Sha256) -> String {
 }
 /// The hash of a reader's whole content, read once.
 pub fn of_reader(r: &mut impl io::Read) -> io::Result<String> { let mut t = Tee::new(io::sink()); io::copy(r, &mut t)?; Ok(t.done().0) }
+/// The hash of some bytes.
+pub fn of_bytes(b: &[u8]) -> String { let mut s = Sha256::new(); s.update(b); named(s) }
 /// The hash of a JSON value as written canonically.
 pub fn of_value(v: &Value) -> String { let mut s = Sha256::new(); canon(v, &mut |p| s.update(p.as_bytes())); named(s) }
 /// A JSON value as text with every object's keys in order: the same value is always the same bytes.
