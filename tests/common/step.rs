@@ -70,3 +70,7 @@ pub fn put(u: &Unit, rel: &str, body: &str) {
 pub fn commit(u: &Unit, msg: &str) { git(std::path::Path::new(&u.worktree), &["add", "-A"]); git(std::path::Path::new(&u.worktree), &["commit", "-q", "--allow-empty", "-m", msg]); }
 pub fn repo_name(w: &World) -> String { sw::store::repos::repo_of(&w.root).unwrap().0 }
 pub use super::exec::key;
+/// What the board is told of the installed claude (its answer to `--version`, kept in the data folder for ten minutes): "" for none.
+pub fn claude_is(version: &str) {
+    sw::store::files::write_json(&sw::store::files::data_dir().join("versions.json"), &serde_json::json!({ "claude": { "v": version, "at": sw::clock::now(), "found": !version.is_empty() } })).unwrap();
+}

@@ -83,7 +83,7 @@ pub struct Kind {
     /// entry cannot be denied on this program, and a role that needs it does not run on it (tools.rs).
     pub tools: &'static [(&'static str, &'static str, &'static str)],
     /// The first version the arguments above were proved on (the opt-in `real_programs_` run); an older one is not started with a role
-    /// that denies a class ("" where there is no entry). A version that cannot be read is taken to be new: the program refuses what it does not know.
+    /// that denies a class, nor one whose version cannot be read ("" where there is no entry).
     pub tools_since: &'static str,
 }
 /// A headless one-shot: `args`, then the model, then the instructions (`system`, else written above the prompt),

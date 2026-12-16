@@ -23,7 +23,7 @@ fn policy(protected: &[&str]) -> String {
 fn row(w: &World, s: &sw::exec::record::Step) -> sw::store::tasks::Task { let c = claim_launch(&s.at()).unwrap(); sw::step::start::make_row(&w.root, s, &c, "go").unwrap() }
 /// Runs `script` in the mount of this fence, in `tree`: did it succeed?
 fn in_mount(f: &sw::plan::sandbox::Fence, tree: &Path, script: &str) -> bool {
-    let words = Tool::Bwrap.wrap(&f.guard, &f.open);
+    let words = Tool::Bwrap.wrap(&f.guard, &f.open, &f.hide);
     Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).current_dir(tree).env("T", tree).output().unwrap().status.success()
 }
 
@@ -36,13 +36,12 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
     for u in [&ur, &uw] { put(u, "src/a.txt", "a\n"); put(u, "tests/t.txt", "t\n"); commit(u, "base"); }
     let h = policy(&["tests"]);
     // A role that does not write.
-    let s = planned_under(&h, "r", spec_of(&ur, "reader", false));
-    let t = row(&w, &s);
-    let f = sw::plan::sandbox::fence(&t).unwrap();
-    let tree = Path::new(&ur.worktree).canonicalize().unwrap();
-    std::fs::create_dir_all(tree.join(sw::step::result::dir(&s.at()))).unwrap();
-    let dir = sw::step::result::dir(&s.at());
-    let ok = |script: &str| in_mount(&f, &tree, script);
+    let sr = planned_under(&h, "r", spec_of(&ur, "reader", false));
+    let fr = sw::plan::sandbox::fence(&row(&w, &sr)).unwrap();
+    let tree_r = Path::new(&ur.worktree).canonicalize().unwrap();
+    std::fs::create_dir_all(tree_r.join(sw::step::result::dir(&sr.at()))).unwrap();
+    let dir = sw::step::result::dir(&sr.at());
+    let ok = |script: &str| in_mount(&fr, &tree_r, script);
     assert!(ok(&format!("echo done > {dir}/result.json")), "its own attempt folder is the one place it writes");
     for (what, script) in [("a file", "echo x > src/a.txt"), ("a new file", "echo x > new.txt"), ("through `..`", "echo x > src/../src/a.txt"), ("a delete", "rm src/a.txt"), ("a rename", "mv src src2"),
         ("through a link", "ln -s \"$T/src\" /tmp/__l 2>/dev/null; echo x > \"$T/src/./a.txt\""), ("git commit", "git commit -q --allow-empty -m x"), ("a branch (common git folder)", "git branch intruder"),
@@ -50,12 +49,12 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
         assert!(!ok(script), "{what} must be refused");
     }
     assert!(ok("cat src/a.txt > /dev/null && git log -1 > /dev/null"), "reading and running still work");
-    assert_eq!(git(&tree, &["branch", "--list", "intruder"]), "");
+    assert_eq!(git(&tree_r, &["branch", "--list", "intruder"]), "");
     // A role that writes: the protected paths only.
-    let s = planned_under(&h, "w", spec_of(&uw, "writer", true));
-    let f = sw::plan::sandbox::fence(&row(&w, &s)).unwrap();
+    let sw_ = planned_under(&h, "w", spec_of(&uw, "writer", true));
+    let fw = sw::plan::sandbox::fence(&row(&w, &sw_)).unwrap();
     let tree = Path::new(&uw.worktree).canonicalize().unwrap();
-    let ok = |script: &str| in_mount(&f, &tree, script);
+    let ok = |script: &str| in_mount(&fw, &tree, script);
     assert!(ok("echo x > src/a.txt && echo y > new.txt && git add -A"), "it writes the unit");
     for (what, script) in [("a protected file", "echo x > tests/t.txt"), ("a new one in it", "echo x > tests/n.txt"), ("a delete", "rm tests/t.txt"), ("a rename of it", "mv tests tests2"), ("through a link", "ln -s tests/t.txt l; echo x > l")] {
         assert!(!ok(script), "{what} must be refused");
@@ -70,7 +69,7 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
     let (dir, hash) = (sw::exec::policy::dir(), hash.display().to_string());
     // Nor the runs' records: a baseline or an approval is what a gate reads, so an agent that wrote one would approve its own commit.
     let at = |s: &sw::exec::record::Step, n: &str| s.at().dir().join(n).display().to_string();
-    for (who, f, t, s) in [("a reader", &f, &tree, &s), ("a writer with nothing protected", &fp, &up, &p)] {
+    for (who, f, t, s) in [("a reader", &fr, &tree_r, &sr), ("a writer with protected paths", &fw, &tree, &sw_), ("a writer with nothing protected", &fp, &up, &p)] {
         for (what, script) in [("a baseline", format!("echo '{{}}' > {}", at(s, "baseline.json"))), ("an approval", format!("echo '{{}}' > {}", at(s, "approval.json"))), ("the record of the step", format!("echo '{{}}' > {}", at(s, "step.json"))), ("a record of a run", format!("mkdir {}/r9", sw::exec::ids::root().display())),("a new record", format!("echo '{{}}' > {}/{forged}", dir.display())), ("an edit of the record", format!("echo '{{}}' > {hash}")), ("its removal", format!("rm {hash}")), ("the key", format!("echo x > {}/.key", dir.display()))] {
             assert!(!in_mount(f, t, &script), "{who}: {what} must be refused");
         }
@@ -93,7 +92,7 @@ fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_
     let h = policy(&["tests"]);
     let s = planned_under(&h, "n", spec_of(&un, "writer", true));
     let e = sw::step::start::start(&w.root, &s.at(), "go").unwrap_err().msg;
-    assert!(e.contains("read-only for the OS") && e.contains("nothing was started"), "{e}");
+    assert!(e.contains("needs the OS mount") && e.contains("nothing was started"), "{e}");
     assert_eq!((now(&s.at()).status, rows_of(&s.at())), (Status::Planned, 0));
     let r = planned_under(&h, "n2", spec_of(&un, "reader", false));
     assert!(sw::step::start::start(&w.root, &r.at(), "go").is_err(), "a reader needs the mount, always");
@@ -109,6 +108,7 @@ fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_an
     let u = unit(&w, "u1");
     put(&u, "src/a.txt", "a\n"); commit(&u, "base");
     let s = planned_under(&policy(&[]), "r", spec_of(&u, "reader", false));
+    claude_is("2.1.348");
     w.script(json!({ "worker": [{ "status": "working" }] }));
     let id = start(&w, &s.at());
     let t = settle_row(&id);
@@ -126,8 +126,74 @@ fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_an
     assert!(sw::agents::tools::deny_args("codex", &["shell"]).unwrap_err().contains("no way to deny `shell`"));
     assert!(sw::agents::tools::deny_args("nonesuch", &["edit"]).is_err());
     assert_eq!(sw::agents::tools::deny_args("claude", &[]).unwrap(), Vec::<String>::new());
-    // A task nobody put in a workflow: no fence, no flags, no argv kept, as before.
+    // A task nobody put in a workflow: no flags, no argv kept; only the board's records are out of its reach now that a policy is authorized.
     let m = task(&w.add("By hand"));
-    assert!(sw::plan::sandbox::fence(&m).is_none() && !sw::plan::sandbox::boxed(&m));
-    assert!(sw::policy::launch::tools(&m, "claude").unwrap().is_empty());
+    let f = sw::plan::sandbox::fence(&m).unwrap();
+    assert_eq!((f.guard.len(), f.hide.len()), (2, 1), "the authorizations and the runs' records read-only, the key unread: nothing of its worktree");
+    assert!(sw::policy::launch::tools(&m, "claude").unwrap().is_empty() && !m.b("boxed"));
+}
+#[test]
+fn a_task_nobody_put_in_a_workflow_is_left_alone_until_a_policy_is_authorized_and_then_runs_where_the_key_is_unread() {
+    let w = world();
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    let before = w.add("Before");
+    assert!(sw::plan::sandbox::fence(&task(&before)).is_none() && !sw::plan::sandbox::boxed(&task(&before)), "no policy: as it always was");
+    delegate(&before); settle(&before);
+    assert_eq!(starts(&w).len(), 1, "{:?}", calls(&w));
+    assert!(!calls(&w).iter().any(|c| c.contains("bwrap")), "{:?}", calls(&w));
+    policy(&[]);
+    let by_hand = w.add("By hand");
+    delegate(&by_hand); settle(&by_hand);
+    let boxed: Vec<String> = calls(&w).into_iter().filter(|c| c.starts_with("pane run") && c.contains("bwrap")).collect();
+    assert_eq!(boxed.len(), 1, "{boxed:?}");
+    let key = sw::exec::policy::dir().join(".key").canonicalize().unwrap().display().to_string();
+    assert!(boxed[0].contains(&format!("--ro-bind /dev/null {key}")) && boxed[0].contains(&format!("--ro-bind {0} {0}", sw::exec::policy::dir().canonicalize().unwrap().display())), "{}", boxed[0]);
+    // Nowhere to make the mount: it does not start, and says why (rather than start where the key could be read).
+    drop(_e);
+    let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
+    let later = w.add("Later");
+    let _ = sw::actions::start::delegate(&later, vec![]);
+    let t = settle(&later);
+    assert!(t.s("msg").contains("needs the OS mount"), "{} / {}", t.s("stage"), t.s("msg"));
+    assert_eq!(starts(&w).len(), 2, "only the two before; nothing started in the open");
+}
+#[test]
+fn real_programs_a_manual_agent_cannot_read_the_key_nor_write_a_record_of_the_board() {
+    let w = world();
+    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    let h = policy(&[]);
+    let (dir, root) = (sw::exec::policy::dir(), sw::exec::ids::root());
+    std::fs::create_dir_all(root.join("r1")).unwrap(); // a run exists
+    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let words = Tool::Bwrap.wrap(&f.guard, &f.open, &f.hide);
+    let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap();
+    let key = std::fs::read_to_string(dir.join(".key")).unwrap();
+    assert!(!key.trim().is_empty());
+    let seen = run(&format!("cat {}/.key", dir.display()));
+    assert!(seen.stdout.is_empty() && !seen.status.success(), "the key cannot be read in the mount: {:?}", String::from_utf8_lossy(&seen.stdout));
+    assert!(!String::from_utf8_lossy(&run(&format!("cat {}/*.json", dir.display())).stdout).contains(&key));
+    for (what, script) in [("a record", format!("echo '{{}}' > {}/{}.json", dir.display(), "0".repeat(64))), ("its removal", format!("rm {}/{}.json", dir.display(), h.strip_prefix("sha256:").unwrap())), ("the key", format!("echo x > {}/.key", dir.display())), ("a run's record", format!("echo x > {}/r1/step.json", root.display()))] {
+        assert!(!run(&script).status.success(), "{what} must be refused");
+    }
+    assert_eq!(std::fs::read_to_string(dir.join(".key")).unwrap(), key);
+    // The rest of the machine is as it was: a manual task still writes where it did.
+    assert!(run(&format!("echo x > {}/free.txt", w.base.display())).status.success());
+}
+#[test]
+fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_missing_or_not_a_version() {
+    let w = world();
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    let u = unit(&w, "u1");
+    put(&u, "src/a.txt", "a\n"); commit(&u, "base");
+    let s = planned_under(&policy(&[]), "r", spec_of(&u, "reader", false));
+    for v in ["2.1.300", "", "garbage", "2.1.x"] {
+        claude_is(v);
+        let e = sw::step::start::start(&w.root, &s.at(), "go").unwrap_err().msg;
+        assert!(e.contains("tool arguments"), "{v:?}: {e}");
+        assert_eq!((now(&s.at()).status, rows_of(&s.at())), (Status::Planned, 0), "{v:?}: before the claim, nothing made");
+    }
+    claude_is("2.1.348");
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    assert_eq!(settle_row(&start(&w, &s.at())).s("stage"), "working");
 }

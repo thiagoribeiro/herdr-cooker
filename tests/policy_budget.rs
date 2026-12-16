@@ -58,7 +58,7 @@ fn a_thread_race_for_the_last_balance_has_one_winner() {
     assert_eq!(owners_of_run().iter().map(|(_, o)| o.i("held")).sum::<i64>(), 1000);
 }
 #[test]
-fn parallel_launches_hold_at_most_the_cap_together_and_a_call_in_flight_over_its_hold_is_counted_for_the_next() {
+fn parallel_launches_hold_at_most_the_cap_together_and_calls_in_flight_over_their_holds_are_counted_once_and_have_no_bound() {
     let w = run_world();
     let repo = repo_name(&w);
     let barrier = std::sync::Arc::new(std::sync::Barrier::new(6));
@@ -71,10 +71,15 @@ fn parallel_launches_hold_at_most_the_cap_together_and_a_call_in_flight_over_its
     let held = |o: &[(String, Obj)]| o.iter().map(|(_, o)| o.i("held")).sum::<i64>();
     let owners = owners_of_run();
     assert_eq!((won, held(&owners)), (3, 2500), "1000 + 1000 + 500 promised to three, never more than the cap together, however many ask at once");
-    // One of them, in flight, uses more than it held (the one overshoot there is: up to one reserve): the next launch finds that counted, and waits.
-    let first = owners.iter().find(|(_, o)| o.i("held") == 1000).unwrap().0.clone();
-    sw::budget::observe(&first, &repo, Some(1800), true).unwrap();
-    assert_eq!(spend::used("r1"), Some(1800));
+    // All three have a call in flight, and each uses more than it held. Nothing limits how much a call uses (the program does what it does),
+    // so there is no number the excess stays under: here 5000 + 7000 + 3000 against a cap of 2500. What is promised is only the holds;
+    // what is used is counted when it is seen, once, and from then on the run starts nothing more.
+    let held_by: Vec<String> = owners.iter().filter(|(_, o)| o.i("held") > 0).map(|(k, _)| k.clone()).collect();
+    for (k, total) in held_by.iter().zip([5000u64, 7000, 3000]) { sw::budget::observe(k, &repo, Some(total), false).unwrap(); }
+    assert_eq!(spend::used("r1"), Some(15000), "the sum of what each was seen to use");
+    for (k, total) in held_by.iter().zip([5000u64, 7000, 3000]) { sw::budget::observe(k, &repo, Some(total), true).unwrap(); } // the same again, and its end: a replay
+    assert_eq!(spend::used("r1"), Some(15000), "no second charge for the same totals");
+    assert!(spend::check("r1", Some(2500)).unwrap_err().contains("used up"));
     let tie = Tie { run: "r1".into(), at: "late/0-1".into(), cap: Some(2500) };
     assert!(sw::budget::acquire_tied("task:flight/late", &repo, "agent", Some(0), &json!(null), Some(&tie)).is_err(), "nothing left to promise");
 }

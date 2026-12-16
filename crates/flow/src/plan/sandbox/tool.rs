@@ -17,17 +17,19 @@ impl Tool {
     pub fn native() -> Tool { if cfg!(target_os = "macos") { Tool::SandboxExec } else { Tool::Bwrap } }
     /// How a write in the guarded folders is answered.
     pub fn denied(self) -> &'static str { match self { Tool::Bwrap => "Read-only file system", Tool::SandboxExec => "Operation not permitted" } }
-    /// The words before the program: it runs where none of `guard` can be written, except `open` (folders inside a guarded one).
-    pub fn wrap(self, guard: &[PathBuf], open: &[PathBuf]) -> Vec<String> {
+    /// The words before the program: it runs where none of `guard` can be written, except `open` (folders inside a guarded one), and
+    /// where each file of `hide` reads as empty.
+    pub fn wrap(self, guard: &[PathBuf], open: &[PathBuf], hide: &[PathBuf]) -> Vec<String> {
         match self {
             Tool::Bwrap => {
                 let mut v: Vec<String> = ["bwrap", "--dev-bind", "/", "/"].map(String::from).to_vec();
                 for g in guard { let g = g.display().to_string(); v.extend(["--ro-bind".into(), g.clone(), g]); }
                 for o in open { let o = o.display().to_string(); v.extend(["--bind".into(), o.clone(), o]); } // after its guard: mounted over it
+                for h in hide { v.extend(["--ro-bind".into(), "/dev/null".into(), h.display().to_string()]); }
                 v.extend(["--die-with-parent".into(), "--".into()]);
                 v
             }
-            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(guard, open)],
+            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(guard, open, hide)],
         }
     }
     /// None when a mount can be made here now; else why not, in a few words.
@@ -36,7 +38,7 @@ impl Tool {
         let mut c = Command::new(self.name());
         match self {
             Tool::Bwrap => c.args(["--dev-bind", "/", "/", "--ro-bind", &d, &d, "--", "true"]),
-            Tool::SandboxExec => c.args(["-p", &profile(&[probe.to_path_buf()], &[]), "true"]),
+            Tool::SandboxExec => c.args(["-p", &profile(&[probe.to_path_buf()], &[], &[]), "true"]),
         };
         match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(format!("{} is not installed", self.name())),
@@ -96,7 +98,7 @@ fn sandbox_off(given: &str) -> String {
 /// A Seatbelt profile that allows everything but a write under the guarded folders, each by its real path (macOS
 /// checks the resolved one: `/var/…` is `/private/var/…`); the rule that allows `open` comes after, and the last rule wins. With
 /// nothing to guard it guards nothing.
-pub fn profile(guard: &[PathBuf], open: &[PathBuf]) -> String {
+pub fn profile(guard: &[PathBuf], open: &[PathBuf], hide: &[PathBuf]) -> String {
     let real = |list: &[PathBuf]| -> Vec<String> {
         let mut out: Vec<String> = vec![];
         for g in list {
@@ -106,7 +108,9 @@ pub fn profile(guard: &[PathBuf], open: &[PathBuf]) -> String {
         out.iter().map(|p| format!("(subpath \"{}\")", p.replace('\\', "\\\\").replace('"', "\\\""))).collect()
     };
     let (deny, allow) = (real(guard), real(open));
-    if deny.is_empty() { return "(version 1)(allow default)".into(); }
+    let secret = real(hide).iter().map(|s| s.replacen("subpath", "literal", 1)).collect::<Vec<_>>();
+    let hidden = if secret.is_empty() { String::new() } else { format!("(deny file-read* {})", secret.join(" ")) };
+    if deny.is_empty() { return format!("(version 1)(allow default){hidden}"); }
     let reopen = if allow.is_empty() { String::new() } else { format!("(allow file-write* {})", allow.join(" ")) };
-    format!("(version 1)(allow default)(deny file-write* {}){reopen}", deny.join(" "))
+    format!("(version 1)(allow default)(deny file-write* {}){reopen}{hidden}", deny.join(" "))
 }

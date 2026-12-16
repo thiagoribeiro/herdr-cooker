@@ -20,10 +20,12 @@ reads the record again and checks the content against its name and the seal agai
 seal, an edit (a revoke undone, a date moved, another policy) is refused with its reason, before a run, a step or a launch exists under it. `policy revoke HASH`
 stops anything new under it (what runs goes on); `policy list|show` read. An agent, a reviewer or an autopilot turn cannot run the writing ones
 (`autopilot/allow.rs`), and **every step's agent runs with that folder and the runs' records (`<data>/exec`: each attempt's baseline and approval) read-only** (the OS mount below, for every role: a step needs a mount to start),
-so it cannot write, edit or remove a record or the secret. A request names its policy by `refs.policy_hash` alone and brings no content;
-the hash is in the run's own, so a run keeps its policy for life. *Limit, said plainly:* the board cannot fence a program it did not start. A manual task's agent, or any program the person runs as themselves, is the same OS user:
-it could read the secret and seal a record of its own. That is outside what this layer can stop (it is the human's own account); what it can stop is every
-agent the board starts for a step, and a file or an edit that was not made by the human's command. The human's settings are never written; what a policy asks of a row is the **lower** of it and what the human set (`limit.tokens`,
+so it cannot write, edit or remove a record or the secret. **The same holds for every agent the board starts once a policy is authorized, manual tasks, their reviewers, the
+compared attempts and the coordinators included** (`plan/sandbox.rs` `fence`): they run in the same mount, with the records read-only and the key **unread** (it is mounted over with an empty file), and nothing else of theirs
+changes (their worktrees are written as before). A request names its policy by `refs.policy_hash` alone and brings no content; the hash is in the run's own, so a run keeps its policy for life. `policy authorize` is refused where no
+mount can be made: without it the key could not be kept from an agent, so nothing is authorized; and where the mount is lost later, no agent starts (it says why) until it is back or `<data>/policy` is removed. What this does not reach, and
+what the person must do: an agent **already running** when the first policy is authorized was started without the mount (restart it), and the person's own shell or any program they run as themselves is the human's own account.
+The human's settings are never written; what a policy asks of a row is the **lower** of it and what the human set (`limit.tokens`,
 `limit.time`), and `--timeout` can lower a role's time, never raise it. `agents[n-1]` (the last repeats) is the agent of attempt n, in a setting's own form
 (`claude/opus`, checked by the models catalog when authorized); none: the human's `worker.agent`, model and effort untouched.
 
@@ -31,7 +33,7 @@ agent the board starts for a step, and a file or an edit that was not made by th
 - `tools`: `read`, `edit`, `shell`, `web`, `mcp`, each true unless set false. The program is told with **its own arguments**, from one table
   (`Kind.tools`, `agents/tools.rs`). Claude has an **allow list** (`--tools`: the tools of the classes kept, nothing else) and `--strict-mcp-config`:
   a tool the program adds later and its subagent tool are not on the list. The opt-in `real_programs_claude_keeps_…` run proves it on the real program
-  (the tools it lists at start-up, and a file made or not by the shell, the editor and a subagent asked for). Claude's arguments are proved from 2.1.348 (`Kind.tools_since`): an older one does not run a role that denies a class. A class a program has no argument for
+  (the tools it lists at start-up, and a file made or not by the shell, the editor and a subagent asked for). Claude's arguments are proved from 2.1.348 (`Kind.tools_since`): an older version, one that cannot be read, or one that does not read as a version does not run a role that denies a class (it is refused before the claim). A class a program has no argument for
   (Codex, every other program) **blocks the role on it**: the step is not started. Refused when the policy is read, as they cannot be enforced:
   `shell` allowed with `web` denied (cutting a shell's network would cut the agent's own API), `read` denied with `shell` allowed (the shell reads every
   file), and any class denied with `mcp` allowed (an MCP server brings tools of every class).
@@ -72,8 +74,7 @@ A retry, fix or fallback also needs the run to have tokens (below). A fallback i
 The shared ledger is the one place. A step's row is its own owner (`task:<id>`); in the write that reserves, the owner is **tied** to run, step and attempt, and the run's `max_tokens` is a third
 ceiling beside `budget.tokens` and `budget.projectTokens`, computed from the run's owners' own observed totals and holds, under the ledger's lock. So: two launches never get the same last balance (the second
 waits, queued); asking again reserves nothing twice (same row, same owner); nothing is counted twice (a total is the owner's, observed once; `Step.usage` is for display); a run works with no human budget set. A usage
-that cannot be read is unknown, never zero, and blocks the run's new work until reconciled (`herdr-cooker budget`). A run whose used tokens reach the cap starts nothing more. **No hard cap:** a call in flight
-can pass it by up to one `budget.reserve`. Tokens only: a subscription is never priced as an API.
+that cannot be read is unknown, never zero, and blocks the run's new work until reconciled (`herdr-cooker budget`). A run whose used tokens reach the cap starts nothing more. **No hard cap, and no bound shown on the excess:** what a run is promised is its holds, which together never pass the cap; what a call uses is the program's, so each call in flight can use more than it held, all of them at once, and nothing limits by how much. The excess is counted when it is seen (once; the same total seen again is not charged again) and from then on the run starts nothing more. The tests (`policy_budget`) show it in process, with the ledger and made-up totals, not a real program. Tokens only: a subscription is never priced as an API.
 
 ## Limits
 - Tools: only claude has a table entry; any role that denies a class is blocked on Codex and every other program (no proven argument). Codex's `--sandbox read-only` was not enabled (it fights the program's own access flags and was not proven).

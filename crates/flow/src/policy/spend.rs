@@ -1,7 +1,8 @@
 //! A run's tokens, from the shared ledger and nowhere else. A step's owner is tied to its run in the ledger's own write that
 //! reserves (core `budget/ledger.rs` `Tie`), so two launches of a run cannot both be promised the last balance and nothing is
 //! counted twice; the run's use is the sum of its owners' observed totals. A total that is missing is unknown, never zero. A
-//! call in flight can pass the cap by up to one `budget.reserve`: there is no hard cap. Tokens only, never a price.
+//! call in flight can pass the cap, and nothing bounds by how much (every call in flight may use more than it held, and what a call uses is the
+//! program's): there is no hard cap and no numeric bound. What is promised is the holds, which together never pass the cap. Tokens only, never a price.
 use super::of_row;
 use crate::budget::ledger::{self, Tie};
 use crate::json::*;

@@ -160,13 +160,23 @@ fn two_first_authorizations_at_once_both_hold_and_the_key_is_made_once() {
     drop(w);
 }
 #[test]
-fn a_program_older_than_the_one_its_tool_arguments_were_proved_on_does_not_run_a_role_that_denies_a_class() {
+fn a_program_not_proved_for_its_tool_arguments_does_not_run_a_role_that_denies_a_class() {
     let w = world();
-    let said = |v: &str| sw::store::files::write_json(&sw::store::files::data_dir().join("versions.json"), &json!({ "claude": { "v": v, "at": sw::clock::now(), "found": true } })).unwrap();
-    said("2.1.300");
-    assert!(sw::agents::tools::too_old("claude").contains("older than 2.1.348"), "{}", sw::agents::tools::too_old("claude"));
-    said("2.1.348");
+    let said = |v: serde_json::Value| sw::store::files::write_json(&sw::store::files::data_dir().join("versions.json"), &json!({ "claude": v })).unwrap();
+    let at = sw::clock::now();
+    // Older, not a version, empty, not installed: none is proof, and each is refused (before a claim or a launch: `launch::deny`).
+    for (what, v, says) in [("older", json!({ "v": "2.1.300", "at": at, "found": true }), "is not at least 2.1.348"), ("not a version", json!({ "v": "garbage", "at": at, "found": true }), "is not at least"),
+        ("a prerelease it cannot read", json!({ "v": "2.1.x", "at": at, "found": true }), "is not at least"), ("empty", json!({ "v": "", "at": at, "found": true }), "cannot be read"), ("not installed", json!({ "v": "", "at": at, "found": false }), "cannot be read")] {
+        said(v);
+        assert!(sw::agents::tools::too_old("claude").contains(says), "{what}: {}", sw::agents::tools::too_old("claude"));
+    }
+    said(json!({ "v": "2.1.348", "at": at, "found": true }));
+    assert_eq!(sw::agents::tools::too_old("claude"), "");
+    said(json!({ "v": "3.0.0", "at": at, "found": true }));
     assert_eq!(sw::agents::tools::too_old("claude"), "");
     assert_eq!(sw::agents::tools::too_old("codex"), "", "no entry, no floor: it has no arguments to be old");
+    // A role that denies nothing never asks: it runs on any version.
+    said(json!({ "v": "", "at": at, "found": false }));
+    assert!(sw::policy::launch::tools(&sw::store::tasks::get(&w.add("By hand")).unwrap(), "claude").unwrap().is_empty());
     drop(w);
 }

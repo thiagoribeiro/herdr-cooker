@@ -6,12 +6,14 @@ use super::kinds::kind;
 
 /// The argument of an allow list: its value is the tools of the classes kept.
 pub const KEEP: &str = "--tools";
-/// "" when the installed program is new enough for its tool arguments, else why not. A version that cannot be read is taken to be new.
+/// "" when the installed program is proved for its tool arguments, else why not. Fail closed: a version that is missing, cannot be
+/// asked for or does not read as a version is no proof, and a role that denies a class does not run on it.
 pub fn too_old(program: &str) -> String {
     let Some(k) = kind(program).filter(|k| !k.tools_since.is_empty()) else { return String::new() };
     let v = super::installed::version_of(program);
-    if v.is_empty() || super::installed::at_least(&v, k.tools_since) { return String::new(); }
-    format!("{program} {v} is older than {}, the first version its tool arguments were proved on: update {program}, or let the role keep every class", k.tools_since)
+    if v.is_empty() { return format!("{program}'s version cannot be read here (not installed, or it did not answer): its tool arguments are proved from {}, so a role that denies a class does not run on it", k.tools_since); }
+    if !v.starts_with(|c: char| c.is_ascii_digit()) || !super::installed::at_least(&v, k.tools_since) { return format!("{program} {v} is not at least {}, the first version its tool arguments were proved on: update {program}, or let the role keep every class", k.tools_since); }
+    String::new()
 }
 /// The arguments that deny `classes` on `program`; an error names the class and the program that cannot.
 pub fn deny_args(program: &str, classes: &[&str]) -> Result<Vec<String>, String> {
