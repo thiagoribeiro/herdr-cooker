@@ -92,6 +92,65 @@ pub fn with_env(key: &str, is: impl Fn(&str) -> bool) -> Vec<i32> {
     mine().into_iter().map(|(p, _)| p).filter(|p| !own.contains(p) && !ended(*p) && !this_program(*p))
         .filter(|p| matches!(crate::herdr::procs::environ(*p as i64, key), Some(Some(v)) if is(&v))).collect()
 }
+thread_local! {
+    /// The procfs tree supplied by tests that exercise check recovery.
+    #[doc(hidden)]
+    pub static TEST_PROC_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+/// A token census used as proof that work ended. The best-effort search cannot give that proof.
+pub fn with_env_checked(key: &str, value: &str) -> Result<Vec<(i32, Option<String>)>, String> {
+    if !cfg!(target_os = "linux") { return Err("its token cannot be looked for here (needs /proc)".into()); }
+    use crate::store::procid::{inspect, Seen};
+    let own = own_line();
+    let uid = crate::agents::scratch::uid();
+    let gap = |why| format!("incomplete /proc census: {why}");
+    let mut tied = Vec::new();
+    let root = TEST_PROC_ROOT.with(|root| root.borrow().clone()).unwrap_or_else(|| PathBuf::from("/proc"));
+    for entry in std::fs::read_dir(root).map_err(|e| gap(e.to_string()))? {
+        let entry = entry.map_err(|e| gap(e.to_string()))?;
+        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+        if own.contains(&pid) { continue; }
+
+        // /proc/PID may be owned by root when a process is non-dumpable. Read its real and effective UIDs.
+        let status = match std::fs::read(entry.path().join("status")) {
+            Ok(s) => s,
+            Err(_) if matches!(inspect(pid.into()), Seen::None | Seen::Info(crate::store::procid::Info { zombie: true, .. })) => continue,
+            Err(e) => return Err(gap(format!("cannot read PID {pid} status: {e}"))),
+        };
+        let uids = status.split(|&b| b == b'\n').find_map(|s| s.strip_prefix(b"Uid:"));
+        let Some(uids) = uids.and_then(|line| std::str::from_utf8(line).ok()) else { return Err(gap(format!("no UIDs for PID {pid}"))); };
+        let mut uids = uids.split_whitespace().take(2).map(str::parse::<u32>);
+        let (Some(Ok(real)), Some(Ok(effective))) = (uids.next(), uids.next()) else { return Err(gap(format!("invalid UIDs for PID {pid}"))); };
+        if real != uid && effective != uid { continue; }
+        let mark = match inspect(pid.into()) {
+            Seen::None | Seen::Info(crate::store::procid::Info { zombie: true, .. }) => continue,
+            Seen::Info(info) => info.start,
+            Seen::Denied => return Err(gap(format!("cannot identify PID {pid}"))),
+        };
+        let env = crate::herdr::procs::environ(pid.into(), key);
+        match inspect(pid.into()) {
+            Seen::None | Seen::Info(crate::store::procid::Info { zombie: true, .. }) => continue,
+            Seen::Info(info) if info.start == mark => {}
+            _ => return Err(gap(format!("identity of PID {pid} changed while reading its environment"))),
+        }
+        if token_matches(env, value).ok_or_else(|| gap(format!("cannot read PID {pid} environment")))? {
+            tied.push((pid, Some(mark)));
+        }
+    }
+    Ok(tied)
+}
+fn token_matches(env: Option<Option<String>>, value: &str) -> Option<bool> {
+    env.map(|v| v.as_deref() == Some(value))
+}
+#[cfg(test)]
+mod census_tests {
+    #[test]
+    fn an_unreadable_environment_is_distinct_from_an_absent_token() {
+        assert_eq!(super::token_matches(None, "check"), None);
+        assert_eq!(super::token_matches(Some(None), "check"), Some(false));
+        assert_eq!(super::token_matches(Some(Some("check".into())), "check"), Some(true));
+    }
+}
 /// This user's processes with a file open under `dir`, this program's own left out. Linux only.
 pub fn holding(dir: &Path) -> Vec<i32> {
     let (dir, own) = (std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()), own_line());

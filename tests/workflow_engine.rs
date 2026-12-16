@@ -24,12 +24,18 @@ fn real_programs_the_pinned_dagu_takes_a_run_once_and_refuses_its_id_again() {
     unsafe { std::env::set_var("HERDR_COOKER_DAGU", &bin) };
     let eng = Dagu::new().unwrap();
     let file = w.base.join("one.yaml");
-    std::fs::write(&file, "name: \"real-one\"\ntype: graph\nsteps:\n  - name: a\n    command: echo hi\n").unwrap();
+    std::fs::write(&file, "name: \"real-one\"\ntype: graph\nsteps:\n  - name: a\n    command: /bin/false\n").unwrap();
     assert!(eng.status(&file, "r-real").unwrap().is_none(), "a run nobody made is none, not an error");
     eng.enqueue(&file, "r-real").unwrap();
-    let ended = (0..60).find_map(|_| { std::thread::sleep(std::time::Duration::from_millis(500)); eng.status(&file, "r-real").unwrap().filter(|v| v.status == "succeeded") });
-    assert!(ended.is_some(), "{:?}", eng.status(&file, "r-real"));
+    let failed = |previous: &str| (0..60).find_map(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        eng.status(&file, "r-real").unwrap().filter(|v| v.status == "failed" && v.steps.first().is_some_and(|s| !s.stdout.is_empty() && s.stdout != previous))
+    });
+    let initial = failed("").expect("the original run finished");
     assert!(eng.enqueue(&file, "r-real").is_err(), "the engine refuses a run id it has");
+    assert!(matches!(eng.retry(&file, "r-real", "absent"), Err(sw::workflow::engine::RetryError::Refused(_))));
+    eng.retry(&file, "r-real", "a").expect("the engine acknowledges a retry even when the retried command fails");
+    assert!(failed(&initial.steps[0].stdout).is_some(), "the retry really created a new engine attempt");
     // the one scheduler it started is ours to stop
     if let Some(m) = sw::store::files::load_obj(&sw::workflow::root().join("engine/scheduler.json")).unwrap() { unsafe { libc::kill(m["marker"].i("pid") as i32, libc::SIGTERM); } }
 }

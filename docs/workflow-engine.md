@@ -29,8 +29,32 @@ a list, and the file the engine gets is **rendered by the Cooker** from what was
   `… verify "$COOKER_RUN" NAME`; no interpolation of anything else. Exactly one `human.task`, whose `rewind_to` is the first (root) agent step. Exactly one final `verify` depends on the human step and checks the approval.
 - the step's `env:` is exact: `COOKER_BIN`, `COOKER_RUN`, `HOME`, `PATH`, `HERDR_SOCKET_PATH` and the board's own variables, each value of a safe alphabet.
 
-The minimal workflow (`implement → tests → review → human → verify`) is `tests/common/workflow.rs::DAG`; its `checks.json` is
-`{"tests": ["sh", "-c", "…"]}` and its prompts one file per role.
+## Run the example
+
+[The tdd catalog entry](examples/workflows/tdd/dag.yaml) implements a greeting, checks its exact bytes, and asks for an independent review
+before a person decides. It includes role prompts and the deterministic check. With Cooker and the pinned engine installed, run these commands
+from this checkout. The example policy uses Claude Opus for implementation and Claude Haiku for review.
+
+```sh
+example="$PWD/docs/examples/workflows"
+catalog="${HERDR_COOKER_CONFIG_DIR:-${HERDR_COOKER_HOME:-$HOME/.herdr-cooker}/settings}/workflows"
+mkdir -p "$catalog"
+cp -R "$example/tdd" "$catalog/"
+herdr-cooker workflow validate tdd
+herdr-cooker policy authorize "$example/tdd-policy.json"
+```
+
+Use the authorization hash printed above. From the Git repository you want the workflow to work on:
+
+```sh
+intent=$(mktemp)
+printf '%s\n' 'Create greeting.txt containing exactly Hello, world! followed by a newline.' > "$intent"
+herdr-cooker workflow start tdd --run greeting-1 --policy SHA256_HASH_PRINTED_ABOVE --intent "$intent"
+herdr-cooker workflow status greeting-1
+```
+
+At `waiting_human`, inspect the worktree and the review. Use `workflow decide greeting-1 approve` to verify the approval, or `reject` to stop.
+When a check or review asks for changes, `workflow decide greeting-1 fix` starts a new round with the recorded report or review.
 
 ## Commands
 `list`, `validate NAME`, `trust NAME`, `start NAME --run ID --policy HASH --intent FILE [--from global|repo]`, `status RUN`, `inspect RUN`,
@@ -44,8 +68,8 @@ wrappers; their output is one JSON and their exit code is `agent run`'s (0 appro
   worktree on `cooker/wf-RUN`, adopted if it is already there and clean), enqueue. Each writes its intent durably, runs with no lock held, and
   writes a receipt. A claim with no receipt is never run again on that account: a live holder is `busy`; a dead one is asked what the world says
   (the engine for the enqueue, the disk for the unit); only "nothing was made" lets a new claim run it, and anything else is **unknown**, which
-  `settle` resolves.
-- **Cancel** writes the run's own stop (`<run>/cancel.json`) *before* it asks the engine; from then on `may_start`, `begin_step`,
+  `settle` resolves once no process holds the claim.
+- **Cancel** writes the run's own stop (`<run>/cancel.json`) *before* it loads or asks the engine; from then on `may_start`, `begin_step`,
   `next_attempt` and every wrapper refuse, in either order with a start. Each step is cancelled and proved by the contract; a check's
   supervisor is found by its token. A step not proved leaves the run `requires_intervention`.
 
@@ -67,7 +91,7 @@ wrappers; their output is one JSON and their exit code is `agent run`'s (0 appro
 ## What a run is
 Never stored: `status` projects the Cooker's records and Dagu's own, and Dagu's word is never enough. States: `queued running waiting_human
 needs_you changes_required failed succeeded cancelled rejected requires_intervention unknown`. `succeeded` needs the engine to say so *and*
-every step approved; an engine that cannot be asked, or a step in doubt, is `unknown` or `requires_intervention`, never a success. An engine
+every step approved and the human approval still verifiable; an engine that cannot be asked, or a step in doubt, is `unknown` or `requires_intervention`, never a success. An engine
 that failed a step the Cooker has approved (its wrapper was cut) is `failed`, and `retry` of that step replays it.
 
 ## Transitions
@@ -104,5 +128,5 @@ called `finish` from outside the fence (the agent's mount cannot reach herdr). S
 - No second engine run of the same unit at once: a unit belongs to one run. A person may still edit a unit; the gates catch it.
 - Not run: closing the terminal that started a detached `retry` (it runs in its own session and was seen to outlive its caller), the engine
   killed *between* its own steps, and a run on a machine that is not this one.
-- A detached retry that exits successfully or stays alive for 600 ms is recorded as accepted. A refusal after that window can leave the
-  round waiting for an engine retry that was refused.
+- A detached retry is recorded only after the pinned CLI acknowledges starting its attempt. The caller waits for that acknowledgement or
+  a refusal. If the caller is interrupted while the outcome is unclear, the claim stays for reconciliation.

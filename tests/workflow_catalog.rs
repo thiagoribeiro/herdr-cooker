@@ -41,13 +41,13 @@ fn what_is_not_a_plain_workflow_folder_is_refused_with_its_reason() {
     let w = world();
     catalog(DAG);
     let dir = catalog::folder(Origin::Global, &w.root).join("tdd");
-    assert!(catalog::load(Origin::Global, &w.root, "nope").err().unwrap().msg.contains("no global workflow"));
+    assert!(catalog::load(Origin::Global, &w.root, "nope").err().unwrap().msg.contains("workflows/nope/dag.yaml"));
     std::fs::remove_file(dir.join("prompts/review.md")).unwrap();
     assert!(catalog::load(Origin::Global, &w.root, "tdd").is_err(), "a role with no prompt");
     std::fs::write(dir.join("prompts/review.md"), "x").unwrap();
     std::fs::remove_file(dir.join("checks.json")).unwrap();
     std::os::unix::fs::symlink("/etc/hostname", dir.join("checks.json")).unwrap();
-    assert!(catalog::load(Origin::Global, &w.root, "tdd").err().unwrap().msg.contains("not a plain file"));
+    assert!(catalog::load(Origin::Global, &w.root, "tdd").err().unwrap().msg.contains("symbolic links are not followed"));
     std::fs::remove_file(dir.join("checks.json")).unwrap();
     std::fs::write(dir.join("checks.json"), r#"{"tests":["sh"],"other":["x"]}"#).unwrap();
     assert!(catalog::load(Origin::Global, &w.root, "tdd").err().unwrap().msg.contains("no check step uses"));
@@ -58,4 +58,21 @@ fn what_is_not_a_plain_workflow_folder_is_refused_with_its_reason() {
     assert!(catalog::load(Origin::Global, &w.root, "tdd").err().unwrap().msg.contains("its folder is `tdd`"));
     let bad = catalog::list(&w.root);
     assert!(bad[0].at("invalid").is_string(), "{bad:?}");
+}
+#[test]
+fn a_symlink_along_the_catalog_path_cannot_borrow_trust_for_external_prompts() {
+    let w = world();
+    catalog(DAG);
+    repo_entry(&w, DAG);
+    for origin in [Origin::Global, Origin::Repo] {
+        let prompts = catalog::folder(origin, &w.root).join("tdd/prompts");
+        let external = w.base.join(format!("{}-outside", origin.name()));
+        std::fs::rename(&prompts, &external).unwrap();
+        std::os::unix::fs::symlink(&external, &prompts).unwrap();
+        for text in ["original", "external change"] {
+            std::fs::write(external.join("review.md"), text).unwrap();
+            let err = catalog::load(origin, &w.root, "tdd").err().unwrap();
+            assert!(err.msg.contains("symbolic links are not followed"), "{}", err.msg);
+        }
+    }
 }

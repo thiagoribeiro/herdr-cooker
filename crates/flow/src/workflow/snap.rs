@@ -25,7 +25,11 @@ impl Start {
     pub fn keep(&self) -> Res<Start> {
         let f = file(&self.run)?;
         write_first(&f, serde_json::to_string_pretty(self)?.as_bytes(), None)?;
-        Start::load(&self.run)?.ok_or_else(|| crate::err::Error::new(format!("{} was not kept", f.display())))
+        Self::must(&self.run)?.same_as(self)
+    }
+    pub(super) fn same_as(self, requested: &Self) -> Res<Self> {
+        if &self != requested { crate::refuse!("run {} already exists with other inputs (workflow, policy, intent, prompts or checks): use another run id for another run", self.run); }
+        Ok(self)
     }
     pub fn load(run: &str) -> Res<Option<Start>> {
         let f = file(run)?;

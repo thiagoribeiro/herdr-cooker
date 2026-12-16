@@ -35,10 +35,13 @@ fn write(run: &str, key: &str, o: &Obj) -> Res<()> { write_json_durable(&path(ru
 fn fresh(detail: &Value) -> Obj { obj(json!({ "claim": crate::util::uuid(), "owner": marker_of(std::process::id() as i64), "state": "claimed", "detail": detail, "at": crate::clock::now() })) }
 /// The receipt of an effect, if it has one.
 pub fn receipt(run: &str, key: &str) -> Res<Option<Value>> { Ok(read(run, key)?.filter(|o| o.s("state") == "done").map(|o| o.at("result").clone())) }
-/// How many effects of this run have a key that starts with `prefix`.
-pub fn count(run: &str, prefix: &str) -> Res<usize> {
-    let file = |k: &str| k.replace(':', "_");
-    Ok(std::fs::read_dir(super::dir(run)?.join("effects")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&file(prefix))).count())
+/// Reuse a replay while it is uncertain, or when it already answered for this engine attempt.
+pub fn replay_index(run: &str, prefix: &str, from: &str) -> Res<usize> {
+    for n in 0.. {
+        let Some(o) = read(run, &format!("{prefix}{n}"))? else { return Ok(n) };
+        if o.s("state") != "done" || o.at("detail").s("from") == from { return Ok(n); }
+    }
+    unreachable!()
 }
 /// The claim as it is: its detail, and whether the effect is done.
 pub fn state(run: &str, key: &str) -> Res<Option<(String, Value)>> { Ok(read(run, key)?.map(|o| (o.t("state"), o.at("detail").clone()))) }
@@ -46,17 +49,18 @@ pub fn state(run: &str, key: &str) -> Res<Option<(String, Value)>> { Ok(read(run
 fn cas(run: &str, key: &str, claim: &str, f: impl FnOnce(&mut Obj)) -> Res<bool> {
     with_lock(&format!("workflow:{run}"), || {
         let Some(mut o) = read(run, key)? else { return Ok(false) };
-        if o.s("claim") != claim { return Ok(false); }
+        if o.s("claim") != claim || o.s("state") == "done" { return Ok(false); }
         f(&mut o); write(run, key, &o)?; Ok(true)
     })
 }
+fn held(o: &Obj) -> bool { o.s("state") == "claimed" && life(o.at("owner")) != Life::Gone }
 enum Step { Mine(String), Done(Value), Busy, Check(Obj) }
 fn take(run: &str, key: &str, detail: &Value) -> Res<Step> {
     with_lock(&format!("workflow:{run}"), || {
         let Some(o) = read(run, key)? else { let o = fresh(detail); write(run, key, &o)?; return Ok(Step::Mine(o.t("claim"))) };
         if o.s("state") == "done" { return Ok(Step::Done(o.at("result").clone())); }
         // a holder that may still be running keeps it; one that is gone, or that said it was unsure, is looked into
-        if o.s("state") == "claimed" && life(o.at("owner")) != Life::Gone { return Ok(Step::Busy); }
+        if held(&o) { return Ok(Step::Busy); }
         Ok(Step::Check(o))
     })
 }
@@ -67,7 +71,7 @@ pub fn once(run: &str, key: &str, detail: &Value, effect: impl FnOnce() -> Eff, 
         Step::Done(v) => return Ok(Out::Done(v)),
         Step::Busy => return Ok(Out::Busy),
         Step::Check(o) => match reconcile(o.at("detail")) {
-            Recon::Happened(v) => { let old = o.t("claim"); cas(run, key, &old, |o| { o.put("state", "done"); o.put("result", v.clone()); })?; return Ok(Out::Done(v)); }
+            Recon::Happened(v) => { let old = o.t("claim"); if !cas(run, key, &old, |o| { o.put("state", "done"); o.put("result", v.clone()); })? { return Ok(Out::Busy); } return Ok(Out::Done(v)); }
             Recon::Unknown(m) => return Ok(Out::Unknown(m)),
             // nothing was made: a new claim, won by one caller only
             Recon::NotHappened => {
@@ -88,6 +92,7 @@ pub fn settle(run: &str, key: &str, happened: bool, by: &str) -> Res<()> {
     with_lock(&format!("workflow:{run}"), || {
         let Some(mut o) = read(run, key)? else { crate::refuse!("{key} has no claim in {run}") };
         if o.s("state") == "done" { crate::refuse!("{key} is done already"); }
+        if held(&o) { crate::refuse!("{key} is still held by a process: it cannot be settled"); }
         if happened { o.put("state", "done"); o.put("result", json!({ "settled_by": by })); write(run, key, &o) } else { std::fs::remove_file(path(run, key)?)?; Ok(()) }
     })
 }

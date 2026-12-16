@@ -4,37 +4,16 @@ use super::step::*;
 use super::*;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use sw::workflow::engine::{Engine, RunView, StepView};
+use sw::workflow::engine::{Engine, RetryError, RunView, StepView};
 
-pub const DAG: &str = r#"name: tdd
-steps:
-  - name: implement
-    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" implement --role implement'
-  - name: tests
-    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" tests'
-    depends: [implement]
-  - name: review
-    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" review --role review'
-    depends: [tests]
-  - name: human
-    id: human
-    action: human.task
-    depends: [review]
-    with:
-      prompt: "Approve?"
-      push_back:
-        rewind_to: implement
-  - name: verify
-    command: '"$COOKER_BIN" workflow verify "$COOKER_RUN" verify'
-    depends: [human]
-"#;
+pub const DAG: &str = include_str!("../../docs/examples/workflows/tdd/dag.yaml");
 /// An engine in a table: what it was asked (`calls`), what it says of each run, and whether it can be asked at all.
 #[derive(Default)]
 pub struct FakeEngine { pub calls: RefCell<Vec<String>>, pub runs: RefCell<HashMap<String, RunView>>, pub down: Cell<bool>, pub refuse: RefCell<Option<String>>, pub pushbacks: Cell<u32> }
 impl FakeEngine {
     pub fn new() -> Rc<FakeEngine> { Rc::new(FakeEngine::default()) }
     pub fn says(&self, run: &str, status: &str, steps: &[(&str, &str)]) {
-        self.runs.borrow_mut().insert(run.into(), RunView { status: status.into(), steps: steps.iter().map(|(n, s)| StepView { name: n.to_string(), status: s.to_string(), error: String::new() }).collect() });
+        self.runs.borrow_mut().insert(run.into(), RunView { status: status.into(), steps: steps.iter().map(|(n, s)| StepView { name: n.to_string(), status: s.to_string(), error: String::new(), stdout: String::new() }).collect() });
     }
     pub fn count(&self, what: &str) -> usize { self.calls.borrow().iter().filter(|c| c.starts_with(what)).count() }
     fn ask(&self, what: String) -> sw::err::Res<()> {
@@ -47,7 +26,7 @@ impl Engine for FakeEngine {
     fn enqueue(&self, _: &Path, run: &str) -> sw::err::Res<()> { self.ask(format!("enqueue:{run}"))?; self.says(run, "queued", &[]); Ok(()) }
     fn status(&self, _: &Path, run: &str) -> sw::err::Res<Option<RunView>> { if self.down.get() { sw::fail!("engine is down"); } Ok(self.runs.borrow().get(run).cloned()) }
     fn stop(&self, _: &Path, run: &str) -> sw::err::Res<()> { self.ask(format!("stop:{run}"))?; if let Some(r) = self.runs.borrow_mut().get_mut(run) { r.status = "aborted".into(); } Ok(()) }
-    fn retry(&self, _: &Path, run: &str, step: &str) -> sw::err::Res<()> { self.ask(format!("retry:{step}"))?; self.says(run, "running", &[]); Ok(()) }
+    fn retry(&self, _: &Path, run: &str, step: &str) -> Result<(), RetryError> { self.ask(format!("retry:{step}")).map_err(|e| RetryError::Refused(e.msg))?; self.says(run, "running", &[]); Ok(()) }
     fn complete(&self, _: &Path, _run: &str, step: &str) -> sw::err::Res<()> { self.ask(format!("complete:{step}")) }
     fn push_back(&self, _: &Path, run: &str, step: &str, expected: u32) -> sw::err::Res<()> {
         if expected != self.pushbacks.get() { sw::fail!("is at push-back iteration {}, not {expected}", self.pushbacks.get()); }

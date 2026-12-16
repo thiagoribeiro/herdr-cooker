@@ -45,7 +45,7 @@ fn request(st: &Start, dag: &Dag, name: &str, role: &str, round: u32) -> Res<Req
     let p = crate::exec::policy::get(&st.policy_hash)?;
     let r = p.policy.role(role)?;
     let (spec, ins) = match latest(&key)? {
-        Some(s) => { let ins = inputs::for_role(st, r, round)?; (s.spec, ins) }
+        Some(s) => { let ins = inputs::for_spec(st, &s.spec.inputs, round)?; (s.spec, ins) }
         None => {
             ready(st, dag, name, round)?;
             let ins = inputs::for_role(st, r, round)?;

@@ -136,3 +136,25 @@ fn many_starts_at_once_of_one_effect_make_it_once() {
     assert!(outs.iter().all(|o| matches!(o, sw::workflow::effect::Out::Done(_) | sw::workflow::effect::Out::Busy)), "{outs:?}");
     assert!(matches!(once("rx", "one-effect", &json!({}), || Eff::Done(json!(2)), |_| Recon::NotHappened).unwrap(), sw::workflow::effect::Out::Done(v) if v == json!(1)));
 }
+
+#[test]
+fn two_first_writers_with_the_same_run_id_must_agree_with_the_kept_intent() {
+    let f = started(json!({}));
+    let mut first = f.st();
+    first.run = "race".into();
+    let mut second = first.clone();
+    second.files.insert("intent.md".into(), sw::exec::hash::of_bytes(b"another intent"));
+    assert!(Start::load("race").unwrap().is_none());
+    std::fs::create_dir_all(sw::workflow::dir("race").unwrap()).unwrap();
+    let (a, b) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| first.keep());
+        let b = scope.spawn(|| second.keep());
+        (a.join().unwrap(), b.join().unwrap())
+    });
+    let (kept, refused) = match (a, b) {
+        (Ok(kept), Err(refused)) | (Err(refused), Ok(kept)) => (kept, refused),
+        both => panic!("{both:?}"),
+    };
+    assert_eq!(Start::must("race").unwrap(), kept);
+    assert!(refused.msg.contains("other inputs"));
+}

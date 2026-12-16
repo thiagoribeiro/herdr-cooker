@@ -36,29 +36,36 @@ impl Entry {
 fn trust_file() -> PathBuf { super::root().join("trust.json") }
 fn key(repo: &Path, name: &str) -> String { format!("{}|{name}", std::fs::canonicalize(repo).unwrap_or_else(|_| repo.to_path_buf()).display()) }
 pub fn folder(origin: Origin, repo: &Path) -> PathBuf { match origin { Origin::Global => config_dir().join("workflows"), Origin::Repo => repo.join(".herdr-cooker").join("workflows") } }
-/// A regular file's bytes: a link or anything else is refused, so what is read is what is in this folder.
-fn file(p: &Path) -> Res<Vec<u8>> {
-    let m = std::fs::symlink_metadata(p).map_err(|e| crate::err::Error::refused(format!("{}: {e}", p.display())))?;
-    if !m.is_file() { crate::refuse!("{} is not a plain file", p.display()); }
-    Ok(std::fs::read(p)?)
+/// Walk from the selected catalog's trusted root without following links.
+fn file(root: &Path, prefix: &str, rel: &str) -> Res<Vec<u8>> {
+    use std::io::Read;
+    let mut f = crate::exec::safe_open::open(root, &format!("{prefix}/{rel}"))?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 pub fn load(origin: Origin, repo: &Path, name: &str) -> Res<Entry> {
-    let dir = folder(origin, repo).join(name);
     crate::exec::ids::check("workflow name", name)?;
-    if !std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) { crate::refuse!("no {} workflow `{name}` (looked in {})", origin.name(), dir.display()); }
+    let dir = folder(origin, repo).join(name);
+    let config = config_dir();
+    let (root, prefix) = match origin {
+        Origin::Global => (config.as_path(), format!("workflows/{name}")),
+        Origin::Repo => (repo, format!(".herdr-cooker/workflows/{name}")),
+    };
+    let read = |rel: &str| file(root, &prefix, rel);
     let (mut hashes, mut prompts) = (serde_json::Map::new(), vec![]);
-    let dag_bytes = file(&dir.join("dag.yaml"))?;
+    let dag_bytes = read("dag.yaml")?;
     hashes.insert("dag.yaml".into(), json!(of_bytes(&dag_bytes)));
     let dag = Dag::parse(&String::from_utf8(dag_bytes).map_err(|_| crate::err::Error::refused("dag.yaml is not text"))?)?;
     if dag.name != name { crate::refuse!("dag.yaml names the workflow `{}`, its folder is `{name}`", dag.name); }
-    let checks_bytes = file(&dir.join("checks.json"))?;
+    let checks_bytes = read("checks.json")?;
     hashes.insert("checks.json".into(), json!(of_bytes(&checks_bytes)));
     let checks = checks_of(&checks_bytes)?;
     for s in &dag.steps {
         match &s.kind {
             Kind::Check if !checks.iter().any(|c| c.0 == s.name) => crate::refuse!("step `{}` is a check, and checks.json has none by that name", s.name),
             Kind::Agent(role) if !prompts.iter().any(|p: &(String, Vec<u8>)| &p.0 == role) => {
-                let b = file(&dir.join("prompts").join(format!("{role}.md")))?;
+                let b = read(&format!("prompts/{role}.md"))?;
                 if b.is_empty() || b.len() > 65536 { crate::refuse!("prompts/{role}.md is empty or over 64 KiB"); }
                 hashes.insert(format!("prompts/{role}.md"), json!(of_bytes(&b)));
                 prompts.push((role.clone(), b));

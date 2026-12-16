@@ -41,6 +41,11 @@ fn a_workflow_with_different_human_and_verify_names_can_succeed() {
     assert!(decide::verify("r1").unwrap().is_ok());
     f.eng.says("r1", "succeeded", &[("approval", "succeeded"), ("final", "succeeded")]);
     assert_eq!(state(&f), "succeeded");
+    let approval = sw::workflow::dir("r1").unwrap().join("approval-0.json");
+    std::fs::remove_file(&approval).unwrap();
+    assert_eq!(state(&f), "unknown", "Dagu's success cannot stand without the approval");
+    std::fs::write(approval, b"invalid JSON").unwrap();
+    assert_eq!(state(&f), "unknown", "an unreadable approval is also unproved");
 }
 #[test]
 fn approve_needs_a_run_that_waits_for_a_person_and_every_step_of_the_round_approved() {
@@ -102,6 +107,9 @@ fn a_review_that_asked_for_changes_is_fixed_into_a_next_round_and_the_engine_rer
     assert_eq!((f.eng.count("retry:implement"), rounds::current("r1", "implement").unwrap()), (0, 1), "the round is made once, before the engine is asked");
     decide::fix(&*f.eng, "r1").unwrap();
     assert_eq!((f.eng.count("retry:implement"), sw::exec::begin::steps_of("r1").unwrap().iter().filter(|s| s.step_id == "implement").count()), (1, 2));
+    let review = sw::workflow::rounds::root_of("r1", "review", 0).unwrap().unwrap();
+    let path = review.at().artifacts().join(sw::exec::hash::hex_of(&review.outputs[0].sha).unwrap());
+    assert_round_prompt(&f, "review.md", &path);
     // a run that asked for nothing is not fixed
     drop(f);
     let g = started(json!({}));
@@ -122,6 +130,21 @@ fn failed_tests_ask_for_a_fix_and_carry_the_check_report_into_the_next_round() {
     let report = sw::workflow::check::report("r1", "tests", 0).unwrap().unwrap();
     assert_eq!(next.iteration, 1);
     assert!(next.spec.inputs.contains(&report.entry));
+    assert_round_prompt(&f, "tests-report.json", &report.path);
+}
+fn assert_round_prompt(f: &Wf, name: &str, path: &Path) {
+    let s = f.made("implement", "implement");
+    assert_eq!(s.iteration, 1);
+    let polls = std::cell::Cell::new(0);
+    let ask = || {
+        polls.set(polls.get() + 1);
+        if polls.get() == 1 { sw::step::drive::Ask::Go } else { sw::step::drive::Ask::Detach }
+    };
+    sw::clock::set(Some(sw::clock::now()));
+    let launched = sw::workflow::step::run("r1", "implement", "implement", &ask).unwrap().unwrap().step;
+    let row = sw::exec::mark::row_for(&launched.at(), &launched).unwrap();
+    let item = format!("- {name}: {}", path.display());
+    assert!(row.s("description").contains(&item), "{}", row.s("description"));
 }
 #[test]
 fn nothing_is_decided_under_a_revoked_policy() {

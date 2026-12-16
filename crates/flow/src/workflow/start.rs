@@ -54,7 +54,7 @@ pub fn unit_of(repo: &Path, run: &str) -> Unit {
     Unit { id: "u".into(), branch: format!("cooker/wf-{run}"), worktree: crate::store::files::user_home().join(".herdr").join("worktrees").join(name).join(format!("wf-{run}")).display().to_string() }
 }
 /// What is decided before anything is made: read again on a replay, and compared with what the first call kept.
-fn decide(a: &Asked, e: &Entry, intent: &[u8], kept: Option<&Start>) -> Res<(Start, BTreeMap<String, Vec<u8>>)> {
+fn decide(a: &Asked, e: Entry, intent: Vec<u8>, kept: Option<&Start>) -> Res<(Start, BTreeMap<String, Vec<u8>>)> {
     let repo = std::fs::canonicalize(a.repo)?;
     let base = match kept { Some(k) => k.base_commit.clone(), None => git_out(&repo, &["rev-parse", "HEAD"])? };
     let env = kept.map(|k| k.env.clone()).unwrap_or_else(|| env_for(a.run));
@@ -63,9 +63,9 @@ fn decide(a: &Asked, e: &Entry, intent: &[u8], kept: Option<&Start>) -> Res<(Sta
     let mut bytes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     bytes.insert("dag.yaml".into(), e.dag.render(&hash12, &env)?.into_bytes());
     bytes.insert("dag.json".into(), serde_json::to_vec(&e.dag)?);
-    bytes.insert("checks.json".into(), e.checks_bytes.clone());
-    bytes.insert("intent.md".into(), intent.to_vec());
-    for (role, b) in &e.prompts { bytes.insert(format!("prompts/{role}.md"), b.clone()); }
+    bytes.insert("checks.json".into(), e.checks_bytes);
+    bytes.insert("intent.md".into(), intent);
+    for (role, b) in e.prompts { bytes.insert(format!("prompts/{role}.md"), b); }
     let files = bytes.iter().map(|(k, b)| (k.clone(), of_bytes(b))).collect();
     let s = Start { schema_version: 1, run: a.run.into(), workflow: a.name.into(), from: a.from.name().into(), repo: repo.display().to_string(), base_commit: base, policy_hash: a.policy.into(),
         unit: unit_of(&repo, a.run), env, definition: def, files };
@@ -103,10 +103,9 @@ pub fn start(eng: &dyn Engine, a: &Asked) -> Res<Value> {
     fit(&e, &p)?;
     let intent = std::fs::read(a.intent).map_err(|er| crate::err::Error::refused(format!("{}: {er}", a.intent.display())))?;
     let kept = Start::load(a.run)?;
-    let (s, bytes) = decide(a, &e, &intent, kept.as_ref())?;
+    let (s, bytes) = decide(a, e, intent, kept.as_ref())?;
     let s = match kept {
-        Some(k) if k == s => k,
-        Some(_) => crate::refuse!("run {} already exists with other inputs (workflow, policy, intent, prompts or checks): use another run id for another run", a.run),
+        Some(k) => k.same_as(&s)?,
         None => { std::fs::create_dir_all(super::dir(a.run)?)?; s.keep()? }
     };
     let repo = PathBuf::from(&s.repo);
@@ -119,7 +118,7 @@ pub fn start(eng: &dyn Engine, a: &Asked) -> Res<Value> {
     let queued = phase(a.run, "start-enqueue", || match eng.enqueue(&dag, a.run) { Ok(()) => Eff::Done(json!(true)), Err(er) => Eff::Unsure(er.msg) },
         |_| match eng.status(&dag, a.run) { Ok(Some(_)) => Recon::Happened(json!(true)), Ok(None) => Recon::Unknown("the engine has no such run: it may not have been queued, or the queueing may not be visible yet".into()), Err(er) => Recon::Unknown(er.msg) })?;
     Ok(json!({ "run": a.run, "workflow": a.name, "policy": a.policy, "unit": s.unit, "queued": matches!(queued, Out::Done(_)),
-        "state": match &queued { Out::Done(_) => "queued".to_string(), Out::Busy => "starting".to_string(), Out::Unknown(m) | Out::NotDone(m) => format!("unknown: {m}; `workflow settle {} start-enqueue queued|not-queued` says what is true", a.run) } }))
+        "state": match &queued { Out::Done(_) => "queued".to_string(), Out::Busy => "starting".to_string(), Out::Unknown(m) | Out::NotDone(m) => format!("unknown: {m}; `workflow settle {} start-enqueue happened|not-happened` says what is true", a.run) } }))
 }
 /// Has the run been put in the engine's queue (by the receipt), apart from what the engine says?
 pub fn queued(run: &str) -> bool { receipt(run, "start-enqueue").ok().flatten().is_some() }

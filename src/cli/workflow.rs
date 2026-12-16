@@ -63,7 +63,7 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
             if sub(a) == "inspect" { v["start"] = serde_json::to_value(Start::load(run)?).unwrap_or_default(); v["dag"] = json!(crate::workflow::snap::snap(run)?.join("dag.yaml")); }
             said(v)
         }
-        "cancel" => said(control::cancel(&*dagu::engine()?, need(a, 2, "RUN")?)?),
+        "cancel" => said(control::cancel(need(a, 2, "RUN")?, None)?),
         "retry" => said(control::retry(&*dagu::engine()?, need(a, 2, "RUN")?, need(a, 3, "STEP")?)?),
         "decide" => {
             let (eng, run) = (dagu::engine()?, need(a, 2, "RUN")?);

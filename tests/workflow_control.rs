@@ -12,14 +12,14 @@ fn state(f: &Wf) -> String { let (st, dag) = project::load(&f.run).unwrap(); pro
 fn a_run_cancelled_while_queued_is_cancelled_and_nothing_starts_after_it_in_either_order() {
     let f = started(json!({}));
     assert_eq!(state(&f), "queued");
-    let v = control::cancel(&*f.eng, "r1").unwrap();
+    let v = control::cancel("r1", Some(&*f.eng)).unwrap();
     assert!(sw::exec::cancel::run_cancelled("r1") && f.eng.count("stop") == 1, "{v}");
     assert_eq!(state(&f), "cancelled");
     // a wrapper the engine already had in hand: it starts nothing
     assert!(sw::workflow::step::run("r1", "implement", "implement", &|| sw::step::drive::Ask::Go).unwrap().is_none());
     assert!(sw::exec::begin::steps_of("r1").unwrap().is_empty());
     // asked again: the same, and the engine is asked to stop again harmlessly
-    control::cancel(&*f.eng, "r1").unwrap();
+    control::cancel("r1", Some(&*f.eng)).unwrap();
     assert_eq!(state(&f), "cancelled");
 }
 #[test]
@@ -30,7 +30,7 @@ fn a_step_running_when_the_stop_comes_is_stopped_and_proved_or_the_run_needs_a_p
     f.w.script(json!({ "worker": [{ "status": "working" }] }));
     let id = common::step::start(&f.w, &s.at());
     common::step::settle_row(&id);
-    let v = control::cancel(&*f.eng, "r1").unwrap();
+    let v = control::cancel("r1", Some(&*f.eng)).unwrap();
     assert!(v.at("needs").is_array(), "{v}");
     f.eng.says("r1", "aborted", &[]);
     let s = project::project(&f.st(), &project::load("r1").unwrap().1, &*f.eng).unwrap();
@@ -40,10 +40,20 @@ fn a_step_running_when_the_stop_comes_is_stopped_and_proved_or_the_run_needs_a_p
 fn an_engine_that_will_not_stop_is_said_and_the_runs_own_stop_still_holds() {
     let f = started(json!({}));
     f.eng.down.set(true);
-    let v = control::cancel(&*f.eng, "r1").unwrap();
+    let v = control::cancel("r1", Some(&*f.eng)).unwrap();
     assert!(v.s("engine_stop").contains("did not take the stop"), "{v}");
     assert!(sw::exec::cancel::run_cancelled("r1"));
     assert_eq!(state(&f), "unknown", "an engine that cannot be asked says nothing");
+}
+#[test]
+fn the_cancel_command_still_blocks_launches_when_the_dagu_binary_is_missing() {
+    let f = started(json!({}));
+    let missing = f.w.base.join("no-dagu");
+    let _e = common::scoped_env(&f.w, &[("HERDR_COOKER_DAGU", missing.to_str().unwrap())]);
+    sw::workflow::dagu::set_fake(None);
+    assert_eq!(sw::cli::main(vec!["workflow".into(), "cancel".into(), f.run.clone()]), 0);
+    assert!(sw::exec::cancel::run_cancelled(&f.run));
+    assert!(sw::workflow::step::run("r1", "implement", "implement", &|| sw::step::drive::Ask::Go).unwrap().is_none());
 }
 #[test]
 fn a_failed_step_is_tried_again_by_a_person_once_per_attempt_and_inside_max_retries() {
@@ -58,12 +68,17 @@ fn a_failed_step_is_tried_again_by_a_person_once_per_attempt_and_inside_max_retr
     f.eng.says("r1", "failed", &[("implement", "failed")]);
     let v = state(&f);
     assert_eq!(v, "failed");
+    let (_, reserved) = sw::policy::decide::apply(&sw::exec::record::must(&s.at()).unwrap(), None).unwrap();
+    assert_eq!(reserved.unwrap().attempt, 2, "simulate a crash after reserving the next attempt");
+    *f.eng.refuse.borrow_mut() = Some("retry rejected".into());
+    assert!(control::retry(&*f.eng, "r1", "implement").unwrap_err().msg.contains("retry rejected"));
+    *f.eng.refuse.borrow_mut() = None;
     control::retry(&*f.eng, "r1", "implement").unwrap();
     assert_eq!(f.eng.count("retry:implement"), 1);
     assert_eq!(sw::exec::begin::steps_of("r1").unwrap().iter().filter(|s| s.step_id == "implement").count(), 2, "attempt 2 was made");
     f.eng.says("r1", "failed", &[("implement", "failed")]);
     // the same ask for the same attempt asks the engine nothing again
-    let _ = control::retry(&*f.eng, "r1", "implement");
+    control::retry(&*f.eng, "r1", "implement").unwrap();
     assert_eq!(f.eng.count("retry:implement"), 1);
     sw::exec::policy::revoke(&f.policy).unwrap();
     assert!(control::retry(&*f.eng, "r1", "implement").is_err(), "nothing is tried under a revoked policy");
@@ -108,4 +123,34 @@ fn a_launch_already_claimed_when_the_run_is_asked_to_stop_goes_no_further() {
     sw::exec::launch::may_start(&s.at(), &claim.token).unwrap();
     sw::exec::cancel::request_run_cancel("r1").unwrap();
     assert!(sw::exec::launch::may_start(&s.at(), &claim.token).err().unwrap().msg.contains("asked to stop"));
+}
+#[test]
+fn a_completed_wrapper_cannot_skip_an_uncertain_replay_and_replay_advances_only_with_engine_evidence() {
+    let f = started(json!({}));
+    f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
+    f.eng.says("r1", "failed", &[("implement", "failed")]);
+    let key = "retry-implement-0-1-r0";
+    effect::once("r1", key, &json!({ "from": "" }), || effect::Eff::Unsure("cut".into()), |_| effect::Recon::NotHappened).unwrap();
+    assert!(control::retry(&*f.eng, "r1", "implement").unwrap_err().msg.contains("not known"));
+    assert_eq!(f.eng.count("retry:implement"), 0);
+    assert!(effect::state("r1", "retry-implement-0-1-r1").unwrap().is_none());
+    control::settle("r1", key, false).unwrap();
+    control::retry(&*f.eng, "r1", "implement").unwrap();
+    f.eng.says("r1", "failed", &[("implement", "failed")]);
+    control::retry(&*f.eng, "r1", "implement").unwrap();
+    assert_eq!(f.eng.count("retry:implement"), 1, "the same engine attempt returns its receipt");
+    f.eng.runs.borrow_mut().get_mut("r1").unwrap().steps[0].stdout = "second-engine-attempt.out".into();
+    control::retry(&*f.eng, "r1", "implement").unwrap();
+    assert_eq!(f.eng.count("retry:implement"), 2, "new engine evidence permits another replay");
+}
+#[test]
+fn settling_a_claim_while_its_owner_is_in_the_effect_is_refused() {
+    let _f = started(json!({}));
+    let out = effect::once("r1", "still-live", &json!({}), || {
+        for happened in [false, true] {
+            assert!(control::settle("r1", "still-live", happened).unwrap_err().msg.contains("still held"));
+        }
+        effect::Eff::Done(json!(true))
+    }, |_| unreachable!()).unwrap();
+    assert_eq!(out.done().unwrap(), json!(true));
 }

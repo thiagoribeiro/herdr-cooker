@@ -45,10 +45,14 @@ pub fn verify(run: &str) -> Res<Result<(), String>> {
     let (st, dag) = load(run)?;
     st.verify()?;
     if crate::exec::cancel::run_cancelled(run) { return Ok(Err("the run was asked to stop".into())); }
-    let round = rounds::current(run, dag.root())?;
+    verify_round(&st, &dag, rounds::current(run, dag.root())?)
+}
+pub(super) fn verify_round(st: &Start, dag: &Dag, round: u32) -> Res<Result<(), String>> {
+    let run = &st.run;
     let Ok(b) = std::fs::read(approval_file(run, round)?) else { return Ok(Err(format!("round {round} was not approved"))) };
     let kept: Value = serde_json::from_slice(&b).map_err(|e| crate::err::Error::refused(format!("the approval is not readable: {e}")))?;
-    Ok(evidence(&st, &dag, round).and_then(|now| if &now == kept.at("evidence") { Ok(()) } else { Err("what was approved is not what is there now".into()) }))
+    if kept.i("schema_version") != 1 || kept.s("run") != run { return Ok(Err("the approval is for another run or schema".into())); }
+    Ok(evidence(st, dag, round).and_then(|now| if &now == kept.at("evidence") { Ok(()) } else { Err("what was approved is not what is there now".into()) }))
 }
 fn waiting(eng: &dyn Engine, st: &Start, dag: &Dag) -> Res<Value> {
     let v = project(st, dag, eng)?;
@@ -119,5 +123,5 @@ pub fn reject(eng: &dyn Engine, run: &str) -> Res<Value> {
     waiting(eng, &st, &dag)?;
     crate::store::files::write_first(&super::dir(run)?.join("rejected.json"), serde_json::json!({ "at": crate::clock::now() }).to_string().as_bytes(), Some(0o444))?;
     let _ = snap(run)?;
-    cancel(eng, run)
+    cancel(run, Some(eng))
 }

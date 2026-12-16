@@ -47,10 +47,14 @@ fn run_state(engine: &Result<Option<RunView>, String>, words: impl Iterator<Item
         _ => "unknown", // aborted by something that is not the Cooker's cancel, or a status nobody mapped
     }
 }
-pub fn project(st: &Start, dag: &Dag, eng: &dyn Engine) -> Res<Value> {
+pub fn project(st: &Start, dag: &Dag, eng: &dyn Engine) -> Res<Value> { observed(st, dag, &observe(st, eng)) }
+pub(super) fn observe(st: &Start, eng: &dyn Engine) -> Result<Option<RunView>, String> {
+    let snap = super::snap::snap(&st.run).map_err(|e| e.msg)?;
+    eng.status(&snap.join("dag.yaml"), &st.run).map_err(|e| e.msg)
+}
+pub(super) fn observed(st: &Start, dag: &Dag, engine: &Result<Option<RunView>, String>) -> Res<Value> {
     let run = st.run.as_str();
     let round = rounds::current(run, dag.root())?;
-    let engine = eng.status(&super::snap::snap(run)?.join("dag.yaml"), run).map_err(|e| e.msg);
     let mut words = vec![];
     for s in &dag.steps {
         let w = match &s.kind {
@@ -61,7 +65,15 @@ pub fn project(st: &Start, dag: &Dag, eng: &dyn Engine) -> Res<Value> {
         words.push((s.name.as_str(), w));
     }
     let (rejected, cancelled) = (super::dir(run)?.join("rejected.json").exists(), crate::exec::cancel::run_cancelled(run));
-    let state = run_state(&engine, words.iter().filter_map(|(_, word)| *word), cancelled, rejected, super::start::queued(run));
+    let mut state = run_state(engine, words.iter().filter_map(|(_, word)| *word), cancelled, rejected, super::start::queued(run));
+    let approval_error = if state == "succeeded" {
+        match st.verify().and_then(|_| super::decide::verify_round(st, dag, round)) {
+            Ok(Ok(())) => None,
+            Ok(Err(why)) => Some(why),
+            Err(e) => Some(e.msg),
+        }
+    } else { None };
+    if approval_error.is_some() { state = "unknown"; }
     let view = engine.as_ref().ok().and_then(Option::as_ref);
     let steps: Vec<Value> = words.into_iter().map(|(name, word)| {
         let step = view.and_then(|v| v.steps.iter().find(|s| s.name == name));
@@ -70,6 +82,6 @@ pub fn project(st: &Start, dag: &Dag, eng: &dyn Engine) -> Res<Value> {
     }).collect();
     let attempts: Vec<Value> = steps_of(run)?.iter().map(|s| json!({ "step": s.step_id, "round": s.iteration, "attempt": s.attempt, "status": s.status, "outcome": s.outcome, "cancel": s.cancel, "session": s.session })).collect();
     Ok(json!({ "schema_version": 1, "run": run, "workflow": st.workflow, "state": state, "round": round, "engine": view.map(|e| &e.status),
-        "engine_error": engine.as_ref().err(), "steps": steps, "attempts": attempts }))
+        "engine_error": engine.as_ref().err(), "approval_error": approval_error, "steps": steps, "attempts": attempts }))
 }
 pub fn load(run: &str) -> Res<(Start, Dag)> { let st = Start::must(run)?; let dag = dag_of(&st)?; Ok((st, dag)) }

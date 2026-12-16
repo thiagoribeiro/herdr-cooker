@@ -17,7 +17,7 @@ use crate::json::*;
 use crate::store::procid::{life, marker_of, Life};
 use std::io::Read;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub const ENV: &str = "HERDR_COOKER_CHECK";
@@ -95,16 +95,25 @@ pub fn report(run: &str, name: &str, round: u32) -> Res<Option<Input>> {
     Ok(Some(Input { entry: Entry::from_bytes(format!("{name}-report.json"), &b), path: f }))
 }
 /// What is left that carries this attempt's token (Linux, `/proc`), ended if asked; the link's process too. Empty and `Ok` is the proof.
-fn leftover(token: &str, link: &Value, end: bool) -> Result<(), String> {
-    if !cfg!(target_os = "linux") { return Err("its token cannot be looked for here (needs /proc)".into()); }
-    let tied: Vec<(i32, Option<String>)> = crate::leftovers::procs::with_env(ENV, |v| v == token).into_iter().map(|p| (p, crate::store::procid::proc_start(p as i64))).collect();
-    if !tied.is_empty() && end { crate::step::census::end_census(&crate::step::census::Census { tied: tied.clone(), ..Default::default() }); }
-    let now: Vec<i32> = if tied.is_empty() { vec![] } else { crate::leftovers::procs::with_env(ENV, |v| v == token) };
-    if !now.is_empty() { return Err(format!("{} process(es) still carry its token", now.len())); }
-    if !link.is_null() && life(link) != Life::Gone { return Err("its process is not known to be gone".into()); }
+fn leftover(token: &str, link: &Path) -> Result<(), String> {
+    if token.is_empty() { return Err("the check's claim has no process token".into()); }
+    let census = || crate::leftovers::procs::with_env_checked(ENV, token);
+    let tied = census()?;
+    if !tied.is_empty() {
+        crate::step::census::end_census(&crate::step::census::Census { tied, ..Default::default() });
+        let now = census()?;
+        if !now.is_empty() { return Err(format!("{} process(es) still carry its token", now.len())); }
+    }
+    match std::fs::read(link) {
+        Ok(b) => {
+            let m: Value = serde_json::from_slice(&b).map_err(|e| format!("the check's process link is unreadable: {e}"))?;
+            if m.i("pid") <= 0 || life(&m) != Life::Gone { return Err("its process is not known to be gone".into()); }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("the check's process link is unreadable: {e}")),
+    }
     Ok(())
 }
-fn link_of(run: &str, name: &str, round: u32, n: u32) -> Value { std::fs::read(stem(run, name, round, n).unwrap_or_default().with_extension("link.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null) }
 fn lost(why: &str) -> Value { json!({ "schema_version": 1, "status": "lost", "outcome": "inconclusive", "why": why }) }
 /// Runs (or finds) the check `name` of the round the run is in.
 pub fn run(st: &Start, name: &str, round: u32, argv: &[String], asked: &dyn Fn() -> bool) -> Res<Ran> {
@@ -150,7 +159,7 @@ pub fn run(st: &Start, name: &str, round: u32, argv: &[String], asked: &dyn Fn()
         let _ = std::fs::write(base.with_extension("out"), &so).and_then(|_| std::fs::write(base.with_extension("err"), &se));
         let rep = json!({ "schema_version": 1, "check": name, "round": round, "attempt": n, "argv": argv, "exit": status.code(), "status": st_, "outcome": out_, "why": why, "stdout": { "sha": so_h, "size": so.len() }, "stderr": { "sha": se_h, "size": se.len() }, "tree_before": of_value(&json!(before)), "tree_after": of_value(&json!(after)), "started": started, "ended": crate::clock::now() });
         match std::fs::write(base.with_extension("report.json"), serde_json::to_vec_pretty(&rep).unwrap_or_default()) { Ok(_) => Eff::Done(rep), Err(e) => Eff::Unsure(e.to_string()) }
-    }, |d| match leftover(d.s("token"), &link_of(run, name, round, n), true) { Ok(()) => Recon::Happened(lost("its supervisor was lost and nothing of it is left")), Err(w) => Recon::Unknown(w) })?;
+    }, |d| match leftover(d.s("token"), &base.with_extension("link.json")) { Ok(()) => Recon::Happened(lost("its supervisor was lost and nothing of it is left")), Err(w) => Recon::Unknown(w) })?;
     Ok(match out { Out::Done(v) => ran(&v), Out::Busy => Ran::Unknown("another process is running this check".into()), Out::NotDone(m) => Ran::Failed(m), Out::Unknown(m) => Ran::Unknown(m) })
 }
 /// A person allows the next attempt of a check whose last one failed technically or was lost (not one that found the tests failing:
@@ -177,8 +186,8 @@ pub fn reap(run: &str) -> Res<Vec<String>> {
         let key = k.to_string();
         let Some((state, detail)) = super::effect::state(run, &key)? else { continue };
         if state == "done" { continue; }
-        let tok = detail.t("token");
-        match once(run, &key, &detail, || Eff::NotDone("not ours to run".into()), |_| match leftover(&tok, &link_of(run, name, round, n), true) { Ok(()) => Recon::Happened(lost("the run was stopped and nothing of it is left")), Err(w) => Recon::Unknown(w) })? {
+        let link = stem(run, name, round, n)?.with_extension("link.json");
+        match once(run, &key, &detail, || Eff::NotDone("not ours to run".into()), |_| match leftover(detail.s("token"), &link) { Ok(()) => Recon::Happened(lost("the run was stopped and nothing of it is left")), Err(w) => Recon::Unknown(w) })? {
             Out::Unknown(w) => open.push(format!("check {name}: {w}")), Out::Busy => open.push(format!("check {name} is still running its supervisor")), _ => {}
         }
     }

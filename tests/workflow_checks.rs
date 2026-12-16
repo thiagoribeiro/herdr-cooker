@@ -41,6 +41,14 @@ fn real_programs_tests_that_fail_ask_for_changes_with_their_words_kept_and_one_t
     assert!(!check::approved("r1", "tests", 0) && out_of(&g, "report.json").contains("changed the unit"), "{}", out_of(&g, "report.json"));
 }
 #[test]
+fn real_programs_the_shipped_check_accepts_the_exact_greeting() {
+    let f = started_checks(json!({}), include_str!("../docs/examples/workflows/tdd/checks.json"));
+    if !box_ok(&f) { return; }
+    common::step::put(&f.unit(), "greeting.txt", "Hello, world!\n");
+    after_implement(&f);
+    assert_eq!(one(&f), Ran::Approved);
+}
+#[test]
 fn real_programs_test_code_cannot_write_what_the_gate_reads_nor_the_boards_files_nor_make_a_task() {
     let d = "@DATA@";
     let script = format!(r#"
@@ -80,7 +88,20 @@ fn a_supervisor_that_died_leaves_a_claim_nobody_runs_again_and_a_person_allows_t
     // the claim of attempt 1 with no receipt and its holder gone, no token anywhere: the attempt is lost, replayed as a failure
     effect::once("r1", "check-tests-0-1", &json!({ "token": "no-process-has-this", "argv": "x" }), || effect::Eff::Unsure("crashed".into()), |_| effect::Recon::NotHappened).unwrap();
     effect::disown("r1", "check-tests-0-1").unwrap();
-    let r = one(&f);
+    let procfs = f.w.base.join("proc");
+    let probe = |path: &std::path::Path| {
+        sw::leftovers::procs::TEST_PROC_ROOT.with(|root| {
+            root.replace(Some(path.to_path_buf()));
+            let result = one(&f);
+            root.replace(None);
+            result
+        })
+    };
+    let unknown = probe(&procfs);
+    assert!(matches!(&unknown, Ran::Unknown(why) if why.contains("incomplete /proc census")), "{unknown:?}");
+    assert!(check::allow_next(&f.st(), "tests", 0).is_err(), "an incomplete census cannot authorize a retry");
+    std::fs::create_dir(&procfs).unwrap();
+    let r = probe(&procfs);
     assert!(matches!(&r, Ran::Failed(why) if why.starts_with("lost:")), "{r:?}");
     assert_eq!(r.code(), 1);
     assert_eq!(one(&f), r, "replay returns the lost receipt");
