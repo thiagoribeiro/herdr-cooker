@@ -3,13 +3,14 @@
 //! every coordinator with a mandate, whether its autopilot is on or not. A decision is data the board hands over: it
 //! approves nothing, and every action it leads to goes through the guards a human's command goes through.
 use super::co::Co;
+use crate::actions::finish_line::can_send_error;
 use crate::autopilot::care::need_of;
 use crate::autopilot::record::co_of;
 use crate::json::*;
 use crate::store::mandates;
 
 /// The failures the board itself raises when it could not get an agent going (its start, a workflow step, its first words):
-/// a coordinator may send these back with `retry`. A login, setup or the agent's own failure stays with the human.
+/// a coordinator may send these back with `retry` when `can_send_error` lets it (an agent task, no login). A login, setup or the agent's own failure stays with the human.
 const OPERATIONAL: [&str; 3] = ["start", "workflow", "send"];
 /// What a task waits for, as (kind, object): `plan` (the plan as written), `delivery` (finished work, after its review,
 /// at the commit reviewed) and `blocked` (a question or a failure its agent cannot get past, or an agent the board could not
@@ -21,7 +22,7 @@ pub fn decision_of(t: &Obj) -> Option<(&'static str, String)> {
     if st == "plan" && crate::actions::plan::approvable(t) && !crate::plan::read_plan(t).is_empty() { return Some(("plan", crate::plan::plan_mark(t))); }
     if st == "approval" && need_of(t, true) == Some("yes") && t.b("reviewedHead") { return Some(("delivery", t.t("reviewedHead"))); }
     let asks = st == "asks" && t.s("kind") == "question";
-    let blocked = if st == "failed" { !t.at("failure").b("auth") && OPERATIONAL.contains(&t.at("failure").s("stage")) && crate::notify::event_of(t) == "failed" }
+    let blocked = if st == "failed" { OPERATIONAL.contains(&t.at("failure").s("stage")) && can_send_error(t) && crate::notify::event_of(t) == "failed" }
         else { (asks || st == "reviewneeds" || st == "approval") && !t.b("limitStop") && crate::notify::event_of(t) == "needs you" };
     if blocked {
         let seen = format!("{st}|{}|{}|{}|{}|{}|{}|{}", t.s("kind"), t.i("since"), t.s("msg"), t.at("failure"), t.at("prFailure"), t.at("syncBlocked"), t.i("reviewRound"));

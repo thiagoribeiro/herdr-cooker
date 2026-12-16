@@ -5,6 +5,8 @@ use super::*;
 
 fn key_of(co: &Co, id: &str) -> String { decisions(co).iter().find(|i| i.s("task") == id).map(|i| i.t("key")).unwrap() }
 fn receipt(co: &Co, id: &str) -> String { sw::coordinator::decide_fence::read(&key_of(co, id)).unwrap().map(|r| r.t("state")).unwrap_or_default() }
+/// The task has an agent's pane: `retry` reaches an agent task only (a start refused before one existed is no decision).
+fn with_pane(id: &str) { set(id, |t| t.put("link", json!({ "pane": "w:p9" }))); }
 /// The task's start failed as the board writes it (delegate/jobs.rs), `at` telling one failure from the next.
 fn failed(id: &str, stage: &str, auth: bool, at: i64) {
     set(id, |t| {
@@ -56,11 +58,24 @@ fn a_workflow_step_or_first_message_that_failed_is_a_decision_too() {
     mandate(&["--project", "proj", "--tasks", "proj/1-9", "--rights", "correct"]);
     working(&w);
     let (a, b) = (w.add("A"), w.add("B"));
+    with_pane(&a); with_pane(&b);
     failed(&a, "workflow", false, 1);
     failed(&b, "send", false, 1);
     beat(&w);
     assert_eq!(said(&w, &co).len(), 1, "both in one message");
     assert_eq!(decisions(&co).len(), 2);
+}
+
+#[test]
+fn a_start_refused_before_any_agent_pane_existed_is_no_decision_because_retry_could_not_act_on_it() {
+    let w = pilot_world();
+    let co = proj(&w);
+    mandate(&["--project", "proj", "--tasks", "proj/1-9", "--rights", "correct"]);
+    working(&w);
+    let id = w.add("No pane");
+    failed(&id, "start", false, 1);
+    beat(&w);
+    assert!(decisions(&co).is_empty() && said(&w, &co).is_empty(), "{:?}", decisions(&co));
 }
 
 #[test]
@@ -70,12 +85,14 @@ fn a_login_a_setup_the_agents_own_failure_a_missing_right_and_a_task_nobody_dele
     mandate(&["--project", "proj", "--tasks", "proj/1-4", "--rights", "approve_plan"]);
     working(&w);
     let ids: Vec<String> = (1..=4).map(|i| w.add(&format!("T{i}"))).collect();
+    for id in &ids { with_pane(id); }
     failed(&ids[0], "start", false, 1); // in range, but `correct` is not given
     mandate(&["--project", "proj", "--tasks", "proj/2-4", "--rights", "correct"]);
     failed(&ids[1], "start", true, 1); // a login
     failed(&ids[2], "setup", false, 1);
     failed(&ids[3], "agent", false, 1);
     let out = w.add("Out of range");
+    with_pane(&out);
     mandate(&["--project", "proj", "--tasks", "proj/1-4", "--rights", "correct"]);
     failed(&out, "start", false, 1);
     beat(&w);

@@ -36,7 +36,8 @@ the herdr session it was written in. Tasks of other machines are never covered.
 
 A blocked task is never approved. A **blocked** decision is a question its agent asks, a review that needs something, or a
 failed review, failed checks, a pull request that cannot go on or an agent the board could not start (a start, workflow
-step or first message that failed, not a login): the coordinator may only correct it (`tell`, `retry`),
+step or first message that failed, not a login, and only where an agent's terminal exists for `retry` to reach: a start refused
+before one was made stays yours): the coordinator may only correct it (`tell`, `retry`),
 never say yes to it, and `--anyway` stays yours. Left with you, and no decision at all: a permission prompt, a login, a failed setup, the agent's own failure, a task waiting for another that failed, a limit, work
 held for you (agent control files, `.herdr-cooker.json`), a task of another machine, and a delivery whose review has not
 passed.
