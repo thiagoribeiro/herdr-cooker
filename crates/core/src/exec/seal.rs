@@ -10,7 +10,7 @@ use super::record::Entry;
 use super::safe_open::open;
 use crate::err::Res;
 use crate::json::*;
-use crate::store::files::{load_obj, write_json_durable};
+use crate::store::files::load_obj;
 use crate::store::repos::{git_cmd, git_out};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -93,10 +93,7 @@ fn read<T: serde::de::DeserializeOwned>(r: &Ref, name: &str) -> Res<Option<T>> {
 }
 /// Written once: linked in, never renamed over, so of two writers at once the first stays and the other reads it.
 fn write_once<T: Serialize + serde::de::DeserializeOwned>(r: &Ref, name: &str, v: T) -> Res<T> {
-    let (file, tmp) = (r.dir().join(name), r.dir().join(format!(".{name}.{}", crate::util::random_hex(8))));
-    write_json_durable(&tmp, &serde_json::to_value(&v)?)?;
-    let _ = std::fs::hard_link(&tmp, &file);
-    let _ = std::fs::remove_file(&tmp);
+    crate::store::files::write_first(&r.dir().join(name), &serde_json::to_vec_pretty(&v)?, None)?;
     Ok(read(r, name)?.unwrap_or(v))
 }
 /// The baseline of an attempt, taken before it runs: the first one written is the one that counts (a repeat reads it).

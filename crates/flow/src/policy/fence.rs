@@ -60,9 +60,9 @@ pub fn for_role(s: &Step, p: &Policy, role: &Role, tree: &Path) -> Fence {
 }
 /// The fence of this step's row; a row whose policy cannot be read has the whole worktree fenced.
 pub fn of(t: &Obj) -> Fence {
-    let tree = PathBuf::from(t.s("worktree"));
-    let canon = std::fs::canonicalize(&tree).unwrap_or(tree);
-    let mut f = match of_row(t) { Some((s, p, role)) => for_role(&s, &p, &role, &canon), None => whole(&canon, vec![]) };
+    let canon = |w: &str| std::fs::canonicalize(w).unwrap_or_else(|_| PathBuf::from(w));
+    // The step's worktree is its record's: the row says it too, but its agent can write the row.
+    let mut f = match of_row(t) { Some((s, p, role)) => for_role(&s, &p, &role, &canon(&s.spec.unit.worktree)), None => whole(&canon(t.s("worktree")), vec![]) };
     // its own row's folder (its state, its closing note) and its reports
     f.open.extend([crate::store::files::dir_of(t.s("id")), crate::store::files::reports_dir().join(t.s("id"))].into_iter().filter_map(|d| { let _ = std::fs::create_dir_all(&d); std::fs::canonicalize(d).ok() }));
     f

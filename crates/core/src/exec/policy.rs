@@ -103,13 +103,9 @@ fn key(make: bool) -> Res<Option<String>> {
     if !make { return Ok(None); }
     std::fs::create_dir_all(dir())?;
     let k = crate::util::random_hex(32);
-    let tmp = dir().join(format!(".key.{}", crate::util::random_hex(8)));
-    std::fs::write(&tmp, &k)?;
-    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
-    // Linked, never renamed over: the first key made is the one that stays, and whoever lost reads it.
-    let made = std::fs::hard_link(&tmp, &f);
-    let _ = std::fs::remove_file(&tmp);
-    match made { Ok(()) => Ok(Some(k)), Err(_) => Ok(std::fs::read_to_string(&f).ok().map(|k| k.trim().to_string())) }
+    // The first key made is the one that stays, and whoever lost reads it.
+    crate::store::files::write_first(&f, k.as_bytes(), Some(0o600))?;
+    Ok(std::fs::read_to_string(&f).ok().map(|k| k.trim().to_string()))
 }
 fn seal(key: &str, hash: &str, authorized_at: i64, revoked_at: i64) -> String { of_value(&json!({ "key": key, "policy": hash, "authorized_at": authorized_at, "revoked_at": revoked_at })) }
 fn save(hash: &str, p: &Policy, authorized_at: i64, revoked_at: i64) -> Res<()> {

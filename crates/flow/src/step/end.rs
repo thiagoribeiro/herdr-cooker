@@ -61,8 +61,9 @@ pub fn complete(t: &Task) -> Result<Step, String> {
     let mut s = record::step(&m.at).map_err(|e| e.msg)?.ok_or("its step record is gone")?;
     if s.status == Status::NeedsHuman { s = resume(&m.at).map_err(|e| e.msg)?; }
     if s.status != Status::Running { return Err(format!("the step is {:?}, not running: a turn ending is not its result", s.status)); }
-    let outcome = collect(&s, Path::new(t.s("worktree"))).map_err(|e| format!("No valid result for this attempt: {}", e.msg))?;
-    guard(&s, outcome, Path::new(t.s("worktree"))).map_err(|why| format!("The unit is not as this step's role allows: {why}"))?;
+    let tree = Path::new(&s.spec.unit.worktree); // the step's own, not the row's (its agent can write the row)
+    let outcome = collect(&s, tree).map_err(|e| format!("No valid result for this attempt: {}", e.msg))?;
+    guard(&s, outcome, tree).map_err(|why| format!("The unit is not as this step's role allows: {why}"))?;
     let done = finish(&m.at, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }).map_err(|e| format!("The step could not be finished: {}", e.msg))?;
     super::census::close_own(t); // its own pane, once the step is over and nothing of it runs; never another's
     Ok(done)

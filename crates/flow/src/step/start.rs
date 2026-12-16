@@ -41,6 +41,7 @@ pub fn queue(t: &Task) -> Res<Task> {
     mark::ensure(t)?; // a row is never queued without its index (a launch, or the recovery of one a crash cut short)
     let mut asked = own();
     if let Some(m) = mark::of(t) { asked.extend(crate::policy::launch::settings(t.s("repo"), &record::must(&m.at)?)?); }
+    mark::pin(t.s("id"), &asked)?;
     delegate(t.s("id"), asked)
 }
 /// Claims the launch and queues the agent. Returns the row; the step is `launching` until its agent is seen.

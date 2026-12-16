@@ -51,11 +51,12 @@ pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
     let mut work = vec![];
     if let Some(t) = task {
         // An attempt has its task's settings, as they read now, and its own program (store/attempts.rs).
-        let said = if t.b("attemptOf") {
+        let mut said = if t.b("attemptOf") {
             let mut s = read_obj(&dir_of(t.s("attemptOf")).join("task.json")).and_then(|p| p.o("settings").cloned()).unwrap_or_default();
             for (k, v) in t.o("settings").cloned().unwrap_or_default() { s.insert(k, v); }
             Value::Object(s)
         } else { t.at("settings").clone() };
+        if let Some(p) = crate::exec::mark::pinned(t) { said = Value::Object(p); } // a step's row: what its policy asked, whatever the row says now
         work.push(Place::now("task", "this task", held(&said, "this task")));
         // Its route: the catalog's entry it was given, under what the task itself says (store/route.rs).
         if let Some((values, from)) = crate::store::route::place_of(t) { work.push(Place::now("routed", from, values)); }

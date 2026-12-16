@@ -12,6 +12,13 @@ fn index(id: &str) -> std::path::PathBuf { super::ids::root().join("@rows").join
 fn from(m: &Obj) -> Mark { Mark { at: Key { run: m.t("run"), step: m.t("step"), iteration: m.i("iteration") as u32 }.at(m.i("attempt") as u32), claim: m.t("claim") } }
 /// Written once, with the row (by `make_row`), before anything starts it.
 pub fn record(id: &str, r: &Ref, claim: &str) -> crate::err::Res<()> { crate::store::files::write_json_durable(&index(id), &json(r, claim)) }
+/// What the policy asks of this row's agent (its agent, its limits), kept with the mark: the settings of a step's row are these and nothing the row says, so editing the row raises no limit and changes no agent.
+pub fn pin(id: &str, asked: &[(String, Value)]) -> crate::err::Res<()> {
+    let mut m = crate::store::files::read_obj(&index(id)).unwrap_or_default();
+    m.insert("settings".into(), Value::Object(asked.iter().cloned().collect()));
+    crate::store::files::write_json_durable(&index(id), &Value::Object(m))
+}
+pub fn pinned(t: &Obj) -> Option<Obj> { crate::store::files::read_obj(&index(t.s("id"))).and_then(|m| m.o("settings").cloned()) }
 /// The index of a row that has none (a write that failed, or was cut off by a crash, between the row and its index): made from the row's own mark, which
 /// holds until its agent runs. Asked before a row is queued, wherever that is (a launch, a recovery), so no agent ever starts on a row without one.
 pub fn ensure(t: &Obj) -> crate::err::Res<()> {
