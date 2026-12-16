@@ -8,7 +8,7 @@ use sw::journal::{self, timeline};
 use sw::json::*;
 use sw::store::tasks::patch;
 
-fn kinds(id: &str) -> Vec<String> { timeline::of(id).unwrap().0.iter().map(|e| e.t("eventType")).collect() }
+fn kinds(id: &str) -> Vec<String> { timeline::of(id, 200, |e| e.t("eventType")).unwrap().0 }
 fn size() -> u64 { std::fs::metadata(journal::dir().join("events.jsonl")).map(|m| m.len()).unwrap_or(0) }
 
 #[test]
@@ -39,13 +39,13 @@ fn the_newest_are_kept_per_task_in_the_order_they_happened_and_what_is_left_out_
     let w = world();
     let id = w.add("Many");
     for n in 0..250 { patch(&id, |t| t.put("stage", if n % 2 == 0 { "approval" } else { "asks" })).unwrap(); }
-    let (list, cut) = timeline::of(&id).unwrap();
+    let (list, cut) = timeline::of(&id, 500, |_| ()).unwrap();
     assert_eq!((list.len(), cut), (200, true));
+    assert_eq!(timeline::of(&id, 30, |_| ()).unwrap().0.len(), 30);
     // Written out of order by two processes: shown in the order they happened.
     let ev = |kind: &str, at: i64| { let mut e = journal::event(kind, Some(&task(&id)), json!({ "role": "board" })); e["occurredAt"] = json!(at); e };
     journal::write(&[ev("plan.approved", sw::clock::now() + 2000), ev("decision.requested", sw::clock::now() + 1000)]);
-    let tail: Vec<String> = timeline::of(&id).unwrap().0.iter().rev().take(2).map(|e| e.t("eventType")).collect();
-    assert_eq!(tail, ["plan.approved", "decision.requested"]);
+    assert_eq!(timeline::of(&id, 2, |e| e.t("eventType")).unwrap().0, ["decision.requested", "plan.approved"]);
 }
 
 #[test]
@@ -58,5 +58,5 @@ fn a_deleted_journal_is_read_anew_and_with_the_journal_off_there_is_no_timeline(
     patch(&id, |t| t.put("stage", "approval")).unwrap();
     assert_eq!(kinds(&id), ["task.state_changed", "agent.turn_ended"], "the deleted events are gone from it too");
     sw::store::settings::change::set_value("board.journal", &json!(false), &sw::store::settings::lookup::Scope::you()).unwrap();
-    assert!(timeline::of(&id).is_none());
+    assert!(timeline::of(&id, 30, |_| ()).is_none());
 }

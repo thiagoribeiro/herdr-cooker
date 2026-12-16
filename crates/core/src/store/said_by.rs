@@ -59,18 +59,20 @@ pub fn people(id: &str) -> Vec<(String, String, i64)> {
 pub fn note_typed(id: &str, text: &str, at: i64) { note(id, YOU, text, false, true, at, true); }
 /// The typed turns noted so far, as (when, sum): one is noted once, whoever reads it again.
 pub fn imported(id: &str) -> std::collections::HashSet<(i64, String)> { noted(id).into_iter().filter(|n| n.inbound).map(|n| (n.at, n.sum)).collect() }
-/// The lines noted from byte `off` on, whole lines only, and where the next read starts. The file is only appended to:
-/// one shorter than `off` (a torn last line dropped) is read on from its end.
-pub fn since(id: &str, off: u64) -> (Vec<Value>, u64) {
+/// The lines noted from byte `off` on, whole lines only, at most the newest `max` bytes of them (the first line there,
+/// which that may cut, left out), and where the next read starts. The file is only appended to: one shorter than `off` (a torn last line
+/// dropped) is read on from its end.
+pub fn since(id: &str, off: u64, max: u64) -> (Vec<Value>, u64) {
     use std::io::{Read, Seek, SeekFrom};
     let Ok(mut f) = std::fs::File::open(file(id)) else { return (vec![], 0) };
     let len = f.metadata().map(|m| m.len()).unwrap_or(0);
     if len <= off { return (vec![], len); }
+    let from = off.max(len - max.min(len));
     let mut buf = vec![];
-    if f.seek(SeekFrom::Start(off)).and_then(|_| f.read_to_end(&mut buf)).is_err() { return (vec![], off); }
+    if f.seek(SeekFrom::Start(from)).and_then(|_| f.read_to_end(&mut buf)).is_err() { return (vec![], off); }
     let whole = buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
-    let rows = buf[..whole].split(|&b| b == b'\n').filter_map(|l| serde_json::from_slice(l).ok()).collect();
-    (rows, off + whole as u64)
+    let rows = buf[..whole].split(|&b| b == b'\n').skip(usize::from(from > off)).filter_map(|l| serde_json::from_slice(l).ok()).collect();
+    (rows, from + whole as u64)
 }
 /// Words a person typed for the task's agent: `by` is "you" or "coordinator".
 pub fn note_person(id: &str, by: &str, text: &str) { note(id, by, text, false, true, now(), false); }

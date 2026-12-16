@@ -33,7 +33,7 @@ pub fn due(t: &Obj, now: i64) -> bool {
 /// turn handled after `turn`, the reviews after the `reviews` first, the board's facts when their hash changed.
 pub fn news(t: &Obj, from: &Value) -> (Vec<String>, Value) {
     let mut out = vec![];
-    let (said, off) = said_by::since(t.s("id"), from.i("said").max(0) as u64);
+    let (said, off) = said_by::since(t.s("id"), from.i("said").max(0) as u64, 4 * INPUT as u64);
     let said: Vec<&Value> = said.iter().filter(|e| e.b("text")).collect();
     for e in &said[said.len().saturating_sub(ITEMS)..] {
         out.push(format!("{} {}: {}", e.s("by"), if e.b("in") { "typed into the agent's box" } else { "told the agent" }, cut(e.s("text"), 600)));

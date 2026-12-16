@@ -22,15 +22,14 @@ static BYTES: AtomicU64 = AtomicU64::new(0);
 /// How many bytes of the journal this process has read for timelines (for the tests).
 pub fn bytes_read() -> u64 { BYTES.load(Ordering::Relaxed) }
 
-/// A task's timeline, oldest first by when each happened (processes write in their own order), and whether older
-/// events were left out. None: the journal is off (`board.journal`).
-pub fn of(id: &str) -> Option<(Vec<Value>, bool)> {
+/// A task's newest `n` events, oldest first by when each happened (processes write in their own order), each as `f`
+/// makes it, and whether older events were left out. None: the journal is off (`board.journal`).
+pub fn of<T>(id: &str, n: usize, f: impl Fn(&Value) -> T) -> Option<(Vec<T>, bool)> {
     if !super::on() { return None; }
     let mut ix = INDEX.lock().unwrap();
     refresh(&mut ix);
-    let (mut list, cut) = ix.tasks.get(id).map(|(e, cut)| (e.iter().cloned().collect::<Vec<_>>(), *cut)).unwrap_or_default();
-    list.sort_by_key(|e| e.i("occurredAt"));
-    Some((list, cut))
+    let Some((list, cut)) = ix.tasks.get(id) else { return Some((vec![], false)) };
+    Some((list.range(list.len().saturating_sub(n)..).map(f).collect(), *cut || list.len() > n))
 }
 fn refresh(ix: &mut Index) {
     let files: Vec<_> = super::files().into_iter().filter_map(|f| std::fs::metadata(&f).ok().map(|m| (f, (m.dev(), m.ino()), m.len()))).collect();
@@ -41,11 +40,12 @@ fn refresh(ix: &mut Index) {
     let first = ix.read.is_empty();
     let mut budget = FIRST_LOAD;
     // On the first load the newest files come first in the budget; the rest are taken as read.
-    let starts: Vec<u64> = files.iter().rev().map(|(_, k, len)| match ix.read.get(k) {
+    let mut starts: Vec<u64> = files.iter().rev().map(|(_, k, len)| match ix.read.get(k) {
         Some(r) => *r,
         None if first => { let from = len.saturating_sub(budget); budget = budget.saturating_sub(*len); from }
         None => 0,
-    }).collect::<Vec<_>>().into_iter().rev().collect();
+    }).collect();
+    starts.reverse();
     let skipped = first && starts.iter().any(|s| *s > 0);
     let tasks = &mut ix.tasks;
     let mut read = HashMap::new();
@@ -54,7 +54,9 @@ fn refresh(ix: &mut Index) {
             BYTES.fetch_add(len - from, Ordering::Relaxed);
             let (to, _) = super::read_from(f, from, &mut |e| if KINDS.contains(&e.s("eventType")) && e.b("taskId") {
                 let (list, cut) = tasks.entry(e.t("taskId")).or_default();
-                list.push_back(e);
+                // In the order they happened: almost always at the end.
+                let at = list.iter().rposition(|x| x.i("occurredAt") <= e.i("occurredAt")).map_or(0, |i| i + 1);
+                list.insert(at, e);
                 if list.len() > PER_TASK { list.pop_front(); *cut = true; }
             });
             read.insert(*k, to);

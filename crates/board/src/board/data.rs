@@ -189,10 +189,8 @@ pub fn snap(t: &Obj) -> Value {
 /// The task's events from the journal (journal/timeline.rs), the newest `TIMELINE` kept; `off` with the journal off.
 fn timeline(t: &Obj) -> Value {
     const TIMELINE: usize = 30;
-    let Some((all, cut)) = crate::journal::timeline::of(t.s("id")) else { return json!({ "off": true }) };
-    let cut = cut || all.len() > TIMELINE;
-    let events: Vec<Value> = all[all.len().saturating_sub(TIMELINE)..].iter().map(|e| json!({ "at": e.at("occurredAt"), "type": e.at("eventType"), "by": e.at("by"),
-        "outcome": e.at("outcome"), "to": e.at("to"), "stage": e.at("stage"), "commits": e.at("commits"), "kind": e.at("kind") })).collect();
+    let Some((events, cut)) = crate::journal::timeline::of(t.s("id"), TIMELINE, |e| json!({ "at": e.at("occurredAt"), "type": e.at("eventType"), "by": e.at("by"),
+        "outcome": e.at("outcome"), "to": e.at("to"), "stage": e.at("stage"), "commits": e.at("commits"), "kind": e.at("kind") })) else { return json!({ "off": true }) };
     json!({ "events": events, "cut": cut })
 }
 /// The task's live summary (digest/live.rs): its words, when it was made, and why the last try failed when that try

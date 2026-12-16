@@ -62,6 +62,13 @@ fn each_call_is_given_exactly_what_is_new_since_the_last_by_each_sources_own_cur
     let (news, next) = sw::digest::live::news(&task(&id), task(&id).at("liveSummary").at("from"));
     assert!(!news.iter().any(|n| n.contains("step D")));
     assert_eq!(next.i("said") as u64, std::fs::metadata(sw::store::files::dir_of(&id).join("said-by.jsonl")).unwrap().len());
+    // A long backlog, as on a first summary of a task that talked a lot: only its newest bytes are read, within the room.
+    for n in 0..100 { sw::store::said_by::note_typed(&id, &format!("{n}: {}", "y".repeat(1400)), T0 + n); }
+    let all = sw::store::said_by::since(&id, 0, u64::MAX).0.len();
+    let (newest, _) = sw::store::said_by::since(&id, 0, 48_000);
+    assert!(all > 100 && newest.len() < 40 && newest.last().unwrap().s("text").starts_with("99: "), "{all} {}", newest.len());
+    let (news, _) = sw::digest::live::news(&task(&id), &Value::Null);
+    assert!(news.iter().map(|n| n.len()).sum::<usize>() <= 12_000 && news.iter().any(|n| n.contains("99: ")));
 }
 
 #[test]
