@@ -29,6 +29,7 @@ impl Tool {
                 for g in &f.guard { let g = g.display().to_string(); v.extend(["--ro-bind".into(), g.clone(), g]); }
                 for o in &f.open { let o = o.display().to_string(); v.extend(["--bind".into(), o.clone(), o]); } // after its guard: mounted over it
                 for h in &f.hide { v.extend(["--ro-bind".into(), "/dev/null".into(), h.display().to_string()]); }
+                for b in &f.blank { v.extend(["--tmpfs".into(), b.display().to_string()]); }
                 v.extend(["--die-with-parent".into(), "--".into()]);
                 v
             }
@@ -112,8 +113,11 @@ pub fn profile(f: &Fence) -> String {
     };
     let (deny, allow) = (real(&f.guard), real(&f.open));
     let literal = |list: &[PathBuf]| real(list).iter().map(|s| s.replacen("subpath", "literal", 1)).collect::<Vec<_>>();
-    let (secret, pinned) = (literal(&f.hide), literal(&f.pin));
-    let hidden = if secret.is_empty() { String::new() } else { format!("(deny file-read* {})", secret.join(" ")) };
+    let (secret, pinned, blank) = (literal(&f.hide), literal(&f.pin), real(&f.blank));
+    // A socket is reached by a connection, not by reading it: both are refused (the Seatbelt twin of the bwrap mount; not run on macOS).
+    let mut hidden = String::new();
+    if !secret.is_empty() { hidden.push_str(&format!("(deny file-read* {})(deny network-outbound (remote unix-socket {}))", secret.join(" "), secret.join(" ").replace("(literal", "(path-literal"))); }
+    if !blank.is_empty() { hidden.push_str(&format!("(deny file-read* {0})(deny network-outbound (remote unix-socket {0}))", blank.join(" "))); }
     let kept = if pinned.is_empty() { String::new() } else { format!("(deny file-write-unlink {})", pinned.join(" ")) };
     if deny.is_empty() { return format!("(version 1)(allow default){hidden}{kept}"); }
     let reopen = if allow.is_empty() { String::new() } else { format!("(allow file-write* {})", allow.join(" ")) };

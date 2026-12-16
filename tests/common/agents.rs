@@ -99,6 +99,7 @@ pub fn agent(f: &F, verb: &str, arg2: &str, argv: &[String], flag: &dyn Fn(&str)
             let p = st["panes"].get(pi).cloned().unwrap_or(Value::Null);
             ok(json!({ "type": "agent_prompted", "agent": if p.at("agent").is_object() { F::agent_out(&p) } else { Value::Null } }))
         }
+        "rename" => { st["panes"][pi]["agent"]["name"] = json!(argv[3..].join(" ")); let p = st["panes"][pi].clone(); return ok(json!({ "type": "agent_info", "agent": F::agent_out(&p) })); }
         "send-keys" => {
             let keys: Vec<String> = argv[3..].to_vec();
             let a = &mut st["panes"][pi]["agent"];

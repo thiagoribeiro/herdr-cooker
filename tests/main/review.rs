@@ -9,6 +9,7 @@ macro_rules! review {
         mod policy_budget;
         mod policy_decide;
         mod policy_fence;
+        mod policy_fence_reach;
         mod policy_gate;
         mod policy_seal;
         mod policy_tools;

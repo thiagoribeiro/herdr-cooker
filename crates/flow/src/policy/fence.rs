@@ -19,18 +19,24 @@ fn records() -> Fence {
     let pin = real(crate::store::files::data_dir()).map(|d| { let mut up: Vec<PathBuf> = d.ancestors().filter(|a| *a != Path::new("/") && !a.as_os_str().is_empty()).map(Path::to_path_buf).collect(); up.reverse(); up }).unwrap_or_default();
     // The shared budget ledger is what the run's token cap and its unknown usage are read from. Its file is mounted as it is (the board, outside,
     // writes it by replacing it, which this view does not follow: nothing in the mount reads the budget).
-    let guard = [policy::dir(), crate::exec::ids::root(), crate::store::files::data_dir().join("budget-ledger.json")].into_iter().filter_map(real).collect();
-    // The ways out the user's own session offers to a program in the mount, which would run what it is asked outside it (`systemd-run --user`):
-    // its bus and its manager's private socket read as an empty file.
-    let mut hide: Vec<PathBuf> = [policy::dir().join(".key")].into_iter().chain(session_sockets()).filter_map(real).collect();
-    hide.dedup();
-    Fence { guard, open: vec![], hide, pin }
+    let guard = [policy::dir(), crate::exec::ids::root(), crate::budget::place()].into_iter().filter_map(real).collect();
+    // Ways to have something run outside the mount, for a program that can reach them: herdr's control sockets (a pane), the session manager and the container
+    // services of the user's session (`systemd-run --user`, a container with the disk mounted in it). A socket reads as an empty file; a folder of them as an empty one,
+    // so the sockets made in it later (a named herdr session) are out of reach too. What a hook of an agent tells herdr is told by the board, from outside.
+    let (herdr, told) = crate::herdr::cli::control_places();
+    let (files, dirs) = brokers();
+    let hide: Vec<PathBuf> = std::iter::once(policy::dir().join(".key")).chain(told).chain(files).filter_map(real).fold(vec![], |mut v, p| { if !v.contains(&p) { v.push(p); } v });
+    let blank = std::iter::once(herdr).chain(dirs).filter_map(real).collect();
+    Fence { guard, open: vec![], hide, pin, blank }
 }
-/// The sockets of the user's session manager: the bus (where `DBUS_SESSION_BUS_ADDRESS` or the runtime folder say) and systemd's private one.
-fn session_sockets() -> Vec<PathBuf> {
+/// What the user's account offers to have a program started outside a mount, as it stands here: (sockets, folders of them). Only what exists is named.
+/// Not named, and not reached by this: a program started by the user's login (ssh to this machine with a key or the agent, `at`, a cron job).
+fn brokers() -> (Vec<PathBuf>, Vec<PathBuf>) {
     let run = std::env::var("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
     let said = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().and_then(|a| a.strip_prefix("unix:path=").map(|p| PathBuf::from(p.split(',').next().unwrap_or(p))));
-    [run.join("bus"), run.join("systemd/private")].into_iter().chain(said).collect()
+    let all = [run.join("bus"), run.join("systemd"), run.join("podman"), run.join("varlink"), run.join("docker.sock"), run.join("docker"), "/run/docker.sock".into(), "/var/run/docker.sock".into(), "/run/podman".into(), "/run/containerd".into()];
+    let (dirs, files): (Vec<PathBuf>, Vec<PathBuf>) = all.into_iter().chain(said).filter(|p| p.exists()).partition(|p| p.is_dir());
+    (files, dirs)
 }
 /// The records' fence for an agent that is no step's, once the human has authorized a policy (the key exists); None before.
 pub fn records_of_policies() -> Option<Fence> { policy::dir().join(".key").exists().then(records) }

@@ -4,15 +4,25 @@ pub mod evidence;
 pub mod ledger;
 pub mod view;
 use crate::{err::Res, json::*, store::files::{data_dir, load_json, with_lock_wait, write_json_durable}};
-pub fn exists() -> bool { data_dir().join("budget-ledger.json").exists() }
+fn file() -> std::path::PathBuf { data_dir().join("budget-ledger.json") }
+/// A ledger is there once something was written in it: the empty file `place` leaves is no ledger (nothing is tracked, nothing is read from it).
+pub fn exists() -> bool { std::fs::metadata(file()).map(|m| m.len() > 0).unwrap_or(false) }
+/// The ledger's path, made as an empty file where there is none, so that an agent's mount can hold it read-only before the first write: the
+/// board replaces it whole when it writes, and an agent that had it as a place could not make one of its own.
+pub fn place() -> std::path::PathBuf {
+    let f = file();
+    if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+    let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(&f);
+    f
+}
 pub fn tracking() -> bool { exists() || config::any_enabled() }
 
 /// Every mutation is serialized across board processes. Invalid state is never replaced by a fresh allowance.
 fn change<T>(f: impl FnOnce(&mut Value) -> Res<T>) -> Res<T> {
     config::check()?;
     with_lock_wait("shared-budget", 5000, || {
-        let path = data_dir().join("budget-ledger.json");
-        let mut state = match load_json(&path) { Ok(Some(v)) => v, Ok(None) => ledger::new(), Err(e) => crate::fail!("Shared budget ledger is unreadable; inspect it before starting more work: {e}") };
+        let path = file();
+        let mut state = match if exists() { load_json(&path) } else { Ok(None) } { Ok(Some(v)) => v, Ok(None) => ledger::new(), Err(e) => crate::fail!("Shared budget ledger is unreadable; inspect it before starting more work: {e}") };
         ledger::validate(&state)?;
         ledger::window(&mut state, crate::clock::now());
         let result = f(&mut state);
