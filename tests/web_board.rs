@@ -49,7 +49,10 @@ fn the_web_board_shows_the_terminal_boards_list_and_one_task_whole() {
     // one task, whole
     let s = web(&w, "pick", json!({ "id": id, "open": true }));
     assert_eq!((s.at("list").s("selected"), s.at("panel").s("title")), (id.as_str(), "Make f"));
-    assert_eq!(s.at("panel").arr("parts").iter().map(|p| p.t("head")).collect::<Vec<_>>(), vec!["Status", "Settings", "Description", "Review", "The agent said", "Session"]);
+    assert_eq!(s.at("panel").arr("parts").iter().map(|p| p.t("head")).collect::<Vec<_>>(), vec!["Status", "Settings", "Description", "Review", "Timeline", "The agent said", "Session"]);
+    // its timeline is the terminal board's, from the journal: what happened, each with its age
+    let timeline = s.at("panel").arr("parts").iter().find(|p| p.s("head") == "Timeline").map(|p| p.to_string()).unwrap_or_default();
+    assert!(timeline.contains("Turn ended") && timeline.contains("Review: pass"), "{timeline}");
     let fact = |head: &str, label: &str| s.at("panel").arr("parts").iter().find(|p| p.s("head") == head).and_then(|p| p.arr("items").iter().find(|x| x.s("label") == label).cloned()).unwrap_or_default();
     assert_eq!(said(&fact("Status", "State").at("lines")[0]), format!("◆ ready to approve · {}", ready.s("time")));
     assert!(regex::Regex::new(r"^✓ Pass · 1 minor · \d+s ago · at [0-9a-f]{7}\|Good\.$").unwrap().is_match(&fact("Review", "Review 1").arr("lines").iter().map(said).collect::<Vec<_>>().join("|")), "{}", fact("Review", "Review 1"));
