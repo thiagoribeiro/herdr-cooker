@@ -111,7 +111,12 @@ fn login_failures_are_recognised_from_diagnostics_not_from_test_names_or_asserti
 #[test]
 fn no_percent_or_minutes_left_are_guessed_only_your_own_task_has_what_you_reported() {
     use sw::state::{began, role_of, show};
-    let _w = world_with(Opts { settings: json!({ "watcher.agent": "claude" }), ..Default::default() }); // a row's words read the settings
+    let w = world_with(Opts { settings: json!({ "watcher.agent": "claude" }), ..Default::default() }); // a row's words read the settings
+    // Your own task, through `report`: the percent and minutes you gave, as given.
+    let mine = w.add("Mine");
+    sw::actions::filing::report(&mine, sw::actions::filing::Report { state: "working".into(), msg: "half way".into(), progress: Some(json!(40)), eta: Some(json!(10)), ..Default::default() }).unwrap();
+    let r = sw::flow::live::board(true).into_iter().find(|t| t.s("id") == mine).unwrap();
+    assert_eq!((r.i("progress"), r.i("eta")), (40, 10));
     let (min, t0) = (60000i64, 1_000_000_000_000i64);
     let task = json!({ "id": "p/1", "owner": "me", "app": "claude", "link": { "pane": "w1:p1" }, "stage": "working", "since": t0 - 30 * min, "workAt": t0, "reviewAt": t0 + 60 * min });
     let with = |extra: Value| { let mut t = o(task.clone()); for (k, v) in o(extra) { t.insert(k, v); } t };

@@ -133,6 +133,8 @@ pub fn flush() -> Option<String> {
     }
     error
 }
+/// This process's marks forgotten, as a new process starts (for the tests: a board started again).
+pub fn forget() { SEEN.lock().unwrap().clear(); FLUSHED.store(i64::MIN, std::sync::atomic::Ordering::Relaxed); }
 /// Marks of files nobody read for a week are dropped.
 pub fn prune() {
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7 * 86400);

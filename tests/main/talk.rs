@@ -28,6 +28,7 @@ macro_rules! talk {
         mod waiting_more;
         mod warm_start;
         mod watcher;
+        mod watcher_activity;
         mod watcher_pace;
         mod watcher_transcript;
         mod web_attach;

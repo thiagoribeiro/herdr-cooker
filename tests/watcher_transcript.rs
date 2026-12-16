@@ -225,3 +225,16 @@ fn with_events_on_four_agents_that_just_got_a_prompt_cost_no_call_in_ten_minutes
         assert_eq!((called > 0, skipped > 0), (!events, events));
     }
 }
+
+#[test]
+fn what_the_conversation_said_before_this_turn_began_is_not_its_line_and_the_quiet_line_does_not_show_it() {
+    let x = watched(1, json!({}));
+    // A command from before the agent was set going on what it does now.
+    sw::store::tasks::patch("proj/1", |t| { t.put("since", sw::clock::now() + 60_000); t.put("workAt", 0); t.put("watch", serde_json::Value::Null); }).unwrap();
+    say(&x, "proj/1", &[tool("Bash", json!({ "command": "rm -rf old" }))]);
+    x.tick(0);
+    let r = row("proj/1");
+    assert!(!r.s("note").contains("rm -rf old") && r.at("watch").s("from") != "transcript", "{r:?}");
+    assert_eq!(x.n(), 1, "its screen is looked at instead");
+    assert_eq!(sw::status_kept::quiet_line(&task("proj/1"), "agent", sw::state::began(&task("proj/1"), "agent"), sw::clock::now()), "Just started");
+}
