@@ -46,7 +46,8 @@ fn a_policy_that_cannot_be_enforced_or_that_reaches_beyond_a_role_is_refused_whe
         r#"{"schema_version":2,"roles":{"a":{"writes":true}}}"#,
         r#"{"schema_version":1,"roles":{}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"shell":true,"web":false}}}}"#,          // a cut network would cut the agent's API too
-        r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"read":false}}}}"#,                      // the shell reads every file
+        r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"read":false,"mcp":false}}}}"#,          // the shell reads every file
+        r#"{"schema_version":1,"roles":{"a":{"writes":false,"tools":{"web":false}}}}"#,                       // an MCP server brings tools of every class
         r#"{"schema_version":1,"roles":{"a":{"writes":true,"tools":{"edit":false}}}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true,"agents":[" "]}}}"#,
         r#"{"schema_version":1,"roles":{"a/b":{"writes":true}}}"#,
@@ -113,4 +114,38 @@ fn what_a_policy_asks_of_a_row_is_lower_than_what_the_human_set_and_a_flag_never
     assert_eq!(sw::policy::launch::timeout(&at, Some(86_400_000)).unwrap(), Some(3_600_000));
     assert_eq!(sw::policy::launch::timeout(&at, Some(1_000)).unwrap(), Some(1_000));
     assert_eq!(sw::policy::launch::timeout(&at, None).unwrap(), Some(3_600_000));
+}
+#[test]
+fn a_record_an_agent_wrote_or_changed_is_no_authorization_and_nothing_starts_under_it() {
+    let w = world();
+    let u = unit(&w, "u1");
+    let h = authorize(POLICY);
+    let folder = sw::exec::policy::dir();
+    let f = folder.join(format!("{}.json", h.strip_prefix("sha256:").unwrap()));
+    // A valid policy and the matching hash, written straight into the folder as an agent could: it was never authorized.
+    let other = policy::Policy::parse(&with(&["max_retries"], json!(5))).unwrap();
+    let oh = other.hash();
+    let of = folder.join(format!("{}.json", oh.strip_prefix("sha256:").unwrap()));
+    let record = |at: i64, revoked: i64, seal: &str| json!({ "policy": serde_json::to_value(&other).unwrap(), "authorized_at": at, "revoked_at": revoked, "seal": seal });
+    for forged in [record(1, 0, ""), record(1, 0, "sha256:00"), record(1, 0, &serde_json::from_str::<Value>(&std::fs::read_to_string(&f).unwrap()).unwrap()["seal"].as_str().unwrap().to_string())] {
+        std::fs::write(&of, forged.to_string()).unwrap();
+        assert!(policy::get(&oh).unwrap_err().msg.contains("not authorized by the human's command"), "{forged}");
+        // Nothing starts or is made under it: no run, no step, no launch.
+        assert!(begin(&request(&oh, "r1", &u)).unwrap_err().msg.contains("not authorized by the human's command"));
+        assert!(sw::exec::record::run("r1").unwrap().is_none());
+    }
+    // (The third is the seal of another record, copied: a seal fits its own record only.)
+    // The record of the human's own, edited: a revoke undone, the dates moved, the policy swapped.
+    sw::exec::policy::revoke(&h).unwrap();
+    assert!(policy::get(&h).unwrap().revoked);
+    let mut o: Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+    o["revoked_at"] = json!(0);
+    std::fs::write(&f, o.to_string()).unwrap();
+    assert!(policy::get(&h).unwrap_err().msg.contains("not authorized by the human's command"), "an undone revoke is no authorization");
+    // The human's command writes it again: authorized once more, and sealed.
+    assert_eq!(authorize(POLICY), h);
+    assert!(!policy::get(&h).unwrap().revoked);
+    // The record of a run keeps its policy: a policy that is changed or gone is an error, never another policy.
+    std::fs::remove_file(&f).unwrap();
+    assert!(policy::get(&h).unwrap_err().msg.contains("is not authorized"));
 }

@@ -63,6 +63,7 @@ impl Policy {
             check("role", name)?;
             for n in r.inputs.iter().chain(&r.outputs) { check("input or output name", n)?; }
             if r.tools.shell && !r.tools.web { crate::refuse!("role {name}: shell without web cannot be enforced (a cut network would cut the agent's own API too); drop `shell` or allow `web`"); }
+            if r.tools.mcp && !r.tools.denied().is_empty() { crate::refuse!("role {name}: a class of tools denied with `mcp` allowed cannot be enforced (an MCP server brings tools of every class); set `mcp` false too"); }
             if !r.tools.read && r.tools.shell { crate::refuse!("role {name}: `read` denied with `shell` allowed cannot be enforced (the shell reads every file); drop `shell` or allow `read`"); }
             if r.writes && !r.tools.edit { crate::refuse!("role {name} writes but denies `edit`"); }
             if r.agents.iter().any(|a| a.trim().is_empty()) { crate::refuse!("role {name}: an agent is `program` or `program/model`"); }
@@ -91,12 +92,36 @@ impl Authorized {
         Ok(self.policy)
     }
 }
-fn file(hash: &str) -> Res<PathBuf> { Ok(data_dir().join("policy").join(format!("{}.json", hex_of(hash)?))) }
-/// The policy of this hash, if the human authorized it (revoked or not). Another content under its name is an error.
+/// The folder of the human's authorizations: the board's own, which no step's agent may write (`policy/fence.rs` mounts it read-only).
+pub fn dir() -> PathBuf { data_dir().join("policy") }
+fn file(hash: &str) -> Res<PathBuf> { Ok(dir().join(format!("{}.json", hex_of(hash)?))) }
+/// The secret only the human's command makes (once, beside the records). A record is valid with a seal made from it, so a file
+/// written straight into the folder, or an edit of one (a revoke undone), is not an authorization.
+fn key(make: bool) -> Res<Option<String>> {
+    let f = dir().join(".key");
+    if let Ok(k) = std::fs::read_to_string(&f) { return Ok(Some(k.trim().to_string())); }
+    if !make { return Ok(None); }
+    std::fs::create_dir_all(dir())?;
+    let k = crate::util::random_hex(32);
+    let tmp = dir().join(format!(".key.{}", std::process::id()));
+    std::fs::write(&tmp, &k)?;
+    std::fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    std::fs::rename(&tmp, &f)?;
+    Ok(Some(k))
+}
+fn seal(key: &str, hash: &str, authorized_at: i64, revoked_at: i64) -> String { of_value(&json!({ "key": key, "policy": hash, "authorized_at": authorized_at, "revoked_at": revoked_at })) }
+fn save(hash: &str, p: &Policy, authorized_at: i64, revoked_at: i64) -> Res<()> {
+    let Some(k) = key(true)? else { crate::fail!("no key for the authorizations") };
+    write_json_durable(&file(hash)?, &json!({ "policy": serde_json::to_value(p)?, "authorized_at": authorized_at, "revoked_at": revoked_at, "seal": seal(&k, hash, authorized_at, revoked_at) }))
+}
+/// The policy of this hash, if the human authorized it (revoked or not). Another content under its name, or a record the human's
+/// command did not seal, is an error.
 pub fn get(hash: &str) -> Res<Authorized> {
     let Some(o) = load_obj(&file(hash)?)? else { crate::refuse!("policy {hash} is not authorized: ask the human to run `herdr-cooker policy authorize <file>`") };
     let policy: Policy = serde_json::from_value(o.at("policy").clone()).map_err(|e| crate::err::Error::refused(format!("policy {hash} cannot be read: {e}")))?;
     if policy.hash() != hash { crate::refuse!("policy {hash} does not hold what its name says: it is not used"); }
+    let sealed = key(false)?.map(|k| seal(&k, hash, o.i("authorized_at"), o.i("revoked_at")));
+    if sealed.as_deref() != Some(o.s("seal")) { crate::refuse!("policy {hash} was not authorized by the human's command (its record is not sealed, or was changed): it is not used"); }
     Ok(Authorized { policy, hash: hash.to_string(), revoked: o.i("revoked_at") > 0 })
 }
 /// The human's authorization: the policy (checked, its agents by the catalog) is kept under its hash. Again is the same.
@@ -104,25 +129,23 @@ pub fn authorize(text: &str, agent_ok: impl Fn(&str) -> Res<()>) -> Res<String> 
     let p = Policy::parse(text)?;
     for a in p.roles.values().flat_map(|r| &r.agents) { agent_ok(a)?; }
     let hash = p.hash();
-    let f = file(&hash)?;
     with_lock(&format!("policy:{}", hex_of(&hash)?), || {
-        if matches!(load_obj(&f)?, Some(o) if o.i("revoked_at") == 0) { return Ok(()); }
-        write_json_durable(&f, &json!({ "policy": serde_json::to_value(&p)?, "authorized_at": crate::clock::now(), "revoked_at": 0 }))
+        if matches!(get(&hash), Ok(a) if !a.revoked) { return Ok(()); }
+        save(&hash, &p, crate::clock::now(), 0)
     })?;
     Ok(hash)
 }
 /// Nothing new starts under this policy from now on (what already runs goes on).
 pub fn revoke(hash: &str) -> Res<()> {
-    let f = file(hash)?;
     with_lock(&format!("policy:{}", hex_of(hash)?), || {
-        let Some(mut o) = load_obj(&f)? else { crate::refuse!("policy {hash} is not authorized") };
-        o.put("revoked_at", crate::clock::now());
-        write_json_durable(&f, &Value::Object(o))
+        let a = get(hash)?;
+        let at = load_obj(&file(hash)?)?.map(|o| o.i("authorized_at")).unwrap_or(0);
+        save(hash, &a.policy, at, crate::clock::now())
     })
 }
 /// Every policy the human authorized, by hash.
 pub fn list() -> Vec<(String, Authorized)> {
-    let mut out: Vec<_> = std::fs::read_dir(data_dir().join("policy")).into_iter().flatten().flatten()
+    let mut out: Vec<_> = std::fs::read_dir(dir()).into_iter().flatten().flatten()
         .filter_map(|e| { let n = e.file_name().to_string_lossy().into_owned(); let h = format!("{}{}", super::hash::PREFIX, n.strip_suffix(".json")?); get(&h).ok().map(|a| (h, a)) }).collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
     out

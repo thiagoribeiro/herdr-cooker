@@ -61,6 +61,19 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
         assert!(!ok(script), "{what} must be refused");
     }
     assert_eq!(std::fs::read_to_string(tree.join("tests/t.txt")).unwrap(), "t\n");
+    // A writer with nothing protected, and the reader: neither makes, edits or removes an authorization, by any path.
+    let hash = sw::exec::policy::dir().join(format!("{}.json", h.strip_prefix("sha256:").unwrap()));
+    let forged = format!("{}.json", "0".repeat(64));
+    let p = planned_in("r3", &policy(&[]), "p", spec_of(&unit(&w, "up"), "plain", true));
+    let fp = sw::plan::sandbox::fence(&row(&w, &p)).unwrap();
+    let up = Path::new(&unit(&w, "up").worktree).canonicalize().unwrap();
+    let (dir, hash) = (sw::exec::policy::dir(), hash.display().to_string());
+    for (who, f, t) in [("a reader", &f, &tree), ("a writer with nothing protected", &fp, &up)] {
+        for (what, script) in [("a new record", format!("echo '{{}}' > {}/{forged}", dir.display())), ("an edit of the record", format!("echo '{{}}' > {hash}")), ("its removal", format!("rm {hash}")), ("the key", format!("echo x > {}/.key", dir.display()))] {
+            assert!(!in_mount(f, t, &script), "{who}: {what} must be refused");
+        }
+    }
+    assert!(sw::exec::policy::get(&h).is_ok() && !dir.join(&forged).exists(), "nothing of it reached the folder");
 }
 #[test]
 fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_mount_where_none_can_be_made_does_not_start() {
@@ -82,10 +95,10 @@ fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_
     assert_eq!((now(&s.at()).status, rows_of(&s.at())), (Status::Planned, 0));
     let r = planned_under(&h, "n2", spec_of(&un, "reader", false));
     assert!(sw::step::start::start(&w.root, &r.at(), "go").is_err(), "a reader needs the mount, always");
-    // A writer with nothing protected needs none: it starts where no mount can be made.
+    // A writer with nothing protected needs it too: the human's authorizations are read-only for every step's agent.
     let p = planned_in("r2", &policy(&[]), "p", spec_of(&un, "plain", true));
-    sw::step::start::start(&w.root, &p.at(), "go").unwrap();
-    assert_eq!(now(&p.at()).status, Status::Launching);
+    assert!(sw::step::start::start(&w.root, &p.at(), "go").unwrap_err().msg.contains("nothing was started"));
+    assert_eq!((now(&p.at()).status, rows_of(&p.at())), (Status::Planned, 0));
 }
 #[test]
 fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_and_a_manual_task_is_left_alone() {
@@ -101,11 +114,13 @@ fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_an
     let pane = w.pane_of(&t);
     assert!(pane.at("agent").b("boxed"), "started in the mount: {pane}");
     let argv: Vec<String> = t.arr("argv").iter().map(text).collect();
-    let at = argv.iter().position(|a| a == "--disallowedTools").unwrap_or_else(|| panic!("{argv:?}"));
-    assert_eq!(argv[at + 1], "Bash,WebFetch,WebSearch");
+    let at = argv.iter().position(|a| a == "--tools").unwrap_or_else(|| panic!("{argv:?}"));
+    assert_eq!(argv[at + 1], "Read,Grep,Glob,Edit,Write,NotebookEdit", "shell, web and mcp denied: the allow list of the rest");
     assert!(argv.iter().any(|a| a == "--strict-mcp-config"));
     // The programs' own table: a class a program has no flag for is not run there.
-    assert_eq!(sw::agents::tools::deny_args("claude", &["edit", "shell"]).unwrap(), ["--disallowedTools", "Edit,Write,NotebookEdit,Bash"]);
+    assert_eq!(sw::agents::tools::deny_args("claude", &["edit", "shell"]).unwrap(), ["--tools", "Read,Grep,Glob,WebFetch,WebSearch"], "an allow list: the classes kept, nothing else");
+    assert_eq!(sw::agents::tools::deny_args("claude", &["mcp"]).unwrap(), ["--strict-mcp-config"]);
+    assert_eq!(sw::agents::tools::deny_args("claude", &["web", "mcp"]).unwrap(), ["--strict-mcp-config", "--tools", "Read,Grep,Glob,Edit,Write,NotebookEdit,Bash"]);
     assert!(sw::agents::tools::deny_args("codex", &["shell"]).unwrap_err().contains("no way to deny `shell`"));
     assert!(sw::agents::tools::deny_args("nonesuch", &["edit"]).is_err());
     assert_eq!(sw::agents::tools::deny_args("claude", &[]).unwrap(), Vec::<String>::new());

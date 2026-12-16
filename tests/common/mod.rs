@@ -212,7 +212,14 @@ pub fn cut_world(waits: &str, settings: Value) -> World {
     w
 }
 /// The working agents started, by program, in order (not the reviewers).
-pub fn starts(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text).filter(|c| c.starts_with("agent start") && !regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(c)).map(|c| c.split(' ').nth(4).unwrap_or("").to_string()).collect() }
+/// The agents the board started, by name: by `agent start`, or in the read-only mount (a command run in the pane, which names the agent in its environment).
+pub fn starts(w: &World) -> Vec<String> {
+    let boxed = regex::Regex::new(r"^pane run \S+ env HERDR_COOKER_AGENT=(\S+) ").unwrap();
+    w.state().arr("calls").iter().map(text).filter_map(|c| {
+        if let Some(m) = boxed.captures(&c) { return Some(m[1].to_string()).filter(|n| !n.ends_with("-r")); }
+        (c.starts_with("agent start") && !regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(&c)).then(|| c.split(' ').nth(4).unwrap_or("").to_string())
+    }).collect()
+}
 /// Every call gh was asked, one per line.
 pub fn gh_log(w: &World) -> String { w.gh.log.borrow().iter().map(|l| format!("{l}\n")).collect() }
 pub fn calls(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text).collect() }

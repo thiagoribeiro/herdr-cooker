@@ -14,28 +14,37 @@ A policy is one JSON file, hashed (`sha256:…`, canonical). `schema_version` 1,
 | `protected` | paths of the unit's worktree no step may change (acceptance criteria and their tests); each must exist, inside the tree |
 | `max_retries`, `max_rounds`, `max_tokens` | attempts after the first, push-back rounds, tokens of the whole run |
 
-**Authority is the human's alone.** `herdr-cooker policy authorize FILE` keeps the policy under its hash (`<data>/policy/<hash>.json`, read again
-and re-hashed on every use); `policy revoke HASH` stops anything new under it (what runs goes on); `policy list|show` read. An agent, a reviewer or an
-autopilot turn cannot run the writing ones (`autopilot/allow.rs`). A request names its policy by `refs.policy_hash` alone and brings no content:
-a hash nobody authorized is refused, and any change (a model, a limit, a retry, a fallback) is another hash. The hash is in the run's own, so a run keeps
-its policy for life. The human's settings are never written; what a policy asks of a row is the **lower** of it and what the human set (`limit.tokens`,
+**Authority is the human's alone, and a hash is not it.** `herdr-cooker policy authorize FILE` keeps the policy under its hash
+(`<data>/policy/<hash>.json`) with a **seal**: a hash of the record and a secret (`<data>/policy/.key`, 0600) that only that command makes. Every use
+reads the record again and checks the content against its name and the seal against the secret, so a file written straight into the folder, a copied
+seal, an edit (a revoke undone, a date moved, another policy) is refused with its reason, before a run, a step or a launch exists under it. `policy revoke HASH`
+stops anything new under it (what runs goes on); `policy list|show` read. An agent, a reviewer or an autopilot turn cannot run the writing ones
+(`autopilot/allow.rs`), and **every step's agent runs with the folder read-only** (the OS mount below, for every role: a step needs a mount to start),
+so it cannot write, edit or remove a record or the secret. A request names its policy by `refs.policy_hash` alone and brings no content;
+the hash is in the run's own, so a run keeps its policy for life. *Limit, said plainly:* the board cannot fence a program it did not start. A manual task's agent, or any program the person runs as themselves, is the same OS user:
+it could read the secret and seal a record of its own. That is outside what this layer can stop (it is the human's own account); what it can stop is every
+agent the board starts for a step, and a file or an edit that was not made by the human's command. The human's settings are never written; what a policy asks of a row is the **lower** of it and what the human set (`limit.tokens`,
 `limit.time`), and `--timeout` can lower a role's time, never raise it. `agents[n-1]` (the last repeats) is the agent of attempt n, in a setting's own form
 (`claude/opus`, checked by the models catalog when authorized); none: the human's `worker.agent`, model and effort untouched.
 
 ## Tools and the fence
-- `tools`: `read`, `edit`, `shell`, `web`, `mcp`, each true unless set false. The program is told to deny a class with **its own flag**, from one table
-  (`Kind.tools`, `agents/tools.rs`): claude `--disallowedTools` and `--strict-mcp-config` (the opt-in `real_programs_claude_denies_…` run proves each class on the
-  real program: the tools it lists at start-up and what it does when asked). A class a program has no flag for (Codex, every other program) **blocks the role on it**:
-  the step is not started. Two combinations are refused when the policy is read, as they cannot be enforced: `shell` allowed with `web` denied (cutting a shell's network would cut the agent's own API) and `read` denied with `shell` allowed (the shell reads every file).
+- `tools`: `read`, `edit`, `shell`, `web`, `mcp`, each true unless set false. The program is told with **its own arguments**, from one table
+  (`Kind.tools`, `agents/tools.rs`). Claude has an **allow list** (`--tools`: the tools of the classes kept, nothing else) and `--strict-mcp-config`:
+  a tool the program adds later and its subagent tool are not on the list. The opt-in `real_programs_claude_keeps_…` run proves it on the real program
+  (the tools it lists at start-up, and a file made or not by the shell, the editor and a subagent asked for). A class a program has no argument for
+  (Codex, every other program) **blocks the role on it**: the step is not started. Refused when the policy is read, as they cannot be enforced:
+  `shell` allowed with `web` denied (cutting a shell's network would cut the agent's own API), `read` denied with `shell` allowed (the shell reads every
+  file), and any class denied with `mcp` allowed (an MCP server brings tools of every class).
 - **Edits are the OS's** (`edit` is also checked by the fence, whatever the flag): a role that does not write runs where the unit's worktree, its git folder and the
-  common git folder (refs, objects, config) are read-only, but its own attempt folder; a role that writes has only the `protected` paths read-only. The mount is the plan's
+  common git folder (refs, objects, config) are read-only, but its own attempt folder; a role that writes has only the `protected` paths read-only. Every step also has the authorizations folder read-only. The mount is the plan's
   (bubblewrap, `sandbox-exec` on macOS). Where it cannot be made the step is not started; a protected path with a link along it, or a policy that cannot be read, fences the
   whole worktree. A folder outside the tree, or words in the prompt, are no barrier.
 
 ## Gates: nothing is taken on trust
 - **Fingerprint** (`exec/seal.rs`): sha256 of the **bytes** of every tracked file and every untracked file git does not ignore, a symbolic link by its target (never followed),
-  the exec bit, and `HEAD`. It is not `git status`: two edits of one dirty file are two fingerprints. Left out, and said: files git ignores, a submodule's own content, and the
-  run's own `.herdr-cooker/step/<run>/`.
+  the exec bit, and `HEAD`. It is not `git status`: two edits of one dirty file are two fingerprints. Left out of the tree, and said: files git ignores, a submodule's own content, and the
+  run's own `.herdr-cooker/step/<run>/`. A `protected` path is read from the disk itself: every file and folder under it, with its bytes and permissions, ignored by git or not,
+  inside the run's own folder or not, and a link by its target.
 - **Baseline** (`baseline.json`, taken before the claim, the first one kept). At the end of an attempt the unit is as its role allows or the step is held (`needs_human`):
   a role that does not write changed nothing; one that writes changed no protected file and moved no `HEAD`.
 - **Seal** (`approval.json`): an approved step writes the fingerprint after it, its inputs and its outputs. `gate::check` reads it all again: its barrier, its record, each input's
@@ -67,6 +76,7 @@ that cannot be read is unknown, never zero, and blocks the run's new work until 
 can pass it by up to one `budget.reserve`. Tokens only: a subscription is never priced as an API.
 
 ## Limits
-- Tools: only claude has a table entry; Codex's `--sandbox read-only` was not enabled (it fights the program's own access flags and was not proven).
+- Tools: only claude has a table entry; any role that denies a class is blocked on Codex and every other program (no proven argument). Codex's `--sandbox read-only` was not enabled (it fights the program's own access flags and was not proven).
+- A step now needs the OS mount whatever its role (authorizations read-only): where none can be made no step starts.
 - Linux only was run; macOS's `sandbox-exec` rule for the attempt folder is written, not run. Hashing the whole tree at each gate is O(repo): no mtime cache (it could be bypassed).
 - No real Herdr and no real Dagu were run for this; the engine's own side of retries is out of reach by design (it makes no attempt).

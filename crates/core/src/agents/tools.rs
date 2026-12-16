@@ -1,15 +1,23 @@
 //! A policy role's denied tool classes (`read`, `edit`, `shell`, `web`, `mcp`) as the program's own arguments. A program takes
 //! only what its table entry (kinds.rs `tools`) says: a class it has no flag for cannot be denied there, and that is an error, never
-//! a silent pass. Values of one flag are joined with a comma (`--disallowedTools Bash,WebFetch`).
+//! a silent pass. Where the program has an allow list (`KEEP`), the tools of every class not denied are all it keeps: a tool it
+//! adds later, or one that starts a subagent, is not among them; where it has none, a flag per class denies it.
 use super::kinds::kind;
 
+/// The argument of an allow list: its value is the tools of the classes kept.
+pub const KEEP: &str = "--tools";
 /// The arguments that deny `classes` on `program`; an error names the class and the program that cannot.
 pub fn deny_args(program: &str, classes: &[&str]) -> Result<Vec<String>, String> {
     let Some(k) = kind(program) else { return Err(format!("{program} is not a program the board knows: it cannot be told to deny {}", classes.join(", "))) };
-    let mut flags: Vec<(&str, Vec<&str>)> = vec![];
+    let mut out = vec![];
+    let mut keep = false;
     for c in classes {
-        let Some((_, flag, value)) = k.tools.iter().find(|(class, _, _)| class == c) else { return Err(format!("{program} has no way to deny `{c}`: a role that needs it cannot run on it")) };
-        match flags.iter_mut().find(|(f, _)| f == flag) { Some((_, v)) => if !value.is_empty() { v.push(value) }, None => flags.push((flag, if value.is_empty() { vec![] } else { vec![value] })) }
+        let Some((_, flag, _)) = k.tools.iter().find(|(class, _, _)| class == c) else { return Err(format!("{program} has no way to deny `{c}`: a role that needs it cannot run on it")) };
+        if *flag == KEEP { keep = true } else if !out.contains(&flag.to_string()) { out.push(flag.to_string()); }
     }
-    Ok(flags.into_iter().flat_map(|(f, v)| std::iter::once(f.to_string()).chain((!v.is_empty()).then(|| v.join(",")))).collect())
+    if keep {
+        let kept: Vec<&str> = k.tools.iter().filter(|(class, flag, _)| *flag == KEEP && !classes.contains(class)).map(|(_, _, v)| *v).collect();
+        out.extend([KEEP.to_string(), kept.join(",")]);
+    }
+    Ok(out)
 }

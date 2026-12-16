@@ -38,7 +38,7 @@ fn a_refused_model_gives_a_step_no_other_model_session_or_attempt_and_waits_for_
     let now = now(&s.at());
     assert_eq!((now.status, now.outcome, now.session.as_deref()), (Status::NeedsHuman, None, Some(id.as_str())));
     assert!(barrier(&now).is_err());
-    assert!(!starts(&w)[0].is_empty() && calls(&w).iter().filter(|c| c.starts_with("agent start") && c.contains(" -m ")).count() == 1, "{:?}", calls(&w));
+    assert!(!starts(&w)[0].is_empty() && calls(&w).iter().filter(|c| (c.starts_with("agent start") || c.contains("HERDR_COOKER_AGENT=")) && c.contains(" -m ")).count() == 1, "{:?}", calls(&w));
     nothing_else(&w, &id, &s.at(), "refused model");
 }
 

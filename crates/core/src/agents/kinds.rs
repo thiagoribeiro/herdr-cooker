@@ -77,7 +77,8 @@ pub struct Kind {
     pub cannot: &'static [(&'static str, &'static str)],
     /// What was tried, on which version (docs/agents.md).
     pub checked: &'static str,
-    /// How it is told to deny a class of its tools (a workflow policy's `tools`): (class, argument, value). A class with no
+    /// How it is told to deny a class of its tools (a workflow policy's `tools`): (class, argument, value). An argument that is
+    /// `tools::KEEP` lists the tools of the classes kept (all the others are gone); any other is a flag of its own. A class with no
     /// entry cannot be denied on this program, and a role that needs it does not run on it (tools.rs).
     pub tools: &'static [(&'static str, &'static str, &'static str)],
 }
