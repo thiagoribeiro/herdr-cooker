@@ -48,11 +48,11 @@ fn working_again_the_last_sentence_stays_said_with_its_age_until_a_new_one_arriv
     assert_eq!(said(&again, 5), "17m ago: Running the check");
     assert_eq!(quiet_line(&again, "agent", T0, T0 + 60 * MIN), "1h ago: Running the check");
     let next = show(&with(&again, json!({ "watch": { "msg": "Fixing the review's findings", "progress": 30, "role": "agent", "at": T0 + MIN } })), &json!({ "status": "working" }), T0 + MIN);
-    assert_eq!((next.msg.as_str(), next.progress), ("Fixing the review's findings", Some(30.0)));
+    assert_eq!((next.msg.as_str(), next.progress), ("Fixing the review's findings", None), "a percent an older version kept is never shown");
     // A guess left by the reviewer is not the agent's: the agent's own last sentence shows, with no percent of the reviewer's.
     let after = show(&with(&again, json!({ "watch": { "msg": "Reading the diff", "progress": 80, "role": "reviewer" } })), &json!({ "status": "working" }), T0);
     assert_eq!(after.msg, "12m ago: Running the check");
-    assert!(after.progress.unwrap_or(0.0) == 0.0, "{:?}", after.progress);
+    assert_eq!(after.progress, None);
     // What the board itself has to say about the run comes first.
     assert_eq!(said(&with(&again, json!({ "msg": "Resolving a conflict with main" })), 0), "Resolving a conflict with main");
 }

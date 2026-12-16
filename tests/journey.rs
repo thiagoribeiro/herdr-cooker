@@ -1,6 +1,6 @@
 //! Whole journeys that work today, kept as the baseline later phases must not break (docs/capability-matrix.md): a
-//! Claude task from its plan to its merge as one card, and words typed straight into the agent's own box, with what
-//! the board sees of them now.
+//! Claude task from its plan to its merge as one card, and words typed straight into the agent's own box, which the
+//! brief carries on and the journal records (who and when, never the words).
 use crate::common;
 use common::*;
 use serde_json::json;
@@ -46,7 +46,7 @@ fn a_claude_task_goes_from_its_plan_to_its_merge_as_one_card_and_the_journal_say
 }
 
 #[test]
-fn words_typed_straight_into_the_agents_box_show_in_its_chat_but_not_in_the_brief_or_the_journal() {
+fn words_typed_straight_into_the_agents_box_show_in_its_chat_reach_the_brief_and_the_journal_says_who_and_when() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
     w.script(json!({ "worker": [{ "status": "working" }] }));
     let id = w.add("Format v2");
@@ -75,13 +75,15 @@ fn words_typed_straight_into_the_agents_box_show_in_its_chat_but_not_in_the_brie
     b.s.sel = id.clone(); b.load();
     let parts = sw::board::view::talk::talk(b.s.current().unwrap()).parts;
     assert!(parts.iter().any(|p| p.sent && p.by == "You" && p.text == typed), "{:?}", parts.iter().map(|p| (&p.by, &p.text)).collect::<Vec<_>>());
-    // The turn ends and the board handles it (its journal says so). The gap Phase 2 closes: the brief a next agent
-    // gets (fallback, a restart that cannot resume) and the journal still know nothing of your words.
+    // The turn ends and the board handles it (its journal says so). The brief a next agent gets (fallback, a restart
+    // that cannot resume) carries your words; the journal says once that you stepped in, and when, without them.
     let pane = t.at("link").t("pane");
     pane_status(&w, &pane, "done", true);
     settle(&id);
     assert!(journal_kinds(&id).iter().any(|k| k == "agent.turn_ended"), "{:?}", journal_kinds(&id));
-    assert!(!sw::delegate::brief::brief(&task(&id), "").contains(typed));
-    assert!(sw::store::said_by::people(&id).is_empty());
+    assert!(sw::delegate::brief::brief(&task(&id), "").contains(typed));
+    assert_eq!(sw::store::said_by::people(&id), [("you".to_string(), typed.to_string(), sw::clock::now() + 5000)]);
+    let stepped: Vec<_> = journal::read().0.into_iter().filter(|e| e.s("taskId") == id && e.s("eventType") == "human.intervened").collect();
+    assert_eq!(stepped.iter().map(|e| (e.t("by"), e.i("at"))).collect::<Vec<_>>(), [("you".to_string(), sw::clock::now() + 5000)]);
     assert!(!journal::read().0.iter().any(|e| e.to_string().contains(typed)));
 }

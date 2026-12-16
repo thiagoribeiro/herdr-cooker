@@ -145,6 +145,8 @@ pub fn tick_once(socket: &str, watch: bool) -> Option<Vec<Obj>> {
         // Each attempt of a task has an agent of its own to follow (attempts.rs).
         let every: Vec<Obj> = rs.iter().flat_map(|t| std::iter::once(t.clone()).chain(t.arr("tries").iter().filter_map(|x| x.as_object().cloned()))).collect();
         crate::watcher::watch_tick(&every, now());
+        // What it read of the agents' conversations, kept for the next keeper: this process holds it (agents/activity.rs).
+        if let Some(e) = crate::agents::activity::flush() { log(&e); }
     }
     rows
 }

@@ -381,7 +381,7 @@ task has its percent: `Q#1` gets the next free slot, `Q#2` the one after.
 
 ## While the board runs the check
 
-At the finish line, and again after a catch-up with main, the row shows real progress, not the Watcher's guess: the bar
+At the finish line, and again after a catch-up with main, the row shows real progress (nothing else on a working row has a bar: the Watcher guesses none): the bar
 and percent are the count the check reports, and the minutes left come from how long its last full runs took on this
 machine. How a check reports, and what a repo's own check can do: [the check's progress](check-progress.md).
 

@@ -3,7 +3,7 @@
 //! closing note, give the next agent the requirement, the decisions, the test and its source, and the next action.
 use crate::common;
 use common::*;
-use serde_json::json;
+use serde_json::{json, Value};
 use sw::actions::filing::{report, Report};
 use sw::json::*;
 use sw::store::handovers::handovers;
@@ -131,4 +131,67 @@ fn the_steps_go_with_the_worktree_once_it_is_cleaned_up_so_a_new_round_starts_wi
     sw::actions::finish_line::approve(&id, None, false).unwrap();
     let t = settle(&id);
     assert!(t.b("cleaned") && !t.b("worktree") && !t.b("steps"), "{:?}", t.at("steps"));
+}
+
+/// Words you typed into the agent's own box reach the next agent: read once at the turn's end, which a hand-over then
+/// does not read again, and once before a restart that cannot resume; the journal says you stepped in, never the words.
+#[test]
+fn words_typed_into_the_agents_box_are_in_the_next_agents_brief_read_once_a_turn() {
+    let typed = "Use the v3 format instead.";
+    // The turn ends cut off; the next agent on the list takes over.
+    let w = cut_world("30", json!({ "worker.fallback": ["codex"] }));
+    w.script(json!({ "worker": [{ "typed": typed, "ends": "claude-usage-limit-made" }, { "status": "working" }] }));
+    let id = w.add("Format v2");
+    let reads = sw::flow::typed::reads();
+    delegate(&id);
+    let t = settle(&id);
+    assert_eq!(starts(&w), vec!["claude", "codex"]);
+    assert_eq!(sw::flow::typed::reads() - reads, 1, "the turn's end read it; the hand-over did not read it again");
+    let told = prompts(&w, t.at("link").s("pane"))[0].clone();
+    assert!(regex::Regex::new(&format!(r"\n- you \([^)]+\): {}\n", regex::escape(typed))).unwrap().is_match(&told), "{told}");
+    let stepped: Vec<Value> = sw::journal::read().0.into_iter().filter(|e| e.s("taskId") == id && e.s("eventType") == "human.intervened").collect();
+    assert_eq!(stepped.len(), 1);
+    assert!(!sw::journal::read().0.iter().any(|e| e.to_string().contains(typed)));
+}
+
+#[test]
+fn a_turn_still_open_is_read_before_a_hand_over() {
+    let typed = "Keep the old file name.";
+    // Still in its turn, the agent cannot go on: the hand-over reads the turn first.
+    let w = cut_world("30", json!({ "worker.fallback": ["codex"] }));
+    w.script(json!({ "worker": [{ "typed": typed, "status": "working" }, { "status": "working" }] }));
+    let id = w.add("Format v2");
+    delegate(&id);
+    assert!(settle(&id).b("turnOpen"));
+    let reads = sw::flow::typed::reads();
+    let t = sw::runner::claim(&id, "finish", |_| {}).unwrap().unwrap();
+    let mut g = sw::runner::Guard::new(&id);
+    g.expect(&t, &[]);
+    assert!(sw::finish::hand_over::hand_over(&id, &mut g, "it was stopped by hand", "").unwrap());
+    sw::runner::release(&id, false);
+    assert_eq!(sw::flow::typed::reads() - reads, 1);
+    let t = task(&id);
+    assert!(prompts(&w, t.at("link").s("pane"))[0].contains(typed));
+}
+
+#[test]
+fn a_turn_still_open_is_read_before_a_restart_that_cannot_take_its_conversation_up_again() {
+    let typed = "Keep the old file name.";
+    let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never" }), ..Default::default() });
+    w.script(json!({ "worker": [{ "typed": typed, "status": "working" }] }));
+    let id = w.add("Format v2");
+    delegate(&id);
+    assert!(settle(&id).b("turnOpen"));
+    // Its program ends in the turn, and the board knows its conversation's file but not its id: it cannot be resumed.
+    let t = task(&id);
+    let file = sw::agents::adapter::transcript("claude", t.s("session"), &sw::store::repos::cwd_of(&t)).unwrap();
+    w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { if p.at("agent").s("kind") == "claude" { p["agent"] = Value::Null; } } });
+    sw::store::tasks::patch(&id, |t| { t.put("session", Value::Null); t.put("transcript", file.display().to_string()); }).unwrap();
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    let reads = sw::flow::typed::reads();
+    sw::actions::talk::tell(&id, "go on", false).unwrap();
+    let t = settle(&id);
+    assert_eq!(sw::flow::typed::reads() - reads, 1);
+    let p = prompts(&w, t.at("link").s("pane"))[0].clone();
+    assert!(p.contains(typed) && p.contains("Continue from the state of this branch"), "{p}");
 }

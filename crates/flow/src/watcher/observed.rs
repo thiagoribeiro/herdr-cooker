@@ -44,7 +44,7 @@ pub(super) fn read(w: &mut Seen, t: &Obj, role: &str, now: i64) -> Heard {
     if seen.is_none() && c.file.as_ref().is_some_and(|f| !f.exists()) { c.file = None; c.at = now; } // gone: looked for again later
     seen.unwrap_or(Heard::Absent)
 }
-/// Puts that line on the task as seen in its conversation, keeping the Watcher's percent. No write when it is the
+/// Puts that line on the task as seen in its conversation, with where it came from and when. No write when it is the
 /// line the task already has, and none for a task that moved on.
 pub(super) fn keep(t: &Obj, role: &str, said: &str, at: i64) {
     let w = t.at("watch");

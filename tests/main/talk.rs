@@ -16,6 +16,7 @@ macro_rules! talk {
         mod theme_paint;
         mod titles;
         mod turns;
+        mod typed_turns;
         mod voice;
         mod voice_builtin;
         mod voice_commands;
@@ -27,6 +28,7 @@ macro_rules! talk {
         mod waiting_more;
         mod warm_start;
         mod watcher;
+        mod watcher_activity;
         mod watcher_pace;
         mod watcher_transcript;
         mod web_attach;

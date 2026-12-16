@@ -97,7 +97,6 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
     p.looks.retain(|id, _| tasks.iter().any(|t| t.s("id") == id));
     // Only an agent that is working is looked at: not one that is idle, waiting for you or finished.
     let mut busy: Vec<(usize, i64)> = vec![];
-    let mut rated: Vec<(usize, i64)> = vec![]; // working agents whose line is known from their conversation
     let mut skipped = 0;
     let e = ms(setting("watcher.every", None).as_str().unwrap_or(""));
     let base = (if e > 0 { e } else { 60000 }).max(5000) as f64;
@@ -108,14 +107,14 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
         if !working || pane_of(t, role).is_empty() { continue; }
         let w = p.looks.entry(t.t("id")).or_insert(Seen { role: role.into(), ..Default::default() });
         if w.role != role { *w = Seen { role: role.into(), ..Default::default() }; } // a review is a new assignment: its first look is due at once
-        // What its own conversation says is clear: the line is that, and the screen is looked at only for the percent.
+        // What its own conversation says is clear: the line is that, and its screen is not looked at.
         let heard = observed::read(w, t, role, now_ms);
         // A line read, or (`watcher.events`) a recent event with nothing to say, is a look answered without a call.
         if matches!(heard, observed::Heard::Line(..)) || (events && matches!(heard, observed::Heard::Quiet)) {
             if now_ms - w.counted >= base as i64 { w.counted = now_ms; skipped += 1; }
         }
         match heard {
-            observed::Heard::Line(said, at) => { observed::keep(t, role, &said, at); rated.push((i, w.at)); }
+            observed::Heard::Line(said, at) => observed::keep(t, role, &said, at),
             observed::Heard::Quiet if events => {} // no call: the line it had stays
             _ => {
                 if t.at("watch").s("from") == status_kept::TRANSCRIPT { w.words = None; } // its line is no longer clear: the screen is looked at, changed or not
@@ -124,16 +123,13 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
         }
     }
     if skipped > 0 { crate::journal::write(&[crate::journal::event("watcher.skipped", None, json!({ "role": "watcher", "reason": "transcript", "looks": skipped }))]); }
-    if p.running || (busy.is_empty() && rated.is_empty()) { return; }
+    if p.running || busy.is_empty() { return; }
     let slow = pace::slowdown(load.unwrap_or_else(pace::load_now)) * pace::after_failures(p.fails);
     if ((now_ms - p.call_at) as f64) < pace::GAP_MS as f64 * slow { return; }
     let every = base * slow;
-    let mut batch: Vec<(usize, String, String, String, bool)> = vec![]; // task index, role, lines, words, line already known
+    let mut batch: Vec<(usize, String, String, String)> = vec![]; // task index, role, lines, words
     let mut sessions: HashMap<String, Vec<Value>> = HashMap::new();
-    // An agent whose line its conversation gives is looked at only for a guessed percent: off unless `watcher.progress`.
-    if setting("watcher.progress", None) != json!(true) { rated.clear(); }
-    let due = pace::riders(&busy, now_ms, every).into_iter().map(|i| (i, false)).chain(pace::riders(&rated, now_ms, every * pace::PROGRESS_TIMES).into_iter().map(|i| (i, true)));
-    for (i, known) in due {
+    for i in pace::riders(&busy, now_ms, every) {
         if batch.len() >= pace::BATCH { break; }
         let t = &tasks[i];
         let role = role_in(t);
@@ -150,7 +146,7 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
         let w = p.looks.get_mut(t.s("id")).unwrap();
         if lines.is_empty() { w.at = now_ms; continue; }
         if w.words.as_deref() == Some(words.as_str()) && t.at("watch").s("role") == role { w.at = now_ms; continue; } // an unchanged screen costs no call
-        batch.push((i, role.into(), lines, words, known));
+        batch.push((i, role.into(), lines, words));
     }
     if batch.is_empty() { return; }
     // A capped helper call belongs to one project. Mixing projects would conceal its project-level spending.
@@ -170,7 +166,7 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
     for b in &batch { if let Some(w) = p.looks.get_mut(tasks[b.0].s("id")) { w.at = now_ms; w.words = Some(b.3.clone()); } }
     p.call_at = now_ms; p.running = true;
     crate::journal::context::sent("watcher", None, "watcher", &text);
-    let jobs: Vec<(String, String, String, String, bool)> = batch.iter().map(|b| (tasks[b.0].t("id"), b.1.clone(), tasks[b.0].t("stage"), turn_of(&tasks[b.0]), b.4)).collect();
+    let jobs: Vec<(String, String, String, String)> = batch.iter().map(|b| (tasks[b.0].t("id"), b.1.clone(), tasks[b.0].t("stage"), turn_of(&tasks[b.0]))).collect();
     drop(p);
     // "Only the watcher should have autocompact 100k."
     run(cmd, &[("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "100000")], Box::new(move |code, out, err| {
@@ -189,16 +185,14 @@ pub fn watch_tick_with(tasks: &[Obj], now_ms: i64, load: Option<f64>, run: Run) 
         let mut ev = vec![crate::journal::event("watcher.called", None, json!({ "role": "watcher", "model": setting("watcher.agent", None), "looks": jobs.len(), "outcome": if found.is_empty() { "fail" } else { "ok" } }))];
         if let Some((_, u)) = &measured { ev.push(crate::journal::event("usage.observed", None, json!({ "role": "watcher", "usage": u, "model": setting("watcher.agent", None) }))); }
         crate::journal::write(&ev);
-        for (i, (id, role, stage, turn, known)) in jobs.iter().enumerate() {
+        for (i, (id, role, stage, turn)) in jobs.iter().enumerate() {
             let Some(got) = found.get(&(i + 1)) else { if let Some(w) = p.looks.get_mut(id) { w.words = None; } continue }; // no answer: its next look is not skipped as unchanged
             let mut watch = got.as_object().cloned().unwrap_or_default();
-            watch.put("at", at); watch.put("role", role.as_str());
+            watch.put("at", at); watch.put("role", role.as_str()); watch.put("from", status_kept::WATCHER);
             // A late answer cannot overwrite a newer turn or its result.
             let _ = update(id, |c| {
                 if !still(c, stage, turn) { return Ok(Change::Keep); }
-                // The line is known from the conversation: only the percent is taken from the look.
-                if *known && c.at("watch").s("from") == status_kept::TRANSCRIPT { if watch.has("progress") { let p = watch["progress"].clone(); c.obj_mut("watch").put("progress", p); } }
-                else { watch.put("from", status_kept::WATCHER); c.put("watch", watch); }
+                c.put("watch", watch);
                 Ok(Change::Write)
             });
         }

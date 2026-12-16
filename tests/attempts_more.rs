@@ -36,7 +36,7 @@ fn a_mark_per_attempt_passed_at_work_out_with_why_waiting_for_a_slot_asking_you(
     let at = sw::clock::now();
     let c = |letter: &str, agent: &str, more: serde_json::Value| { let mut o = obj(json!({ "letter": letter, "agent": agent, "settings": { "worker.agent": agent } })); for (k, v) in more.as_object().cloned().unwrap_or_default() { o.insert(k, v); } o };
     let tries = vec![c("A", "claude", json!({ "stage": "tried" })), c("B", "codex", json!({ "stage": "working", "state": "working", "progress": 60 })), c("C", "pi", json!({ "stage": "failed", "failure": { "stage": "check" } }))];
-    assert_eq!(marks_line(&tries, at), "A claude ✓ · B codex working 60% · C pi ✗ check");
+    assert_eq!(marks_line(&tries, at), "A claude ✓ · B codex working · C pi ✗ check", "no percent: a guess is no fact");
     assert_eq!(mark_of(&c("D", "claude", json!({ "stage": "queued" })), at), "D claude waits for a slot");
     assert_eq!(mark_of(&c("E", "claude", json!({ "stage": "asks" })), at), "E claude ? asks you");
     assert_eq!(mark_of(&c("A", "claude", json!({ "stage": "checking" })), at), "A claude checking");
@@ -45,9 +45,10 @@ fn a_mark_per_attempt_passed_at_work_out_with_why_waiting_for_a_slot_asking_you(
     // an agent whose terminal is gone is out; one cut off by its provider that the board tries again is still in it
     assert_eq!(standing_of(&obj(json!({ "stage": "working", "last": { "gone": true } })), at), "out");
     assert_eq!(standing_of(&obj(json!({ "stage": "failed", "waiting": { "who": "agent", "until": at + 60000, "for": 1 }, "failure": { "at": 1 } })), at), "works");
-    // the task's own bar is the attempts' average, and one that asks makes the task need you
+    // one that asks makes the task need you; the task has no bar of the attempts' guesses
     let shown = attempts_shown(&tries, at);
-    assert_eq!((shown.state, shown.progress), ("working", Some(87)));
+    assert_eq!(shown.state, "working");
+    assert_eq!(sw::state::show(&obj(json!({ "stage": "attempts", "tries": tries.iter().map(|c| serde_json::Value::Object(c.clone())).collect::<Vec<_>>() })), &serde_json::Value::Null, at).progress, None);
     let mut more = tries.clone(); more.push(c("D", "pi", json!({ "stage": "asks" })));
     assert_eq!(attempts_shown(&more, at).state, "blocked");
     use sw::board::view::panel::plan::size_of;

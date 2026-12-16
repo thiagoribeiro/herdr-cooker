@@ -82,6 +82,7 @@ fn pass(socket: &str, force: Force) {
         }
     }
     crate::leftovers::sweep::daily(); // what ended tasks left behind, once a day
+    if due("activity-prune", 86_400_000) { crate::agents::activity::prune(); } // marks of conversations nobody read for a week
     crate::digest::run::tick(&list(ListOpts::default()));
     let watch = tasks.iter().any(|t| (t.b("pr") && !t.b("prMerged")) || (resyncable(t) && t.b("worktree")));
     if watch && (force == Force::Pr || due("prpoll", 120000)) {

@@ -10,14 +10,23 @@ const DIGEST: [&str; 5] = ["input_tokens", "cache_creation_input_tokens", "cache
 type Count = [f64; 5];
 
 /// What a task was before a change, as much of it as its events are read from.
-pub struct Mark { pub stage: String, reviews: usize, approved: bool, merged: bool, spent: Vec<(String, Count)>, digest: Count }
+pub struct Mark { pub stage: String, reviews: usize, approved: bool, merged: bool, spent: Vec<(String, Count)>, digest: Count, live: Count,
+    typed_n: i64, turn_open: bool, handled_at: i64, handovers: usize, plan_approved: bool, blocked_at: i64, failure_at: i64 }
 pub fn count(v: &Value, keys: &[&str; 5]) -> Count { keys.map(|k| v.f(k)) }
 /// What each role has used on the task, as limits/spent.rs keeps it: the role of a conversation is the one it was
 /// started for, whoever asks for the count.
 fn by_role(t: &Obj) -> impl Iterator<Item = (&String, &Value)> { t.at("spent").o("byRole").into_iter().flatten() }
 pub fn mark(t: &Obj) -> Mark {
     Mark { stage: t.t("stage"), reviews: t.arr("reviews").len(), approved: t.at("mergeIntent").is_object(), merged: t.b("mergedAt"),
-        spent: by_role(t).map(|(r, m)| (r.clone(), count(m, &KEYS))).collect(), digest: count(t.at("digestUsage"), &DIGEST) }
+        spent: by_role(t).map(|(r, m)| (r.clone(), count(m, &KEYS))).collect(), digest: count(t.at("digestUsage"), &DIGEST), live: count(t.at("liveUsage"), &DIGEST),
+        typed_n: t.at("typedIn").i("n"), turn_open: t.b("turnOpen"), handled_at: t.at("handled").i("at"), handovers: t.arr("handovers").len(),
+        plan_approved: t.at("plan").b("approvedAt"), blocked_at: t.at("blocked").i("at"), failure_at: t.at("failure").i("at") }
+}
+/// Whether the change from `was` to `t` is one a live summary is made again for (digest/live.rs): a turn's end, a
+/// check's end, a review, a turn you typed. Tokens, a state's flaps and the summary's own writes are none.
+pub fn significant(was: &Mark, t: &Obj) -> bool {
+    t.at("handled").i("at") != was.handled_at || (was.stage == "checking" && t.s("stage") != "checking")
+        || t.arr("reviews").len() > was.reviews || t.at("typedIn").i("n") > was.typed_n
 }
 /// The tokens used since `was`, by kind; None when nothing grew.
 pub fn grown(now: Count, was: Count) -> Option<Value> {
@@ -49,8 +58,20 @@ pub fn changes(was: &Mark, t: &Obj) -> Vec<Value> {
         if from == "todo" { out.push(event("task.delegated", Some(t), json!({ "role": "board" }))); }
         if from == "working" { out.push(worker(t, "agent.turn_ended", json!({}))); }
         if from == "checking" { out.push(event("check.completed", Some(t), json!({ "role": "board", "outcome": check_outcome(to) }))); }
-        if to == "working" { out.push(worker(t, "agent.started", json!({}))); }
     }
+    // A turn begins: started by the board, or typed in the agent's own box (`outside`), also in a task already working.
+    if to == "working" && (to != was.stage || (!was.turn_open && t.b("turnOpen") && t.s("turnBy") == "typed")) {
+        out.push(worker(t, "agent.started", json!({ "by": if t.s("turnBy") == "typed" { "outside" } else { "board" } })));
+    }
+    let typed = t.at("typedIn");
+    let new = (typed.i("n") - was.typed_n).max(0) as usize;
+    for b in typed.arr("batch").iter().skip(typed.arr("batch").len().saturating_sub(new)) { out.push(event("human.intervened", Some(t), json!({ "role": "human", "by": b.at("by"), "at": b.at("at") }))); }
+    if t.at("handled").i("at") != was.handled_at && t.at("handled").i("commits") > 0 { out.push(worker(t, "agent.committed", json!({ "commits": t.at("handled").i("commits") }))); }
+    for h in t.arr("handovers").iter().skip(was.handovers) { out.push(event("agent.fallback", Some(t), json!({ "role": h.at("role"), "from": h.at("from"), "to": h.at("to") }))); }
+    if !was.plan_approved && t.at("plan").b("approvedAt") { out.push(event("plan.approved", Some(t), json!({ "role": t.at("plan").at("approvedBy") }))); }
+    if t.at("blocked").i("at") > was.blocked_at { out.push(event("decision.requested", Some(t), json!({ "role": "worker", "kind": t.at("blocked").at("kind") }))); }
+    let f = t.at("failure");
+    if f.i("at") > was.failure_at { out.push(if f.s("stage") == "agent" { worker(t, "agent.error", json!({})) } else { event("task.error", Some(t), json!({ "role": "board", "stage": f.at("stage") })) }); }
     for r in t.arr("reviews").iter().skip(was.reviews) {
         let outcome = if r.b("error") { "error" } else if r.at("pass") == &json!(true) || r.at("recommend") == &json!(true) { "pass" } else { "fail" };
         out.push(event("review.completed", Some(t), json!({ "role": "reviewer", "round": r.at("round"), "outcome": outcome })));
@@ -62,5 +83,6 @@ pub fn changes(was: &Mark, t: &Obj) -> Vec<Value> {
         if let Some(u) = grown(count(m, &KEYS), before) { out.push(used(t, role, if role == "worker" { t.s("model") } else { "" }, u)); }
     }
     if let Some(u) = grown(count(t.at("digestUsage"), &DIGEST), was.digest) { out.push(used(t, "summarizer", "", u)); }
+    if let Some(u) = grown(count(t.at("liveUsage"), &DIGEST), was.live) { let mut e = used(t, "summarizer", "", u); e["summary"] = json!("live"); out.push(e); }
     out
 }

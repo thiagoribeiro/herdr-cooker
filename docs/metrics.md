@@ -37,8 +37,11 @@ them, on that day, not on the days they were used.
 One JSON line per event in `journal/events.jsonl` in the data folder: `schemaVersion`, `eventId`, `occurredAt` (ms),
 `eventType`, `taskId`, `repo`, `role`, `model`, and `usage` for `usage.observed`. Types: `task.created`,
 `task.delegated`, `task.state_changed`, `agent.started`, `agent.turn_ended`, `check.completed`, `review.completed`,
-`human.approved`, `task.merged`, `usage.observed`, `watcher.called`, `watcher.skipped`, and with
-`board.journalContext` on `context.composed` and `context.delivered` ([below](#context-composed)).
+`human.approved`, `task.merged`, `usage.observed`, `watcher.called`, `watcher.skipped`, `human.intervened` (words
+typed into the agent's box: who and when, never the words), `agent.committed`, `agent.fallback`, `plan.approved`,
+`decision.requested`, `agent.error`, `task.error`, and with `board.journalContext` on `context.composed` and
+`context.delivered` ([below](#context-composed)). `agent.started` says `by`: `board`, or `outside` for a turn typed in
+the agent's box. The live summary's tokens are the role `summarizer/live` ([live-summary.md](live-summary.md)).
 
 - Events are read off each change to a task, under the task's own lock, so one is written once whichever process made
   the change. Tokens are the growth of the totals the board already keeps (`limit.tokens`'s), so a total read twice

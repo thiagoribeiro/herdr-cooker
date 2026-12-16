@@ -97,6 +97,8 @@ pub fn update_wait(id: &str, wait_ms: i64, f: impl FnOnce(&mut Task) -> Res<Chan
             t.put("lastLine", json!({ "msg": w.s("msg"), "at": w.at("at") }));
         }
         if let Change::Keep = f(&mut t)? { return Ok(t); }
+        // What a live summary is made again for: a count it compares with the one it was made at (digest/live.rs).
+        if crate::journal::observe::significant(&was, &t) { let n = t.at("liveRev").i("n") + 1; t.put("liveRev", json!({ "n": n })); }
         if t.s("stage") != was.stage {
             t.put("at", now());
             t.put("stageSince", now());
