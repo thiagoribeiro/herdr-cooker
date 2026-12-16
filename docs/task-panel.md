@@ -66,7 +66,7 @@ The panel and the full screen have the same parts, in the same order:
   | Row | Says |
   |---|---|
   | `State` | its mark and word, which review it is on, since when |
-  | `Progress` | the bar, its percent and the minutes left |
+  | `Progress` | the bar, its percent and the minutes left, only as reported (`report --progress --eta`, [roles](roles-and-commands.md)) or by the check: none is guessed |
   | `Now` | what the agent or reviewer is doing right now, wrapped whole |
   | `On it` | who |
   | `Took over` | each hand-over to [a fallback agent](fallback.md), in plain words |
@@ -86,6 +86,8 @@ The panel and the full screen have the same parts, in the same order:
   ([several attempts](attempts.md)). While the task waits for your pick, it is headed `Pick one of 3`, in red, and is
   what it needs from you.
 - **The reviews**, as a history ([below](#the-reviews)).
+- **Summary** and **Timeline**, while an agent is on it: where it stands in a few sentences, with its age or why it is
+  stale, and what happened, newest last; beside the list the timeline's last 6 ([live-summary.md](live-summary.md)).
 - **What the agent said**: the newest words of its conversation, never its program's screen (while you talk to its
   agent, that is in the chat instead). During a review it is the reviewer's, and the headline says `The reviewer says`.
   When the review ends it is the agent's again. A dialog that is only on a program's screen is mentioned in a line, with
