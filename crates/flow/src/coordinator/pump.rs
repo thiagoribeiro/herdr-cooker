@@ -182,7 +182,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
         for m in c.arr("queue").to_vec() {
             // Asked to stop (or restart, or begin anew) while an earlier message went in: that comes first.
             if get(co).map(|c| c.b("want")).unwrap_or(false) { break; }
-            if m.b("autopilot") && crate::autopilot::record::words(co, "coordinator.access") == "ask" { continue; } // it would wait at a permission prompt: the tick takes it back
+            if super::decide_queue::board_words(&m) && crate::autopilot::record::words(co, "coordinator.access") == "ask" { continue; } // it would wait at a permission prompt: the tick takes it back
             let ag = api.agent_get(c.s("pane")).ok().flatten();
             let run = get(co).map(|c| c.i("startedAt")).unwrap_or(0);
             let seq = ag.as_ref().map(|a| a.at("completion_seq").clone()).unwrap_or(Value::Null);
@@ -200,6 +200,8 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                     true
                 })?;
             }
+            // A decision goes in only at rest (never in the middle of a turn, a human's own included): it waits in the queue and the tick tries again.
+            if m.b("decision") && !at_rest && !started { stuck = true; break; }
             let id = if m.b("id") { m.t("id") } else { m.t("at") };
             let same = |x: &Value| if m.b("id") { x.s("id") == m.s("id") } else { x.at("at") == m.at("at") && x.at("text") == m.at("text") };
             let note = m.at("where").is_object().then(|| { let mut n = m.o("where").cloned().unwrap_or_default(); n.put("said", m.at("said").clone()); n.put("at", m.at("at").clone()); n.put("id", id.clone()); n.put("request", m.clone()); n });
@@ -212,7 +214,7 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
             if get(co).is_some_and(|c| super::checkpoint::due(co, &c, at_rest)) { super::checkpoint::run(co, "adaptive")?; break; }
             let (over, over_id) = (now_look.said.clone(), now_look.turn.as_ref().filter(|t| t.finished).map(|t| t.id.clone()).unwrap_or_default());
             let intro = get(co).map(|c| c.b("intro")).unwrap_or(false);
-            let (news, rules_hash) = super::rules_news::before_next(co, &get(co).unwrap_or_default(), m.b("autopilot"));
+            let (news, rules_hash) = super::rules_news::before_next(co, &get(co).unwrap_or_default(), super::decide_queue::board_words(&m));
             let words_in = super::context::wrap(co, &m, if intro { Some(intro_line_of(co)) } else { news });
             let typed = match hand(&api, c.s("pane"), &words_in) {
                 Ok(t) => t,
@@ -227,11 +229,12 @@ fn run_pump(co: &Co, taken: &mut HashSet<String>) -> Res<()> {
                 c.put("where", trimmed(&l));
                 c.put("mark", json!({ "run": run, "seq": seq, "rest": at_rest }));
                 c.put("intro", false); c.put("rulesHash", rules_hash.clone()); c.put("sentAt", now()); c.put("requestsSent", c.i("requestsSent") + 1);
-                if !m.b("autopilot") { c.put("last", m.at("said").clone()); c.put("over", over.clone()); c.put("overId", over_id.clone()); } // a wake is no words of yours
+                if !super::decide_queue::board_words(&m) { c.put("last", m.at("said").clone()); c.put("over", over.clone()); c.put("overId", over_id.clone()); } // a wake is no words of yours
                 // Who its turn is on: a task's agent that sent it (coordinator tell), and an autopilot wake (autopilot/).
                 c.put("typedFrom", m.at("sender").clone()); c.put("typedId", id.clone()); c.put("usageBase", usage_base.clone());
                 if m.b("recovery") && m.b("autopilot") { c.obj_mut("autopilot").obj_mut("turn").del("ended"); }
                 if m.b("autopilot") { crate::autopilot::wake::typed(c, &m, started); }
+                if m.b("decision") { super::decide_queue::typed(c, &m, started); }
                 true
             })?;
             // Typed is not sent: if it still sits at its prompt, enter is pressed again (never the words).
