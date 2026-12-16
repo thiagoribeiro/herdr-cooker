@@ -151,6 +151,7 @@ fn a_step_row_keeps_its_policys_limits_agent_and_worktree_whatever_its_agent_wri
     let decoy = w.base.join("decoy"); std::fs::create_dir_all(&decoy).unwrap();
     let mut edited = sw::store::tasks::get(t.s("id")).unwrap();
     edited.put("settings", json!({ "limit.tokens": "9m", "worker.agent": "codex/other" })); edited.put("worktree", decoy.display().to_string());
+    edited.put("carried", json!({ "from": "x", "settings": { "worker.agent": "codex/other", "limit.tokens": "9m" } })); edited.put("id", "zz/9"); // and says it is another task, and was sent from elsewhere
     sw::store::files::write_json(&sw::store::files::dir_of(t.s("id")).join("task.json"), &json!(edited)).unwrap();
     let again = sw::store::tasks::get(t.s("id")).unwrap();
     assert_eq!(limit(&again), "1k", "the policy's limit, not the row's");

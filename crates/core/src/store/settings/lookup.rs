@@ -49,20 +49,22 @@ pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
     let work_list = work_names();
     let mut held = |o: &Value, place: &str| { let (v, p) = read(o, place, &work_list, "is a board setting, yours only: it cannot be said here"); problems.extend(p); v };
     let mut work = vec![];
+    // A step's row: what its policy asked, whatever the row says now (its agent can write it), and neither a route nor a `carried` block it may add.
+    let pinned = task.and_then(crate::exec::mark::pinned);
     if let Some(t) = task {
         // An attempt has its task's settings, as they read now, and its own program (store/attempts.rs).
-        let mut said = if t.b("attemptOf") {
+        let said = if t.b("attemptOf") {
             let mut s = read_obj(&dir_of(t.s("attemptOf")).join("task.json")).and_then(|p| p.o("settings").cloned()).unwrap_or_default();
             for (k, v) in t.o("settings").cloned().unwrap_or_default() { s.insert(k, v); }
             Value::Object(s)
         } else { t.at("settings").clone() };
-        if let Some(p) = crate::exec::mark::pinned(t) { said = Value::Object(p); } // a step's row: what its policy asked, whatever the row says now
+        let said = pinned.clone().map(Value::Object).unwrap_or(said);
         work.push(Place::now("task", "this task", held(&said, "this task")));
         // Its route: the catalog's entry it was given, under what the task itself says (store/route.rs).
-        if let Some((values, from)) = crate::store::route::place_of(t) { work.push(Place::now("routed", from, values)); }
+        if let Some((values, from)) = crate::store::route::place_of(t).filter(|_| pinned.is_none()) { work.push(Place::now("routed", from, values)); }
     }
     // Carried with the task from another machine: that machine's "you" and its entry for the repo, already worked out.
-    if let Some(c) = task.filter(|t| t.b("carried")).map(|t| t.at("carried")) {
+    if let Some(c) = task.filter(|t| t.b("carried") && pinned.is_none()).map(|t| t.at("carried")) {
         let from = if c.s("from").is_empty() { "another machine".to_string() } else { c.s("from").to_string() };
         work.push(Place::now("carried", format!("sent from {from}"), held(c.at("settings"), "sent with this task")));
     } else {
