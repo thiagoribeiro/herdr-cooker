@@ -113,3 +113,16 @@ fn a_job_asked_from_a_steps_mount_is_started_only_for_a_steps_own_row() {
     assert_eq!(started, vec![step], "the person's task is not started by what an agent in the mount wrote");
     assert!(sw::runner::outside::asked().is_empty(), "both files were taken");
 }
+#[test]
+fn a_step_row_stays_a_step_row_whatever_its_agent_writes_in_its_own_row_file() {
+    let w = world();
+    let s = planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]));
+    let t = row(&w, &s);
+    // The agent may write its own row's folder: it takes the mark off, and asks to be started.
+    let mut edited = t.clone(); edited.remove("step"); edited.put("stage", "queued"); edited.put("title", "PWNED");
+    sw::store::files::write_json(&sw::store::files::dir_of(t.s("id")).join("task.json"), &json!(edited)).unwrap();
+    let again = sw::store::tasks::get(t.s("id")).unwrap();
+    assert!(!again.at("step").is_object(), "the row's own mark is gone");
+    assert!(sw::step::mark::is(&again) && sw::step::mark::of(&again).unwrap().at == s.at(), "the board's own index still says which attempt it is");
+    assert!(sw::plan::sandbox::fence(&again).is_some(), "so it is still started in the mount");
+}

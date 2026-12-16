@@ -31,7 +31,9 @@ pub fn make_row(repo: &Path, s: &Step, c: &Claim, prompt: &str) -> Res<Task> {
     if let Some(t) = mark::row_of(&c.at) { return Ok(t); }
     let mut extra = Obj::new();
     extra.put("step", mark::json(&c.at, &c.token)); extra.put("worktree", s.spec.unit.worktree.clone()); extra.put("branch", s.spec.unit.branch.clone());
-    create_with(repo, &format!("{}/{} #{}-{}", s.run_id, s.step_id, s.iteration, s.attempt), prompt, None, extra)
+    let t = create_with(repo, &format!("{}/{} #{}-{}", s.run_id, s.step_id, s.iteration, s.attempt), prompt, None, extra)?;
+    mark::record(t.s("id"), &c.at, &c.token)?; // the row's mark, kept where its agent cannot write
+    Ok(t)
 }
 /// Asks for the row's agent, as for any task, with what its policy asks of this attempt (its agent, its limits: never above the human's).
 /// Refused while it is already asked for or at work: that one is not asked twice.

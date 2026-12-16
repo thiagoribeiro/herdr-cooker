@@ -6,11 +6,17 @@ use crate::json::*;
 use crate::store::tasks::{list, ListOpts, Task};
 
 pub struct Mark { pub at: Ref, pub claim: String }
-/// A step's row?
-pub fn is(t: &Obj) -> bool { t.at("step").is_object() }
+/// Where the board keeps, outside the row, which attempt a row is: a step's agent can write its own row's file (its state, its closing note) but not this, so
+/// editing the row never makes a step's row a plain one, which the keeper would start with no mount. `@` is no part of a run's name: no run is called this.
+fn index(id: &str) -> std::path::PathBuf { super::ids::root().join("@rows").join(id.replace('/', "%2F")) }
+fn from(m: &Obj) -> Mark { Mark { at: Key { run: m.t("run"), step: m.t("step"), iteration: m.i("iteration") as u32 }.at(m.i("attempt") as u32), claim: m.t("claim") } }
+/// Written once, with the row (by `make_row`), before anything starts it.
+pub fn record(id: &str, r: &Ref, claim: &str) -> crate::err::Res<()> { crate::store::files::write_json_durable(&index(id), &json(r, claim)) }
+/// A step's row? By the index first (the row's own mark only where there is none: rows made before it).
+pub fn is(t: &Obj) -> bool { of(t).is_some() }
 pub fn of(t: &Obj) -> Option<Mark> {
-    let m = t.at("step").as_object()?;
-    Some(Mark { at: Key { run: m.t("run"), step: m.t("step"), iteration: m.i("iteration") as u32 }.at(m.i("attempt") as u32), claim: m.t("claim") })
+    if let Some(m) = crate::store::files::read_obj(&index(t.s("id"))) { return Some(from(&m)); }
+    t.at("step").as_object().map(from)
 }
 pub fn json(r: &Ref, claim: &str) -> Value { json!({ "run": r.key.run, "step": r.key.step, "iteration": r.key.iteration, "attempt": r.attempt, "claim": claim }) }
 /// The row made for an attempt, if there is one.
