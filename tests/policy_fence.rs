@@ -238,6 +238,11 @@ fn real_programs_an_agent_cannot_take_the_data_folder_away_to_put_its_own_where_
     // The folder that holds the records, and each folder above it, cannot be renamed or moved; so no other can be made in its place.
     assert!(!run(&format!("mv {d} {d}.moved")), "the data folder");
     let base = w.base.canonicalize().unwrap();
+    // The scope of every move below: this test's own folder, made new for it under the tests' temporary folder; its HOME, data folder and
+    // worktrees are inside it, none is the person's.
+    let tmp = std::path::PathBuf::from(std::env::var("TMPDIR").unwrap_or_else(|_| "/tmp".into())).canonicalize().unwrap();
+    assert!(base.starts_with(&tmp) && base != tmp && data.starts_with(&base), "{} {}", base.display(), data.display());
+    assert!(Path::new(&std::env::var("HOME").unwrap()).canonicalize().unwrap().starts_with(&base), "HOME is the test's own");
     for up in data.ancestors().skip(1).take_while(|a| a.starts_with(&base) || *a == base) { assert!(!run(&format!("mv {0} {0}.moved", up.display())), "{}", up.display()); }
     assert!(!run(&format!("mv {d}/policy {d}/policy.moved")) && !run(&format!("mv {d}/exec {d}/exec.moved")));
     assert!(data.exists() && data.join("policy").exists() && !Path::new(&format!("{d}.moved")).exists());
