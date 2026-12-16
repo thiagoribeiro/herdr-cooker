@@ -43,14 +43,14 @@ fn builtin() -> Place { Place::now("builtin", "built in", SETTINGS.iter().map(|s
 /// The places that count for a scope, worked out once for all the settings asked of it.
 pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
     let task = scope.task;
-    let name = task.map(repo_name_of).unwrap_or_else(|| scope.repo.clone());
+    // A step's row: what its policy asked, whatever the row says now (its agent can write it): not its repo, its route, its `carried` block nor its repo's file either.
+    let pinned = task.and_then(crate::exec::mark::pinned);
+    let name = task.map(|t| if pinned.is_some() { t.s("id").split('/').next().unwrap_or("").to_string() } else { repo_name_of(t) }).unwrap_or_else(|| scope.repo.clone());
     let repo_places = task.map(in_repo).unwrap_or(true);
     let mut problems = vec![];
     let work_list = work_names();
     let mut held = |o: &Value, place: &str| { let (v, p) = read(o, place, &work_list, "is a board setting, yours only: it cannot be said here"); problems.extend(p); v };
     let mut work = vec![];
-    // A step's row: what its policy asked, whatever the row says now (its agent can write it), and neither a route nor a `carried` block it may add.
-    let pinned = task.and_then(crate::exec::mark::pinned);
     if let Some(t) = task {
         // An attempt has its task's settings, as they read now, and its own program (store/attempts.rs).
         let said = if t.b("attemptOf") {
@@ -72,8 +72,8 @@ pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
         work.push(Place::now("you", "you", mine.you.clone()));
     }
     if let (Some(t), true) = (task, repo_places) {
-        let t = t.clone();
-        work.push(Place::later("file", "the repo's file", move || match t.o("repoFile") { Some(f) => f.clone(), None => repo_file(&folder_of(t.s("id")), None).0 }));
+        let (t, own) = (t.clone(), pinned.is_none());
+        work.push(Place::later("file", "the repo's file", move || match t.o("repoFile").filter(|_| own) { Some(f) => f.clone(), None => repo_file(&folder_of(t.s("id")), None).0 }));
     }
     work.push(builtin());
     let mut own = vec![];
