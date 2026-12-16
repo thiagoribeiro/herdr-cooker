@@ -51,7 +51,8 @@ pub fn retry(eng: &dyn Engine, run: &str, name: &str) -> Res<Value> {
             let Some(s) = latest(&Key::new(run, name, round)?)? else { crate::refuse!("step {name} has no record in round {round}: nothing to try again") };
             match s.status {
                 Status::Failed | Status::TimedOut => { let (d, at) = crate::policy::decide::apply(&s, None)?; match at { Some(a) => format!("{round}-{}", a.attempt), None => crate::refuse!("{name} is not tried again: {} {}", d.name(), d.why().unwrap_or("")) } }
-                Status::NeedsHuman | Status::Completed => format!("{round}-{}", s.attempt),
+                // the same attempt again (its wrapper replays what the record says): the n-th replay of it is its own effect
+                Status::NeedsHuman | Status::Completed => format!("{round}-{}-r{}", s.attempt, effect::count(run, &format!("retry-{name}-{round}-{}-r", s.attempt))?),
                 st => crate::refuse!("step {name} is {st:?}: a new attempt needs it failed or waiting for a person"),
             }
         }

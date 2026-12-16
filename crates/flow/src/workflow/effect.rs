@@ -35,6 +35,11 @@ fn write(run: &str, key: &str, o: &Obj) -> Res<()> { write_json_durable(&path(ru
 fn fresh(detail: &Value) -> Obj { obj(json!({ "claim": crate::util::uuid(), "owner": marker_of(std::process::id() as i64), "state": "claimed", "detail": detail, "at": crate::clock::now() })) }
 /// The receipt of an effect, if it has one.
 pub fn receipt(run: &str, key: &str) -> Res<Option<Value>> { Ok(read(run, key)?.filter(|o| o.s("state") == "done").map(|o| o.at("result").clone())) }
+/// How many effects of this run have a key that starts with `prefix`.
+pub fn count(run: &str, prefix: &str) -> Res<usize> {
+    let file = |k: &str| k.replace(':', "_");
+    Ok(std::fs::read_dir(super::dir(run)?.join("effects")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&file(prefix))).count())
+}
 /// The claim as it is: its detail, and whether the effect is done.
 pub fn state(run: &str, key: &str) -> Res<Option<(String, Value)>> { Ok(read(run, key)?.map(|o| (o.t("state"), o.at("detail").clone()))) }
 /// Changes the record only while it is still this claim.

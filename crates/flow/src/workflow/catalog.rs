@@ -7,7 +7,7 @@ use super::yaml::{Dag, Kind};
 use crate::err::Res;
 use crate::exec::hash::{of_bytes, of_value};
 use crate::json::*;
-use crate::store::files::{config_dir, load_obj, with_lock, write_json};
+use crate::store::files::{config_dir, load_obj, with_lock, write_json_durable};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,6 +102,6 @@ pub fn trust(repo: &Path, e: &Entry) -> Res<()> {
         let mut m = t.at("entries").as_object().cloned().unwrap_or_default();
         m.insert(key(repo, &e.name), json!(e.files));
         t.put("entries", Value::Object(m));
-        write_json(&trust_file(), &Value::Object(t))
+        write_json_durable(&trust_file(), &Value::Object(t))
     })
 }

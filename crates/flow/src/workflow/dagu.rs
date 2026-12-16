@@ -87,12 +87,17 @@ impl Engine for Dagu {
         self.scheduler()?;
         self.detached(&["retry", "--run-id", run, "--step", step, "--downstream", s(dag)], &folder().join("retry.log"))
     }
-    fn complete(&self, dag: &Path, run: &str, step: &str) -> Res<()> { self.scheduler()?; self.ok("human-task complete", &["human-task", "complete", "--run-id", run, "--step", step, s(dag)]) }
+    fn complete(&self, dag: &Path, run: &str, step: &str) -> Res<()> { self.scheduler()?; self.ok("human-task complete", &["human-task", "complete", "--run-id", run, "--step", step, &name_of(dag)?]) }
     fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32, feedback: &str) -> Res<()> {
         self.scheduler()?;
         let (n, fb) = (expected.to_string(), format!("feedback={feedback}"));
-        self.ok("human-task push-back", &["human-task", "push-back", "--run-id", run, "--step", step, "--expected-iteration", &n, "--input", &fb, s(dag)])
+        self.ok("human-task push-back", &["human-task", "push-back", "--run-id", run, "--step", step, "--expected-iteration", &n, "--input", &fb, &name_of(dag)?])
     }
+}
+/// The name the engine knows a rendered DAG by (its first line, `name: "…"`): the human-task commands take it, not the file.
+fn name_of(dag: &Path) -> Res<String> {
+    let text = std::fs::read_to_string(dag)?;
+    text.lines().next().and_then(|l| l.strip_prefix("name: \"")).and_then(|l| l.strip_suffix('"')).map(String::from).ok_or_else(|| crate::err::Error::new(format!("{} does not start with its name", dag.display())))
 }
 /// An engine that cannot be asked: what `status` reads when there is none, so that the state it prints is `unknown`, never a guess.
 pub struct Missing(pub String);

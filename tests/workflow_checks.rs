@@ -70,7 +70,7 @@ fn a_supervisor_that_died_leaves_a_claim_nobody_runs_again_and_a_person_allows_t
 }
 #[test]
 fn a_check_waits_for_what_it_depends_on_and_stops_for_a_run_asked_to_stop() {
-    let f = started(json!({}));
+    let _f = started(json!({}));
     assert!(check::wrapper("r1", "tests", &|| false).is_err(), "nothing it depends on is approved");
     assert!(check::wrapper("r1", "implement", &|| false).is_err(), "an agent step is not a check");
     assert!(sw::exec::begin::steps_of("r1").unwrap().is_empty());

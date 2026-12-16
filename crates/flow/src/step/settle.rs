@@ -43,11 +43,16 @@ pub fn reconcile(r: &crate::exec::ids::Ref) -> Res<record::Step> {
     let s = record::must(r)?;
     if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { return Ok(s); }
     let row = mark::row_for(r, &s);
-    let Some(t) = row else { return settle_with(r, Evidence::Nothing) };
+    let Some(t) = row else { return settle_with(r, Evidence::Nothing).or_else(|e| ended_meanwhile(r, &s, e)) };
     let t = super::window::adopt(&t).unwrap_or(t); // a pane it made and could not save its link for is found by its token
     if t.s("stage") == "todo" { let _ = super::start::queue(&t); }
     let t = get(t.s("id")).unwrap_or(t);
-    match evidence::of(&t, s.status) { Evidence::Nothing if evidence::starting(&t) => {} ev => { settle_with(r, ev)?; } } // its own start is on its way: not found, not lost
+    match evidence::of(&t, s.status) { Evidence::Nothing if evidence::starting(&t) => {} ev => { if let Err(e) = settle_with(r, ev) { ended_meanwhile(r, &s, e)?; } } } // its own start is on its way: not found, not lost
     apply(t.s("id"))?;
     record::must(r)
+}
+/// What `reconcile` found out was not its to do: the step ended by its own result while it looked (a person's `finish`, the agent's
+/// hook), which is the answer, not an error.
+fn ended_meanwhile(r: &crate::exec::ids::Ref, was: &record::Step, e: crate::err::Error) -> Res<record::Step> {
+    match record::must(r) { Ok(now) if now.status != was.status && now.status.terminal() => Ok(now), _ => Err(e) }
 }

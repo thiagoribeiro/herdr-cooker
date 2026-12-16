@@ -51,7 +51,7 @@ pub fn run_state(engine: &Result<Option<RunView>, String>, mut steps: Vec<(&str,
         "running" => "running",
         "waiting" => "waiting_human",
         "succeeded" => if steps.iter().all(|s| s.1 == "approved") { "succeeded" } else { "unknown" },
-        "failed" => if any("needs_you") { "needs_you" } else if any("changes_required") { "changes_required" } else if any("failed") { "failed" } else { "unknown" },
+        "failed" => if any("needs_you") { "needs_you" } else if any("changes_required") { "changes_required" } else { "failed" }, // also an engine that failed a step the Cooker has approved (its wrapper was cut): a replay, never success
         _ => "unknown", // aborted by something that is not the Cooker's cancel, or a status nobody mapped
     }
 }

@@ -61,8 +61,7 @@ pub fn run(run: &str, name: &str, role: &str, ask: &dyn Fn() -> Ask) -> Res<Opti
     if crate::exec::cancel::run_cancelled(run) { return Ok(None); }
     let dag = dag_of(&st)?;
     if !dag.step(name).is_some_and(|s| s.kind == Kind::Agent(role.into())) { crate::refuse!("the workflow has no agent step `{name}` of role `{role}`"); }
-    let (q, round) = { let r = round(&st, &dag)?; (request(&st, &dag, name, role, r)?, r) };
-    let _ = round;
+    let q = request(&st, &dag, name, role, round(&st, &dag)?)?;
     let (at, prompt) = (begin(&q)?, q.prompt);
     let timeout_ms = crate::policy::launch::timeout(&at, None)?.map(|ms| ms as i64);
     Ok(Some(wait(&Job { repo: std::path::Path::new(&st.repo), at, prompt, timeout_ms }, ask)?))
