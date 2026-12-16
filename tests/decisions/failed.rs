@@ -86,17 +86,14 @@ fn a_login_a_setup_the_agents_own_failure_a_missing_right_and_a_task_nobody_dele
     working(&w);
     let ids: Vec<String> = (1..=4).map(|i| w.add(&format!("T{i}"))).collect();
     for id in &ids { with_pane(id); }
-    failed(&ids[0], "start", false, 1); // in range, but `correct` is not given
-    mandate(&["--project", "proj", "--tasks", "proj/2-4", "--rights", "correct"]);
+    failed(&ids[0], "start", false, 1); // its only mandate (1 to 4) does not give `correct`
+    mandate(&["--project", "proj", "--tasks", "proj/2-4", "--rights", "correct"]); // tasks 2 to 4 have it
     failed(&ids[1], "start", true, 1); // a login
     failed(&ids[2], "setup", false, 1);
     failed(&ids[3], "agent", false, 1);
     let out = w.add("Out of range");
     with_pane(&out);
-    mandate(&["--project", "proj", "--tasks", "proj/1-4", "--rights", "correct"]);
-    failed(&out, "start", false, 1);
+    failed(&out, "start", false, 1); // no mandate names it
     beat(&w);
-    let tasks: Vec<String> = decisions(&co).iter().map(|i| i.t("task")).collect();
-    assert_eq!(tasks, vec![ids[0].clone()], "only the task the mandate gives `correct` for: {:?}", decisions(&co));
-    assert!(said(&w, &co).iter().all(|p| !p.contains(&ids[1]) && !p.contains(&ids[2]) && !p.contains(&ids[3]) && !p.contains(&out)));
+    assert!(decisions(&co).is_empty() && said(&w, &co).is_empty(), "task 1 has a mandate without `correct`, 2 to 4 are not decisions, the last is nobody's: {:?}", decisions(&co));
 }
