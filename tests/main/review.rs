@@ -5,6 +5,14 @@ macro_rules! review {
         mod exec_launch;
         mod exec_manifest;
         mod exec_records;
+        mod policy_authorize;
+        mod policy_budget;
+        mod policy_decide;
+        mod policy_fence;
+        mod policy_fence_reach;
+        mod policy_gate;
+        mod policy_seal;
+        mod policy_tools;
         mod pull_requests;
         mod pull_requests_actions_only;
         mod pull_requests_already;

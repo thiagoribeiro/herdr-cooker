@@ -40,6 +40,16 @@ fn config_home() -> PathBuf { std::env::var("XDG_CONFIG_HOME").ok().filter(|s| !
 static SHOWN: std::sync::RwLock<String> = std::sync::RwLock::new(String::new());
 /// Said by the front door's loop at each look; empty: none shown. One door to a process; a second one (a test) shares it.
 pub fn show_socket(socket: &str) { *SHOWN.write().unwrap_or_else(|e| e.into_inner()) = socket.to_string(); }
+/// Where herdr's control sockets are: its own folder (the default session's and each named session's, those there now and those made later) and
+/// any other path the program was told (`HERDR_SOCKET_PATH`, the session shown). A program that reaches one can start a pane, and so a
+/// program, outside any mount: the mount of an agent the board starts leaves none of them to reach.
+pub fn control_places() -> (PathBuf, Vec<PathBuf>) {
+    let dir = config_home().join("herdr");
+    let told = [std::env::var("HERDR_SOCKET_PATH").ok().filter(|s| !s.is_empty()), Some(current_socket())].into_iter().flatten().map(PathBuf::from);
+    let mut elsewhere: Vec<PathBuf> = told.filter(|p| !p.starts_with(&dir)).collect();
+    elsewhere.dedup();
+    (dir, elsewhere)
+}
 /// A program the page server starts that talks to herdr (a job, a herdr command) gets the shown socket in its own
 /// environment; one a caller gives its own socket sets it after this, and wins.
 pub fn hand_socket(c: &mut Command) { if let Some(s) = shown() { c.env("HERDR_SOCKET_PATH", s); } }

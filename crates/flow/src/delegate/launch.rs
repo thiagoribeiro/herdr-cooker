@@ -80,6 +80,7 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>) -> Res<&'
     let args = |hooked: bool| -> Res<Vec<String>> {
         let mut extra = if hooked { x.hook.clone() } else { vec![] };
         extra.extend(x.rules.clone());
+        extra.extend(crate::policy::launch::tools(&t, &kind)?); // a step's role: the tools its program is told to deny
         if fork { extra.push("--fork-session".into()); extra.extend(adapter::session_args(&kind, x.session.as_deref().unwrap_or(""))); }
         start::start_args(&kind, &start::StartOpts { model: model.clone(), effort: level.clone(), fast, access: who.access.clone(), resume: resume.unwrap_or("").into(), session: x.session.clone().unwrap_or_default(), extra, folder: cwd.clone() })
     };
@@ -103,6 +104,7 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>) -> Res<&'
         start_failed::tidy(&api, &pane, &start_failed::screen_of(&api, &pane));
         hooked = false; start_with(false)?;
     }
+    let argv = used.clone(); // a step's row keeps what its program was started with
     // herdr calls the program ready before it has drawn anything; text typed that early loses its enter (submit.rs).
     if !prompt.is_empty() && !blocked { let launch = std::iter::once(crate::agents::kinds::program(&kind).to_string()).chain(used).collect::<Vec<_>>().join(" "); crate::submit::settle(&api, &pane, &launch); }
     // The send time arms the pipeline: nothing older than this counts as the turn's end.
@@ -114,6 +116,7 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>) -> Res<&'
         t.put("startedAgentAt", now()); t.put("exitedAt", Value::Null); t.put("tmp", tmp.display().to_string());
         t.del("budgetStop");
         t.put("hooked", hooked); t.put("agentVersion", version.clone()); t.put("sent", Value::Null); t.put("unsent", Value::Null);
+        if crate::step::mark::is(t) { t.put("argv", json!(argv)); }
         if plan::open(t) { t.obj_mut("plan").put("mode", boxed); } // in the mount: started again after the yes (plan/build.rs)
         if t.at("failure").s("stage") == "send" { t.put("failure", Value::Null); }
         let s = session.clone().map(Value::String).unwrap_or(Value::Null);

@@ -11,7 +11,7 @@ use crate::json::*;
 use crate::step::cancel::{cancel, Cause, Settled};
 use crate::step::drive::{asked, wait, watch_signals, Job};
 use crate::step::{report, request};
-fn step_ref(a: &Args) -> Res<Ref> {
+pub(super) fn step_ref(a: &Args) -> Res<Ref> {
     let need = |k: &str| a.flags.so(k).map(String::from).ok_or_else(|| crate::err::Error::refused(format!("agent {} needs --{k}", a.pos.get(1).map(|s| s.as_str()).unwrap_or(""))));
     // A number that does not read is refused, never taken for "not given": a typo must not reach another attempt.
     let n = |k: &str| a.flags.so(k).map(|v| v.parse::<u32>().map_err(|_| crate::err::Error::refused(format!("--{k} is a whole number, not {v:?}")))).transpose();
@@ -25,8 +25,9 @@ fn run(a: &Args) -> Res<Settled> {
             let q = request::read(std::path::Path::new(file))?;
             let secs = a.flags.so("timeout").map(|v| v.parse::<i64>().map_err(|_| crate::err::Error::refused("--timeout is a number of seconds"))).transpose()?;
             let at = request::begin(&q)?;
+            let timeout_ms = crate::policy::launch::timeout(&at, secs.map(|s| s as u64 * 1000))?; // the role's ceiling: a flag lowers it, never raises
             watch_signals();
-            wait(&Job { repo: &repo, at, prompt: q.prompt, timeout_ms: secs.map(|s| s * 1000) }, &asked)
+            wait(&Job { repo: &repo, at, prompt: q.prompt, timeout_ms: timeout_ms.map(|ms| ms as i64) }, &asked)
         }
         Some("status") => Ok(Settled { step: crate::exec::record::must(&step_ref(a)?)?, needs: vec![] }),
         Some("cancel") => cancel(&step_ref(a)?, Cause::Asked),
@@ -35,6 +36,7 @@ fn run(a: &Args) -> Res<Settled> {
 }
 /// Prints the step as it ended and says how, in the exit code.
 pub fn main(a: &Args) -> i32 {
+    if a.pos.get(1).map(String::as_str) == Some("decide") { return super::agent_decide::main(a); }
     match run(a) {
         Ok(d) => { println!("{}", serde_json::to_string_pretty(&report::json(&d)).unwrap_or_default()); report::exit_code(&d.step) }
         Err(e) => { eprintln!("{}", e.msg); 2 }

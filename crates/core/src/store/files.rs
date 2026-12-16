@@ -90,6 +90,16 @@ pub fn write_json(file: &Path, value: &Value) -> Res<()> { write_value(file, val
 pub fn write_atomic(file: &Path, bytes: &[u8]) -> Res<()> { super::durable::put(file, bytes, false) }
 /// The same for state that must outlive a crash (a task, a receipt, a counter): synced before and after the rename.
 pub fn write_json_durable(file: &Path, value: &Value) -> Res<()> { write_value(file, value, true) }
+/// Written once, synced: made apart and linked in, never renamed over, so of two writers at once the first stays and the other's is dropped
+/// (read the file for what is there). `mode`: its permissions, if not the default.
+pub fn write_first(file: &Path, bytes: &[u8], mode: Option<u32>) -> Res<()> {
+    let tmp = file.with_file_name(format!(".{}.{}", file.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(), crate::util::random_hex(8)));
+    super::durable::put(&tmp, bytes, true)?;
+    if let Some(m) = mode { fs::set_permissions(&tmp, std::os::unix::fs::PermissionsExt::from_mode(m))?; }
+    let _ = fs::hard_link(&tmp, file);
+    let _ = fs::remove_file(&tmp);
+    Ok(())
+}
 fn write_value(file: &Path, value: &Value, durable: bool) -> Res<()> { super::durable::put(file, serde_json::to_string_pretty(&tidy(value.clone()))?.as_bytes(), durable) }
 
 pub fn pid_alive(pid: i64) -> bool {
