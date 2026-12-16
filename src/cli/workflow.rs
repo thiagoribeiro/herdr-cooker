@@ -48,7 +48,7 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
         "list" => { let all = catalog::list(&r); said(json!(all)) }
         "validate" => {
             let e = catalog::load(from(a)?, &r, need(a, 2, "NAME")?)?;
-            said(json!({ "name": e.name, "from": e.dag.name, "definition": e.hash(), "trusted": e.trusted(&r)?, "steps": e.dag.steps.iter().map(|s| json!({ "step": s.name, "command": crate::workflow::yaml::command_of(s), "depends": s.depends })).collect::<Vec<_>>(), "checks": e.checks }))
+            said(json!({ "name": e.name, "from": e.origin.name(), "definition": e.hash(), "trusted": e.trusted(&r)?, "steps": e.dag.steps.iter().map(|s| json!({ "step": s.name, "command": crate::workflow::yaml::command_of(s), "depends": s.depends })).collect::<Vec<_>>(), "checks": e.checks }))
         }
         "trust" => { let e = catalog::load(Origin::Repo, &r, need(a, 2, "NAME")?)?; catalog::trust(&r, &e)?; said(json!({ "name": e.name, "from": "repo", "trusted": true, "files": e.files })) }
         "start" => {

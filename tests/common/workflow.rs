@@ -49,7 +49,7 @@ impl Engine for FakeEngine {
     fn stop(&self, _: &Path, run: &str) -> sw::err::Res<()> { self.ask(format!("stop:{run}"))?; if let Some(r) = self.runs.borrow_mut().get_mut(run) { r.status = "aborted".into(); } Ok(()) }
     fn retry(&self, _: &Path, run: &str, step: &str) -> sw::err::Res<()> { self.ask(format!("retry:{step}"))?; self.says(run, "running", &[]); Ok(()) }
     fn complete(&self, _: &Path, _run: &str, step: &str) -> sw::err::Res<()> { self.ask(format!("complete:{step}")) }
-    fn push_back(&self, _: &Path, run: &str, step: &str, expected: u32, _: &str) -> sw::err::Res<()> {
+    fn push_back(&self, _: &Path, run: &str, step: &str, expected: u32) -> sw::err::Res<()> {
         if expected != self.pushbacks.get() { sw::fail!("is at push-back iteration {}, not {expected}", self.pushbacks.get()); }
         self.ask(format!("push_back:{step}:{expected}"))?; self.pushbacks.set(expected + 1); self.says(run, "running", &[]); Ok(())
     }

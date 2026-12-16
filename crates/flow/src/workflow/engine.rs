@@ -20,5 +20,5 @@ pub trait Engine {
     fn retry(&self, dag: &Path, run: &str, step: &str) -> Res<()>;
     fn complete(&self, dag: &Path, run: &str, step: &str) -> Res<()>;
     /// Back to the step the human step rewinds to; refused unless the run is at push-back iteration `expected`.
-    fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32, feedback: &str) -> Res<()>;
+    fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32) -> Res<()>;
 }

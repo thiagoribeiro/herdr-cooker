@@ -88,10 +88,10 @@ impl Engine for Dagu {
         self.detached(&["retry", "--run-id", run, "--step", step, "--downstream", s(dag)], &folder().join("retry.log"))
     }
     fn complete(&self, dag: &Path, run: &str, step: &str) -> Res<()> { self.scheduler()?; self.ok("human-task complete", &["human-task", "complete", "--run-id", run, "--step", step, &name_of(dag)?]) }
-    fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32, feedback: &str) -> Res<()> {
+    fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32) -> Res<()> {
         self.scheduler()?;
-        let (n, fb) = (expected.to_string(), format!("feedback={feedback}"));
-        self.ok("human-task push-back", &["human-task", "push-back", "--run-id", run, "--step", step, "--expected-iteration", &n, "--input", &fb, &name_of(dag)?])
+        let n = expected.to_string();
+        self.ok("human-task push-back", &["human-task", "push-back", "--run-id", run, "--step", step, "--expected-iteration", &n, &name_of(dag)?])
     }
 }
 /// The name the engine knows a rendered DAG by (its first line, `name: "…"`): the human-task commands take it, not the file.
@@ -107,7 +107,7 @@ impl Engine for Missing {
     fn stop(&self, _: &Path, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
     fn retry(&self, _: &Path, _: &str, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
     fn complete(&self, _: &Path, _: &str, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
-    fn push_back(&self, _: &Path, _: &str, _: &str, _: u32, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+    fn push_back(&self, _: &Path, _: &str, _: &str, _: u32) -> Res<()> { crate::fail!("{}", self.0) }
 }
 thread_local! { static FAKE: std::cell::RefCell<Option<std::rc::Rc<dyn Engine>>> = const { std::cell::RefCell::new(None) }; }
 /// A test's engine: the one `engine` hands out on this thread until it is taken off.
@@ -119,7 +119,7 @@ impl Engine for Shared {
     fn stop(&self, d: &Path, r: &str) -> Res<()> { self.0.stop(d, r) }
     fn retry(&self, d: &Path, r: &str, s: &str) -> Res<()> { self.0.retry(d, r, s) }
     fn complete(&self, d: &Path, r: &str, s: &str) -> Res<()> { self.0.complete(d, r, s) }
-    fn push_back(&self, d: &Path, r: &str, s: &str, n: u32, f: &str) -> Res<()> { self.0.push_back(d, r, s, n, f) }
+    fn push_back(&self, d: &Path, r: &str, s: &str, n: u32) -> Res<()> { self.0.push_back(d, r, s, n) }
 }
 /// The engine to use: a test's, else the pinned Dagu (or why there is none).
 pub fn engine() -> Res<Box<dyn Engine>> { match FAKE.with(|f| f.borrow().clone()) { Some(e) => Ok(Box::new(Shared(e))), None => Ok(Box::new(Dagu::new()?)) } }

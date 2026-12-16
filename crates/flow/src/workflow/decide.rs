@@ -82,7 +82,7 @@ pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path) -> Res
     let (entry, _) = rounds::keep_feedback(run, round + 1, &bytes)?;
     crate::policy::decide::next_round(&first, root, &[entry.clone()], Some(pb + 1))?;
     // the engine's own guard (`--expected-iteration`) is what makes asking again safe: the same push-back is refused as already made
-    once(run, &format!("pushback-{}", round + 1), &json!({}), || match eng.push_back(&dagfile, run, human(&dag), pb as u32, &entry.sha) {
+    once(run, &format!("pushback-{}", round + 1), &json!({}), || match eng.push_back(&dagfile, run, human(&dag), pb as u32) {
         Ok(()) => Eff::Done(json!(true)), Err(e) if e.msg.contains("push-back iteration") => Eff::Done(json!("already")), Err(e) => Eff::NotDone(e.msg) }, |_| Recon::NotHappened)?.done()?;
     project(&st, &dag, eng)
 }

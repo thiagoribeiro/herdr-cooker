@@ -75,6 +75,7 @@ macro_rules! review {
         mod workflow_checks;
         mod workflow_control;
         mod workflow_decide;
+        mod workflow_engine;
         mod workflow_start;
         mod workflow_step;
         mod workflow_yaml;
