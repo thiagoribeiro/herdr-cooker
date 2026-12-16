@@ -12,6 +12,11 @@ fn index(id: &str) -> std::path::PathBuf { super::ids::root().join("@rows").join
 fn from(m: &Obj) -> Mark { Mark { at: Key { run: m.t("run"), step: m.t("step"), iteration: m.i("iteration") as u32 }.at(m.i("attempt") as u32), claim: m.t("claim") } }
 /// Written once, with the row (by `make_row`), before anything starts it.
 pub fn record(id: &str, r: &Ref, claim: &str) -> crate::err::Res<()> { crate::store::files::write_json_durable(&index(id), &json(r, claim)) }
+/// The index of a row that has none (a write that failed, or was cut off by a crash, between the row and its index): made from the row's own mark, which
+/// holds until its agent runs. Asked before a row is queued, wherever that is (a launch, a recovery), so no agent ever starts on a row without one.
+pub fn ensure(t: &Obj) -> crate::err::Res<()> {
+    match (index(t.s("id")).exists(), t.at("step").as_object()) { (false, Some(m)) => crate::store::files::write_json_durable(&index(t.s("id")), &json(&from(m).at, &from(m).claim)), _ => Ok(()) }
+}
 /// A step's row? By the index first (the row's own mark only where there is none: rows made before it).
 pub fn is(t: &Obj) -> bool { of(t).is_some() }
 pub fn of(t: &Obj) -> Option<Mark> {

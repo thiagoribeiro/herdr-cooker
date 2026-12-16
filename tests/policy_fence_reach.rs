@@ -30,7 +30,7 @@ fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_th
 fn a_step_agent_started_in_the_mount_is_named_to_herdr_so_that_the_board_finds_it_and_herdrs_control_sockets_are_not_in_its_mount() {
     let w = world();
     let cfg = w.base.join("cfg"); std::fs::create_dir_all(cfg.join("herdr")).unwrap();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap"), ("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &w.base.join("elsewhere.sock").display().to_string())]);
+    let _e = scoped_env(&w, &[("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &w.base.join("elsewhere.sock").display().to_string())]);
     let u = unit(&w, "u1");
     let s = planned_under(&policy(&[]), "r", spec_of(&u, "plain", true, vec![], &["out.md"]));
     claude_is("2.1.348");
@@ -54,7 +54,7 @@ fn real_programs_an_agent_in_the_mount_cannot_connect_to_herdr_and_so_cannot_sta
     let paths = [cfg.join("herdr/herdr.sock"), cfg.join("herdr/sessions/named/herdr.sock"), told.join("herdr.sock")];
     let _alive: Vec<UnixListener> = paths.iter().map(|p| UnixListener::bind(p).unwrap()).collect();
     let control = UnixListener::bind(plain.join("other.sock")).unwrap();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap"), ("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &paths[2].display().to_string())]);
+    let _e = scoped_env(&w, &[("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &paths[2].display().to_string())]);
     let f = step_fence(&w);
     let words = Tool::Bwrap.wrap(&f);
     let connect = "import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1])";
@@ -124,14 +124,17 @@ fn a_step_row_stays_a_step_row_whatever_its_agent_writes_in_its_own_row_file() {
     assert!(sw::plan::sandbox::fence(&again).is_some(), "so it is still started in the mount");
 }
 #[test]
-fn a_row_whose_index_was_not_written_gets_it_when_the_launch_is_asked_again() {
+fn a_row_whose_index_was_not_written_gets_it_before_the_launch_or_its_recovery_queues_it() {
     let w = world();
     let s = planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]));
     let c = sw::exec::launch::claim_launch(&s.at()).unwrap();
     let t = sw::step::start::make_row(&w.root, &s, &c, "go").unwrap();
     let index = sw::exec::ids::root().join("@rows").join(t.s("id").replace('/', "%2F"));
-    std::fs::remove_file(&index).unwrap(); // a write that failed, or was cut off
-    let again = sw::step::start::make_row(&w.root, &s, &c, "go").unwrap();
-    assert_eq!(again.s("id"), t.s("id"), "no second row");
-    assert!(index.exists(), "the retry makes it");
+    std::fs::remove_file(&index).unwrap(); // a write that failed, or was cut off by a crash: the step stays `launching`
+    sw::step::settle::reconcile(&s.at()).unwrap(); // what recovers it
+    assert!(index.exists(), "the recovery queued the row only after its index was made");
+    // Whatever its agent then writes in the row, it is a step's row.
+    let mut edited = sw::store::tasks::get(t.s("id")).unwrap(); edited.remove("step"); edited.put("stage", "queued");
+    sw::store::files::write_json(&sw::store::files::dir_of(t.s("id")).join("task.json"), &json!(edited)).unwrap();
+    assert!(sw::plan::sandbox::fence(&sw::store::tasks::get(t.s("id")).unwrap()).is_some());
 }

@@ -28,8 +28,7 @@ pub fn prepared(repo: &Path, u: &Unit) -> Res<()> {
 }
 /// The row of a launch, made with its mark in the same write (or the one made already: asking again makes no second).
 pub fn make_row(repo: &Path, s: &Step, c: &Claim, prompt: &str) -> Res<Task> {
-    // A row made before is found by its own mark (its agent has not started: the row is queued only after this returns), and its index is made now if a write failed or was cut off.
-    if let Some(t) = mark::row_of(&c.at) { mark::record(t.s("id"), &c.at, &c.token)?; return Ok(t); }
+    if let Some(t) = mark::row_of(&c.at) { return Ok(t); }
     let mut extra = Obj::new();
     extra.put("step", mark::json(&c.at, &c.token)); extra.put("worktree", s.spec.unit.worktree.clone()); extra.put("branch", s.spec.unit.branch.clone());
     let t = create_with(repo, &format!("{}/{} #{}-{}", s.run_id, s.step_id, s.iteration, s.attempt), prompt, None, extra)?;
@@ -39,6 +38,7 @@ pub fn make_row(repo: &Path, s: &Step, c: &Claim, prompt: &str) -> Res<Task> {
 /// Asks for the row's agent, as for any task, with what its policy asks of this attempt (its agent, its limits: never above the human's).
 /// Refused while it is already asked for or at work: that one is not asked twice.
 pub fn queue(t: &Task) -> Res<Task> {
+    mark::ensure(t)?; // a row is never queued without its index (a launch, or the recovery of one a crash cut short)
     let mut asked = own();
     if let Some(m) = mark::of(t) { asked.extend(crate::policy::launch::settings(t.s("repo"), &record::must(&m.at)?)?); }
     delegate(t.s("id"), asked)

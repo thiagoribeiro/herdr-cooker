@@ -24,23 +24,22 @@ fn run(w: &World, s: &Step, outcome: &str, outs: &[(&str, &str)], extra: &[(&str
     (now(&s.at()), t)
 }
 /// A world, its unit with a test and a source committed, and the first step approved.
-fn approved() -> (World, Scoped, sw::exec::record::Unit, String, Step) {
+fn approved() -> (World, sw::exec::record::Unit, String, Step) {
     let w = world();
-    let env = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = unit(&w, "u1");
     put(&u, "tests/t.txt", "ok\n"); put(&u, "src/a.txt", "one\n"); commit(&u, "base");
     let h = policy(&["tests"]);
     let a = planned_under(&h, "a", spec_of(&u, "impl", true, vec![], &["out.md"]));
     let (a, t) = run(&w, &a, "approved", &[("out.md", "# out\n")], &[]);
     assert_eq!((a.status, t.s("stage")), (Status::Completed, "done"), "{}", t.s("msg"));
-    (w, env, u, h, a)
+    (w, u, h, a)
 }
 fn next_of(u: &sw::exec::record::Unit, h: &str, a: &Step) -> Step { planned_under(h, "b", spec_of(u, "next", true, a.outputs.clone(), &["done.md"])) }
 fn refused_start(w: &World, s: &Step) -> String { sw::step::start::start(&w.root, &s.at(), "go").unwrap_err().msg }
 
 #[test]
 fn an_approved_step_is_sealed_and_its_successor_starts_and_ends_approved_too() {
-    let (w, _e, u, h, a) = approved();
+    let (w, u, h, a) = approved();
     assert!(gate::check(&a).is_ok() && sw::exec::seal::approval_of(&a.at()).unwrap().is_some());
     let b = next_of(&u, &h, &a);
     let (b, t) = run(&w, &b, "approved", &[("done.md", "done\n")], &[]);
@@ -106,7 +105,7 @@ fn a_role_that_does_not_write_leaves_the_unit_as_it_found_it_or_its_step_is_held
 }
 #[test]
 fn a_unit_edited_after_the_approval_closes_the_gate_for_the_successor_and_opens_again_when_put_back() {
-    let (w, _e, u, h, a) = approved();
+    let (w, u, h, a) = approved();
     let b = next_of(&u, &h, &a);
     let src = std::path::Path::new(&u.worktree).join("src/a.txt");
     std::fs::write(&src, "edited once\n").unwrap();
@@ -132,7 +131,7 @@ fn a_second_edit_of_a_file_already_dirty_has_the_same_status_and_is_another_unit
 }
 #[test]
 fn an_output_replaced_a_protected_file_edited_or_a_commit_after_the_approval_closes_it_with_the_reason() {
-    let (_w, _e, u, _h, a) = approved();
+    let (_w, u, _h, a) = approved();
     let tree = std::path::Path::new(&u.worktree);
     // The published output is replaced on disk.
     let kept = a.at().artifacts().join(a.outputs[0].sha.strip_prefix("sha256:").unwrap());
@@ -150,7 +149,7 @@ fn an_output_replaced_a_protected_file_edited_or_a_commit_after_the_approval_clo
 }
 #[test]
 fn a_manual_commit_after_the_approval_is_seen_as_a_change_of_the_unit() {
-    let (w, _e, u, h, a) = approved();
+    let (w, u, h, a) = approved();
     put(&u, "src/a.txt", "by hand\n");
     commit(&u, "by hand");
     // What follows an approved step says so too: not proceed, for an engine that would then meet the refusal.
@@ -161,7 +160,7 @@ fn a_manual_commit_after_the_approval_is_seen_as_a_change_of_the_unit() {
 }
 #[test]
 fn a_chain_of_approved_steps_on_one_unit_is_read_once_by_the_gate_not_once_per_step() {
-    let (w, _e, u, h, a) = approved();
+    let (w, u, h, a) = approved();
     let b = next_of(&u, &h, &a);
     let (b, t) = run(&w, &b, "approved", &[("done.md", "# done\n")], &[]);
     assert_eq!(b.status, Status::Completed, "{}", t.s("msg"));
