@@ -18,7 +18,8 @@ pub static KINDS: &[Kind] = &[
         // An allow list of named built-in tools (`--tools`: what a class is, kept while the class is allowed, so a tool the program
         // adds later, and its subagent tool, are not there), and MCP servers off: the program's own flags (checked by `real_programs_tools`).
         tools: &[("read", "--tools", "Read,Grep,Glob"), ("edit", "--tools", "Edit,Write,NotebookEdit"), ("shell", "--tools", "Bash"), ("web", "--tools", "WebFetch,WebSearch"), ("mcp", "--strict-mcp-config", "")],
-        checked: "everything the board does, on 2.1.296 to 2.1.300", ..BASE },
+        tools_since: "2.1.348",
+        checked: "everything the board does, on 2.1.296 to 2.1.300; the tools of a role (`--tools`, `--strict-mcp-config`) on 2.1.348", ..BASE },
     // --no-daemon: a shared Codex background server of another version shows a restart dialog that herdr reads as
     // idle, so a prompt would be typed into it. Each agent runs on its own instead. Codex before 0.156.0 has no shared
     // server and no such flag (HP-11).

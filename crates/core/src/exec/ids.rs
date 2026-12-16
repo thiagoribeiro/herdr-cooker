@@ -20,7 +20,9 @@ impl Key {
     pub fn new(run: &str, step: &str, iteration: u32) -> Res<Key> { check("run id", run)?; check("step id", step)?; Ok(Key { run: run.into(), step: step.into(), iteration }) }
     pub fn at(&self, attempt: u32) -> Ref { Ref { key: self.clone(), attempt } }
 }
-pub fn run_dir(run: &str) -> PathBuf { data_dir().join("exec").join(run) }
+/// The folder of every run's records: the board's own (no step's agent writes it).
+pub fn root() -> PathBuf { data_dir().join("exec") }
+pub fn run_dir(run: &str) -> PathBuf { root().join(run) }
 impl Ref {
     pub fn dir(&self) -> PathBuf { run_dir(&self.key.run).join(&self.key.step).join(format!("{}-{}", self.key.iteration, self.attempt)) }
     pub fn file(&self) -> PathBuf { self.dir().join("step.json") }

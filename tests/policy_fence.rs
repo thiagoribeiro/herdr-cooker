@@ -68,8 +68,10 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
     let fp = sw::plan::sandbox::fence(&row(&w, &p)).unwrap();
     let up = Path::new(&unit(&w, "up").worktree).canonicalize().unwrap();
     let (dir, hash) = (sw::exec::policy::dir(), hash.display().to_string());
-    for (who, f, t) in [("a reader", &f, &tree), ("a writer with nothing protected", &fp, &up)] {
-        for (what, script) in [("a new record", format!("echo '{{}}' > {}/{forged}", dir.display())), ("an edit of the record", format!("echo '{{}}' > {hash}")), ("its removal", format!("rm {hash}")), ("the key", format!("echo x > {}/.key", dir.display()))] {
+    // Nor the runs' records: a baseline or an approval is what a gate reads, so an agent that wrote one would approve its own commit.
+    let at = |s: &sw::exec::record::Step, n: &str| s.at().dir().join(n).display().to_string();
+    for (who, f, t, s) in [("a reader", &f, &tree, &s), ("a writer with nothing protected", &fp, &up, &p)] {
+        for (what, script) in [("a baseline", format!("echo '{{}}' > {}", at(s, "baseline.json"))), ("an approval", format!("echo '{{}}' > {}", at(s, "approval.json"))), ("the record of the step", format!("echo '{{}}' > {}", at(s, "step.json"))), ("a record of a run", format!("mkdir {}/r9", sw::exec::ids::root().display())),("a new record", format!("echo '{{}}' > {}/{forged}", dir.display())), ("an edit of the record", format!("echo '{{}}' > {hash}")), ("its removal", format!("rm {hash}")), ("the key", format!("echo x > {}/.key", dir.display()))] {
             assert!(!in_mount(f, t, &script), "{who}: {what} must be refused");
         }
     }

@@ -19,7 +19,7 @@ A policy is one JSON file, hashed (`sha256:…`, canonical). `schema_version` 1,
 reads the record again and checks the content against its name and the seal against the secret, so a file written straight into the folder, a copied
 seal, an edit (a revoke undone, a date moved, another policy) is refused with its reason, before a run, a step or a launch exists under it. `policy revoke HASH`
 stops anything new under it (what runs goes on); `policy list|show` read. An agent, a reviewer or an autopilot turn cannot run the writing ones
-(`autopilot/allow.rs`), and **every step's agent runs with the folder read-only** (the OS mount below, for every role: a step needs a mount to start),
+(`autopilot/allow.rs`), and **every step's agent runs with that folder and the runs' records (`<data>/exec`: each attempt's baseline and approval) read-only** (the OS mount below, for every role: a step needs a mount to start),
 so it cannot write, edit or remove a record or the secret. A request names its policy by `refs.policy_hash` alone and brings no content;
 the hash is in the run's own, so a run keeps its policy for life. *Limit, said plainly:* the board cannot fence a program it did not start. A manual task's agent, or any program the person runs as themselves, is the same OS user:
 it could read the secret and seal a record of its own. That is outside what this layer can stop (it is the human's own account); what it can stop is every
@@ -31,12 +31,12 @@ agent the board starts for a step, and a file or an edit that was not made by th
 - `tools`: `read`, `edit`, `shell`, `web`, `mcp`, each true unless set false. The program is told with **its own arguments**, from one table
   (`Kind.tools`, `agents/tools.rs`). Claude has an **allow list** (`--tools`: the tools of the classes kept, nothing else) and `--strict-mcp-config`:
   a tool the program adds later and its subagent tool are not on the list. The opt-in `real_programs_claude_keeps_…` run proves it on the real program
-  (the tools it lists at start-up, and a file made or not by the shell, the editor and a subagent asked for). A class a program has no argument for
+  (the tools it lists at start-up, and a file made or not by the shell, the editor and a subagent asked for). Claude's arguments are proved from 2.1.348 (`Kind.tools_since`): an older one does not run a role that denies a class. A class a program has no argument for
   (Codex, every other program) **blocks the role on it**: the step is not started. Refused when the policy is read, as they cannot be enforced:
   `shell` allowed with `web` denied (cutting a shell's network would cut the agent's own API), `read` denied with `shell` allowed (the shell reads every
   file), and any class denied with `mcp` allowed (an MCP server brings tools of every class).
 - **Edits are the OS's** (`edit` is also checked by the fence, whatever the flag): a role that does not write runs where the unit's worktree, its git folder and the
-  common git folder (refs, objects, config) are read-only, but its own attempt folder; a role that writes has only the `protected` paths read-only. Every step also has the authorizations folder read-only. The mount is the plan's
+  common git folder (refs, objects, config) are read-only, but its own attempt folder; a role that writes has only the `protected` paths read-only. Every step also has the board's records (authorizations, baselines, approvals) read-only: an agent that commits cannot rewrite the baseline that says `HEAD` moved. The mount is the plan's
   (bubblewrap, `sandbox-exec` on macOS). Where it cannot be made the step is not started; a protected path with a link along it, or a policy that cannot be read, fences the
   whole worktree. A folder outside the tree, or words in the prompt, are no barrier.
 

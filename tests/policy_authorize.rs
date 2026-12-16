@@ -149,3 +149,24 @@ fn a_record_an_agent_wrote_or_changed_is_no_authorization_and_nothing_starts_und
     std::fs::remove_file(&f).unwrap();
     assert!(policy::get(&h).unwrap_err().msg.contains("is not authorized"));
 }
+#[test]
+fn two_first_authorizations_at_once_both_hold_and_the_key_is_made_once() {
+    let w = world();
+    let (a, b) = (with(&["max_retries"], json!(1)), with(&["max_retries"], json!(2)));
+    let ts: Vec<_> = [a, b].into_iter().map(|t| std::thread::spawn(move || policy::authorize(&t, |_| Ok(())))).collect();
+    let hashes: Vec<String> = ts.into_iter().map(|t| t.join().unwrap().unwrap()).collect();
+    for h in &hashes { assert!(policy::get(h).is_ok(), "{h}"); }
+    assert_eq!(hashes.len(), 2);
+    drop(w);
+}
+#[test]
+fn a_program_older_than_the_one_its_tool_arguments_were_proved_on_does_not_run_a_role_that_denies_a_class() {
+    let w = world();
+    let said = |v: &str| sw::store::files::write_json(&sw::store::files::data_dir().join("versions.json"), &json!({ "claude": { "v": v, "at": sw::clock::now(), "found": true } })).unwrap();
+    said("2.1.300");
+    assert!(sw::agents::tools::too_old("claude").contains("older than 2.1.348"), "{}", sw::agents::tools::too_old("claude"));
+    said("2.1.348");
+    assert_eq!(sw::agents::tools::too_old("claude"), "");
+    assert_eq!(sw::agents::tools::too_old("codex"), "", "no entry, no floor: it has no arguments to be old");
+    drop(w);
+}

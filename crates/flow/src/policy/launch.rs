@@ -34,6 +34,8 @@ pub fn settings(repo: &str, s: &Step) -> Res<Vec<(String, Value)>> {
 fn deny(role: &Role, kind: &str) -> Res<Vec<String>> {
     let denied = role.tools.denied();
     if denied.is_empty() { return Ok(vec![]); }
+    let old = crate::agents::tools::too_old(kind);
+    if !old.is_empty() { return Err(Error::refused(old)); }
     crate::agents::tools::deny_args(kind, &denied).map_err(Error::refused)
 }
 /// Everything checked before the claim; the baseline taken and the attempt's folder made (the same again changes nothing).
