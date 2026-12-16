@@ -77,9 +77,14 @@ pub fn asked<'a>(w: &'a World, run: &'a str, policy: &'a str, intent: &'a Path) 
 }
 /// A started run `r1` of `tdd`: the engine, the policy and the run's snapshot.
 pub struct Wf { pub w: World, pub eng: Rc<FakeEngine>, pub policy: String, pub run: String }
-pub fn started(extra: Value) -> Wf {
+pub fn started(extra: Value) -> Wf { started_checks(extra, r#"{"tests":["sh","-c","exit 0"]}"#) }
+/// The same, with the workflow's `checks.json` as given (`@DATA@` is this world's own data folder, never the board's).
+pub fn started_checks(extra: Value, checks: &str) -> Wf {
     let w = world();
+    let data = sw::store::files::data_dir();
+    assert!(data.starts_with(&w.base), "{data:?} is not this world's");
     catalog(DAG);
+    std::fs::write(sw::workflow::catalog::folder(sw::workflow::catalog::Origin::Global, Path::new("")).join("tdd/checks.json"), checks.replace("@DATA@", &data.display().to_string())).unwrap();
     let eng = FakeEngine::new();
     sw::workflow::dagu::set_fake(Some(eng.clone()));
     let policy = policy(extra);
