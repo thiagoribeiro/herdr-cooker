@@ -76,7 +76,7 @@ pub fn end(pids: &[i32]) -> Vec<i32> {
 /// is another process now counts as ended.
 pub fn end_seen(seen: &[(i32, Option<String>)]) -> Vec<i32> {
     let mark = |(p, s): &(i32, Option<String>)| serde_json::json!({ "pid": p, "start": s });
-    let gone = |m: &(i32, Option<String>)| ended(m.0) || !crate::store::procid::marker_alive(&mark(m));
+    let gone = |m: &(i32, Option<String>)| !crate::herdr::procs::named_running(&mark(m));
     for sig in [libc::SIGTERM, libc::SIGKILL] {
         let left: Vec<_> = seen.iter().filter(|m| !gone(m)).collect();
         if left.is_empty() { break; }

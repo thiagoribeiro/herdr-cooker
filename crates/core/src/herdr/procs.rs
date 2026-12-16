@@ -44,6 +44,12 @@ pub fn running(pid: i64) -> bool {
     use crate::store::procid::{inspect, Seen};
     match inspect(pid) { Seen::Info(i) => !i.zombie, Seen::Denied => true, Seen::None => false }
 }
+/// Does the process `{pid, start}` names still run? A pid that is another process now (another start) is not it.
+pub fn named_running(m: &serde_json::Value) -> bool {
+    let pid = m.get("pid").and_then(|p| p.as_i64()).unwrap_or(0);
+    if let Some(a) = super::cli::fake().and_then(|f| f.alive(pid)) { return a; }
+    crate::store::procid::marker_alive(m) && running(pid)
+}
 /// A variable of the environment a process started with (Linux: `/proc/<pid>/environ`, this user's own processes only).
 /// `Some(None)`: read, not there. `None`: it cannot be read here.
 pub fn environ(pid: i64, key: &str) -> Option<Option<String>> {
