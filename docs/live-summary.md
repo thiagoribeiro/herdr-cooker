@@ -1,10 +1,11 @@
 # The live summary and the timeline
 
-While a task works, its panel (`Alt+T`, and the web board's) shows two parts above what the agent said:
+A task's panel (`Alt+T`, and the web board's) shows two parts above what the agent said, made while it works and
+kept once it is done:
 
 - **Summary**: a few sentences on where the task stands, made by the summary helper (`summary.agent`, Claude Haiku by
   default), with its age. When the last try failed, the summary before it stays, marked `stale:` with why.
-- **Timeline**: what happened, newest last, each with its age: the turns, who started them (the board, or you typing
+- **Timeline**: what happened, newest last, each with its age (a turn you typed at when you typed it): the turns, who started them (the board, or you typing
   straight into the agent's box), commits, checks, reviews, hand-overs, a plan approved, a question for you, errors.
   It is read from the board's journal ([metrics.md](metrics.md)), so with `board.journal` off it says so and is empty.
 
@@ -16,8 +17,9 @@ a task, one task at a time across the machine, and only for a task under way. `s
 `summary.agent none`, turns it off.
 
 Each call is given the summary before it and only what is new since, each source read from where the last call
-stopped (the steps, what the agent said, the words typed into its box, the turns handled, the reviews): about 20
-items and 12,000 characters at most, the newest kept. Nothing new and a summary there: no call.
+stopped (the steps, what the agent said, the words typed into its box, the turns handled, the reviews, the stage):
+about 20 items and 12,000 characters at most, the newest kept. Nothing new and a summary there: no call, and the
+summary keeps its age. A summary helper this machine refuses (`allow.agents`) starts no summary job at all.
 
 A call that fails (the helper ends with an error, or answers what cannot be read) waits twice as long each time:
 10 minutes, then 20, 40, at most an hour more than `summary.live`. A call that works starts the waits over.

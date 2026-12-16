@@ -155,7 +155,7 @@ fn enter_goes_into_a_tasks_agent_the_chats_head_line_at_every_width_and_a_narrow
     {
         let mut n = open(&w.root, 40); n.s.all_done = true; n.s.sel = t.clone(); n.load(); n.screen(70); n.press(&["space"]);
         assert!(n.s.reply && !n.s.full); n.press(&["alt+t"]);
-        assert!(has(&n.screen(70).join("\n"), &format!(r"\n╭─ [^\n]*PRJ-1  · Agent ─*╮\n(?:│ +│\n)?│ +❯ Send message to the agent +│\n(?:│ +│\n)?╰─+╯\n[ ▌] {} open this task's agent · esc back to the list *$", regex::escape(&key_name("open")))), "{}", n.screen(70).join("\n"));
+        assert!(has(&n.screen(70).join("\n"), &format!(r"\n╭─ [^\n]*PRJ-1  · Agent ─*╮\n(?:│ +│\n)?│ +❯ Send message to the agent +│\n(?:│ +│\n)?╰─+╯\n[ ▌] {} open this task's agent · [^\n]+$", regex::escape(&key_name("open")))), "{}", n.screen(70).join("\n")); // then back, or a scroll when the task is longer than the window
         assert!(!has(&n.screen(90).join("\n"), &chat_key), "the chat's key is not offered where the chat is folded");
         assert!(has(&n.screen(70).join("\n"), r"The agent said ─+ *\n Done\."));
         n.press(&["alt+c"]); assert!(has(&n.screen(70).join("\n"), r"The agent said ─+ *\n Done\."));
