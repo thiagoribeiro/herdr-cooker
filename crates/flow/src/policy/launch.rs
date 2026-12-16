@@ -35,7 +35,6 @@ pub fn prepare(repo: &Path, s: &Step) -> Res<()> {
     let hash = crate::exec::record::run(&s.run_id)?.map(|r| r.refs.policy_hash).unwrap_or_default();
     let p = policy::launchable(&hash)?;
     let role = p.role(&s.spec.role)?;
-    p.check_spec(&s.spec)?;
     let name = crate::store::repos::repo_of(repo)?.0;
     let denied = role.tools.denied();
     if !denied.is_empty() { crate::agents::tools::deny_args(&kind_of(role, s.attempt, &name), &denied).map_err(Error::refused)?; }

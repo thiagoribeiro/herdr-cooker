@@ -81,6 +81,7 @@ impl Policy {
     }
 }
 /// A policy as the human left it.
+#[derive(Debug)]
 pub struct Authorized { pub policy: Policy, pub revoked: bool }
 fn file(hash: &str) -> Res<PathBuf> { Ok(data_dir().join("policy").join(format!("{}.json", hex_of(hash)?))) }
 /// The policy of this hash, if the human authorized it (revoked or not). Another content under its name is an error.

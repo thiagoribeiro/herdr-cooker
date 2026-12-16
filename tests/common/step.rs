@@ -1,6 +1,6 @@
 //! What the step tests share: a prepared unit (a worktree of the world's repo on its own branch), a planned step on it, the
 //! scripted agent's answer for an attempt (its result and outputs, written where the rules say), and a step started.
-use super::exec::{key, refs};
+use super::exec::refs;
 use super::{git, World};
 use serde_json::{json, Value};
 use sw::json::*;
@@ -53,3 +53,20 @@ pub fn status_at_each_wait(w: &World, pane: &str, status: &str) {
     let (fake, pane, status) = (w.fake.clone(), pane.to_string(), status.to_string());
     sw::clock::meanwhile(move || { let mut st = fake.st.borrow_mut(); for p in st["panes"].as_array_mut().unwrap() { if p.s("pane_id") == pane && p.at("agent").is_object() { p["agent"]["status"] = json!(status); } } });
 }
+
+// What the policy tests share: a policy the human authorized (by its hash), a step planned under it, and a file of the unit's tree.
+/// The hash of `policy`, authorized as `policy authorize` would.
+pub fn authorized(policy: Value) -> String { super::exec::authorize(&policy.to_string()) }
+/// Step `name` of run `r1` under the policy `hash`, planned (attempt 1).
+pub fn planned_under(hash: &str, name: &str, s: Spec) -> Step { planned_in("r1", hash, name, s) }
+pub fn planned_in(run: &str, hash: &str, name: &str, s: Spec) -> Step { create_run(run, super::exec::refs_with(hash)).unwrap(); begin_step(&sw::exec::ids::Key::new(run, name, 0).unwrap(), s).unwrap() }
+/// A file of the unit's worktree, written (its folders made).
+pub fn put(u: &Unit, rel: &str, body: &str) {
+    let f = std::path::Path::new(&u.worktree).join(rel);
+    std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+    std::fs::write(f, body).unwrap();
+}
+/// Everything in the unit's worktree committed (what a person leaves before a run).
+pub fn commit(u: &Unit, msg: &str) { git(std::path::Path::new(&u.worktree), &["add", "-A"]); git(std::path::Path::new(&u.worktree), &["commit", "-q", "--allow-empty", "-m", msg]); }
+pub fn repo_name(w: &World) -> String { sw::store::repos::repo_of(&w.root).unwrap().0 }
+pub use super::exec::key;

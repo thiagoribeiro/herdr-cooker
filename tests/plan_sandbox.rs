@@ -24,12 +24,12 @@ fn the_seatbelt_profile_denies_writes_under_the_real_paths_only() {
     // A folder named by a link is guarded by where it really is (on a Mac: /var/… is /private/var/…).
     let link = w.base.join("link");
     std::os::unix::fs::symlink(&tree, &link).unwrap();
-    let p = profile(&[link.clone(), tree.clone(), git.clone()]);
+    let p = profile(&[link.clone(), tree.clone(), git.clone()], &[]);
     assert_eq!(p, format!("(version 1)(allow default)(deny file-write* (subpath \"{}\") (subpath \"{}\"))", real(&tree), real(&git).replace('"', "\\\"")));
-    assert_eq!(profile(&[]), "(version 1)(allow default)", "nothing to guard denies nothing: never every write");
-    assert_eq!(Tool::SandboxExec.wrap(&[tree.clone()]), vec!["sandbox-exec".to_string(), "-p".into(), profile(&[tree.clone()])]);
+    assert_eq!(profile(&[], &[]), "(version 1)(allow default)", "nothing to guard denies nothing: never every write");
+    assert_eq!(Tool::SandboxExec.wrap(&[tree.clone()], &[]), vec!["sandbox-exec".to_string(), "-p".into(), profile(&[tree.clone()], &[])]);
     let t = tree.display().to_string();
-    assert_eq!(Tool::Bwrap.wrap(&[tree.clone()]), ["bwrap", "--dev-bind", "/", "/", "--ro-bind", &t, &t, "--die-with-parent", "--"].map(String::from).to_vec());
+    assert_eq!(Tool::Bwrap.wrap(&[tree.clone()], &[]), ["bwrap", "--dev-bind", "/", "/", "--ro-bind", &t, &t, "--die-with-parent", "--"].map(String::from).to_vec());
     assert_eq!((Tool::of("sandbox-exec"), Tool::of("bwrap"), Tool::of("none")), (Some(Tool::SandboxExec), Some(Tool::Bwrap), None));
     assert_eq!(Tool::native(), if cfg!(target_os = "macos") { Tool::SandboxExec } else { Tool::Bwrap });
 }
@@ -120,7 +120,7 @@ fn inside_a_sandbox_a_probe_is_never_kept_and_a_runner_asked_for_is_started_from
 
 /// Runs `sh -c <script>` in this platform's mount, guarding `guard`: (it worked, what it said).
 fn in_mount(tool: Tool, guard: &[PathBuf], script: &str) -> (bool, String) {
-    let words = tool.wrap(guard);
+    let words = tool.wrap(guard, &[]);
     let o = Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap();
     (o.status.success(), String::from_utf8_lossy(&o.stderr).into_owned())
 }
