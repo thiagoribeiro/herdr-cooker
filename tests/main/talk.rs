@@ -16,6 +16,7 @@ macro_rules! talk {
         mod theme_paint;
         mod titles;
         mod turns;
+        mod typed_turns;
         mod voice;
         mod voice_builtin;
         mod voice_commands;
