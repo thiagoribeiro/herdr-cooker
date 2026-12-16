@@ -14,12 +14,9 @@ use sw::exec::status::{Proof, ProofKind, Status};
 use sw::policy::decide::{apply, decide, Decision};
 
 fn policy(extra: Value) -> String {
-    let mut p = json!({ "schema_version": 1, "max_retries": 1, "max_rounds": 1, "roles": {
-        "work": { "writes": true, "inputs": ["review.md"], "outputs": ["work.md"] }, "check": { "writes": true, "outputs": ["review.md"] } } });
-    for (k, v) in extra.as_object().unwrap() { p[k] = v.clone(); }
-    authorized(p)
+    let mut extra = extra; for k in ["max_retries", "max_rounds"] { if extra.get(k).is_none() { extra[k] = json!(1); } }
+    policy_of(json!({ "work": { "writes": true, "inputs": ["review.md"], "outputs": ["work.md"] }, "check": { "writes": true, "outputs": ["review.md"] } }), extra)
 }
-fn spec_of(u: &sw::exec::record::Unit, role: &str, outputs: &[&str]) -> Spec { Spec { role: role.into(), unit: u.clone(), writes: true, params: json!({}), inputs: vec![], outputs: outputs.iter().map(|s| s.to_string()).collect() } }
 /// A claimed attempt with its baseline, ended `failed` with `proof` (None: no proof that its work stopped).
 fn failed(s: &Step, proof: Option<ProofKind>) -> Step {
     let r = s.at();
@@ -37,7 +34,7 @@ fn setup() -> (World, sw::exec::record::Unit, String) {
 #[test]
 fn a_technical_failure_with_a_proof_is_tried_again_once_inside_its_limit_and_an_engine_asking_twice_makes_one_attempt() {
     let (_w, u, h) = setup();
-    let a = failed(&planned_under(&h, "a", spec_of(&u, "work", &[])), Some(ProofKind::NeverStarted));
+    let a = failed(&planned_under(&h, "a", spec_of(&u, "work", true, vec![], &[])), Some(ProofKind::NeverStarted));
     assert_eq!(decide(&a), Decision::Retry);
     let (d, next) = apply(&a, None).unwrap();
     assert_eq!((d, next.as_ref().map(|r| r.attempt)), (Decision::Retry, Some(2)));
@@ -52,19 +49,19 @@ fn a_technical_failure_with_a_proof_is_tried_again_once_inside_its_limit_and_an_
 fn nothing_else_is_decided_for_a_person_a_cancel_no_proof_an_unknown_or_a_changed_unit() {
     let (_w, u, h) = setup();
     // No proof that its work stopped: a new attempt could run beside it.
-    let a = failed(&planned_under(&h, "a", spec_of(&u, "work", &[])), None);
+    let a = failed(&planned_under(&h, "a", spec_of(&u, "work", true, vec![], &[])), None);
     assert!(matches!(decide(&a), Decision::Human(w) if w.contains("not proved")));
     assert!(apply(&a, None).unwrap().1.is_none());
     // A cancel is a person's word.
     let (u_b, u_c, u_d) = (unit(&_w, "u2"), unit(&_w, "u3"), unit(&_w, "u4"));
     for x in [&u_b, &u_c, &u_d] { put(x, "a.txt", "a\n"); commit(x, "base"); }
-    let b = failed(&planned_under(&h, "b", spec_of(&u_b, "work", &[])), Some(ProofKind::CancelConfirmed));
+    let b = failed(&planned_under(&h, "b", spec_of(&u_b, "work", true, vec![], &[])), Some(ProofKind::CancelConfirmed));
     assert!(matches!(decide(&b), Decision::Human(_)));
     // Not finished, waiting for a person: no decision of its own.
-    let c = planned_under(&h, "c", spec_of(&u_c, "work", &[]));
+    let c = planned_under(&h, "c", spec_of(&u_c, "work", true, vec![], &[]));
     assert!(matches!(decide(&c), Decision::Human(w) if w.contains("not finished")));
     // The failed attempt left the unit changed: restore it first.
-    let d = planned_under(&h, "d", spec_of(&u_d, "work", &[]));
+    let d = planned_under(&h, "d", spec_of(&u_d, "work", true, vec![], &[]));
     seal::baseline(&d.at(), || seal::take(std::path::Path::new(&u_d.worktree), &[], "r1")).unwrap();
     put(&u_d, "a.txt", "left behind\n");
     claim_launch(&d.at()).unwrap();
@@ -75,7 +72,7 @@ fn nothing_else_is_decided_for_a_person_a_cancel_no_proof_an_unknown_or_a_change
 fn the_next_agent_is_used_only_when_the_program_refused_its_model_and_the_policy_names_one() {
     let (w, u, _) = setup();
     let h = policy(json!({ "roles": { "work": { "writes": true, "agents": ["claude/opus", "claude/sonnet"] }, "check": { "writes": true } }, "max_retries": 2 }));
-    let s = planned_under(&h, "a", spec_of(&u, "work", &[]));
+    let s = planned_under(&h, "a", spec_of(&u, "work", true, vec![], &[]));
     seal::baseline(&s.at(), || seal::take(std::path::Path::new(&u.worktree), &[], "r1")).unwrap();
     let c = claim_launch(&s.at()).unwrap();
     let row = sw::step::start::make_row(&w.root, &s, &c, "go").unwrap();
@@ -94,10 +91,10 @@ fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_it
     let u = unit(&w, "u1");
     put(&u, "a.txt", "a\n"); commit(&u, "base");
     let h = policy(json!({}));
-    let work = planned_under(&h, "work", spec_of(&u, "work", &["work.md"]));
+    let work = planned_under(&h, "work", spec_of(&u, "work", true, vec![], &["work.md"]));
     w.script(json!({ "worker": [answers(&work, "approved", &[("work.md", "v1\n")])] }));
     settle(&start(&w, &work.at()));
-    let check = planned_under(&h, "check", spec_of(&u, "check", &["review.md"]));
+    let check = planned_under(&h, "check", spec_of(&u, "check", true, vec![], &["review.md"]));
     w.script(json!({ "worker": [answers(&check, "changes_required", &[("review.md", "fix the edge case\n")])] }));
     settle(&start(&w, &check.at()));
     let check = now(&check.at());
@@ -116,7 +113,7 @@ fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_it
     let u2 = unit(&w, "u2");
     put(&u2, "a.txt", "a\n"); commit(&u2, "base");
     let h0 = policy(json!({ "max_rounds": 0 }));
-    let c2 = planned_in("r2", &h0, "check", spec_of(&u2, "check", &["review.md"]));
+    let c2 = planned_in("r2", &h0, "check", spec_of(&u2, "check", true, vec![], &["review.md"]));
     w.script(json!({ "worker": [answers(&c2, "changes_required", &[("review.md", "no\n")])] }));
     settle(&start(&w, &c2.at()));
     assert!(matches!(decide(&now(&c2.at())), Decision::Stop(w) if w.contains("max_rounds")));
@@ -124,7 +121,7 @@ fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_it
 #[test]
 fn the_command_says_what_follows_in_its_exit_code_and_makes_nothing_without_apply() {
     let (_w, u, h) = setup();
-    failed(&planned_under(&h, "a", spec_of(&u, "work", &[])), Some(ProofKind::NeverStarted));
+    failed(&planned_under(&h, "a", spec_of(&u, "work", true, vec![], &[])), Some(ProofKind::NeverStarted));
     let run = |extra: &[&str]| {
         let mut v = vec!["agent", "decide", "--run", "r1", "--step", "a"]; v.extend(extra);
         sw::cli::agent_decide::main(&sw::cli::flags::parse(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>()))

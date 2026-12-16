@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use sw::json::*;
 use sw::plan::sandbox::Tool;
-use super::policy_fence::{policy, spec_of, step_fence};
+use super::policy_fence::{policy, row, step_fence};
 
 #[test]
 fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_the_users_session_to_run_something_outside_it() {
@@ -33,7 +33,7 @@ fn a_step_agent_started_in_the_mount_is_named_to_herdr_so_that_the_board_finds_i
     let cfg = w.base.join("cfg"); std::fs::create_dir_all(cfg.join("herdr")).unwrap();
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap"), ("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &w.base.join("elsewhere.sock").display().to_string())]);
     let u = unit(&w, "u1");
-    let s = planned_under(&policy(&[]), "r", spec_of(&u, "plain", true));
+    let s = planned_under(&policy(&[]), "r", spec_of(&u, "plain", true, vec![], &["out.md"]));
     claude_is("2.1.348");
     w.script(json!({ "worker": [{ "status": "working" }] }));
     let id = start(&w, &s.at());
@@ -78,4 +78,32 @@ fn a_ledger_that_did_not_exist_is_held_empty_for_the_mount_and_the_board_still_w
     sw::budget::acquire("task:a", "r", "agent", Some(0)).unwrap();
     assert!(sw::budget::exists() && std::fs::read_to_string(&file).unwrap().contains("task:a"), "the board writes it whole, as before");
     assert!(sw::budget::status().unwrap()["owners"]["task:a"].is_object());
+}
+#[test]
+fn real_programs_a_step_agent_cannot_make_a_task_nor_queue_a_job_the_keeper_would_start_outside_the_mount() {
+    let w = world();
+    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    let s = planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]));
+    let t = row(&w, &s);
+    let f = sw::plan::sandbox::fence(&t).unwrap();
+    let words = Tool::Bwrap.wrap(&f);
+    let run = |script: String| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", &script]).output().unwrap().status.success();
+    let (data, own) = (sw::store::files::data_dir(), sw::store::files::dir_of(t.s("id")));
+    // What it could do to have an agent started with no mount: a task of its own making, an edit of the person's task, a job asked for beside the board's.
+    assert!(!run(format!("mkdir {0}/tasks/made && echo {{}} > {0}/tasks/made/task.json", data.display())), "a task of its own making");
+    assert!(!run(format!("echo x >> {}/task.json", sw::store::files::dir_of(&w.add("The person's")).display())), "an edit of another task");
+    assert!(!run(format!("echo '{{\"job\":\"delegate\",\"id\":\"x\"}}' > {}/asked-jobs/x.json", data.display())), "a job beside the board's");
+    // Control: what a step does need still works.
+    assert!(run(format!("echo done > {}/closing-note.md && echo '{{\"job\":\"finish\",\"id\":\"{}\"}}' > {}/x.json", own.display(), t.s("id"), sw::runner::outside::step_folder().display())), "its own folder and its own asks");
+}
+#[test]
+fn a_job_asked_from_a_steps_mount_is_started_only_for_a_steps_own_row() {
+    let w = world();
+    let (manual, step) = (w.add("The person's"), row(&w, &planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]))).t("id"));
+    for id in [&manual, &step] { sw::store::files::write_json(&sw::runner::outside::step_folder().join(format!("{}.json", id.replace('/', "-"))), &json!({ "job": "delegate", "id": id })).unwrap(); }
+    sw::runner::outside::start_asked();
+    let started: Vec<String> = sw::runner::JOBS.with(|j| j.borrow().iter().map(|j| j.1.clone()).collect());
+    assert_eq!(started, vec![step], "the person's task is not started by what an agent in the mount wrote");
+    assert!(sw::runner::outside::asked().is_empty(), "both files were taken");
 }

@@ -56,7 +56,17 @@ pub fn status_at_each_wait(w: &World, pane: &str, status: &str) {
 
 // What the policy tests share: a policy the human authorized (by its hash), a step planned under it, and a file of the unit's tree.
 /// The hash of `policy`, authorized as `policy authorize` would.
+/// A policy authorized (schema 1) with these roles, and the fields of `extra` (`protected`, `max_retries`, `max_tokens`, …) beside them.
+pub fn policy_of(roles: Value, extra: Value) -> String {
+    let mut p = json!({ "schema_version": 1, "roles": roles });
+    for (k, v) in extra.as_object().into_iter().flatten() { p[k] = v.clone(); }
+    authorized(p)
+}
 pub fn authorized(policy: Value) -> String { super::exec::authorize(&policy.to_string()) }
+/// The spec of a step of `role` on unit `u`: what it reads (the outputs of steps before it) and what it declares.
+pub fn spec_of(u: &Unit, role: &str, writes: bool, inputs: Vec<record::Entry>, outputs: &[&str]) -> Spec {
+    Spec { role: role.into(), unit: u.clone(), writes, params: json!({}), inputs, outputs: outputs.iter().map(|s| s.to_string()).collect() }
+}
 /// Step `name` of run `r1` under the policy `hash`, planned (attempt 1).
 pub fn planned_under(hash: &str, name: &str, s: Spec) -> Step { planned_in("r1", hash, name, s) }
 pub fn planned_in(run: &str, hash: &str, name: &str, s: Spec) -> Step { create_run(run, super::exec::refs_with(hash)).unwrap(); begin_step(&sw::exec::ids::Key::new(run, name, 0).unwrap(), s).unwrap() }

@@ -10,11 +10,9 @@ use sw::json::*;
 use sw::policy::gate;
 
 fn policy(protected: &[&str]) -> String {
-    authorized(json!({ "schema_version": 1, "protected": protected, "max_retries": 1, "max_rounds": 2, "roles": {
-        "impl": { "writes": true, "outputs": ["out.md"] }, "next": { "writes": true, "inputs": ["out.md"], "outputs": ["done.md"] }, "last": { "writes": true, "inputs": ["done.md"], "outputs": ["fin.md"] }, "review": { "writes": false, "outputs": ["review.md"] } } }))
-}
-fn spec_of(u: &sw::exec::record::Unit, role: &str, writes: bool, inputs: Vec<sw::exec::record::Entry>, outputs: &[&str]) -> Spec {
-    Spec { role: role.into(), unit: u.clone(), writes, params: json!({}), inputs, outputs: outputs.iter().map(|s| s.to_string()).collect() }
+    policy_of(json!({
+        "impl": { "writes": true, "outputs": ["out.md"] }, "next": { "writes": true, "inputs": ["out.md"], "outputs": ["done.md"] }, "last": { "writes": true, "inputs": ["done.md"], "outputs": ["fin.md"] }, "review": { "writes": false, "outputs": ["review.md"] }
+    }), json!({ "protected": protected, "max_retries": 1, "max_rounds": 2 }))
 }
 /// The step's agent answers with `outcome`, its outputs and any `extra` files of the tree; what the step and its row are after the turn.
 fn run(w: &World, s: &Step, outcome: &str, outs: &[(&str, &str)], extra: &[(&str, &str)]) -> (Step, Obj) {

@@ -9,8 +9,7 @@ use sw::exec::record::{Spec, Unit};
 use sw::json::*;
 use sw::policy::spend;
 
-fn policy(cap: u64) -> String { authorized(json!({ "schema_version": 1, "max_tokens": cap, "roles": { "work": { "writes": true } } })) }
-fn spec_of(u: &Unit) -> Spec { Spec { role: "work".into(), unit: u.clone(), writes: true, params: json!({}), inputs: vec![], outputs: vec![] } }
+fn policy(cap: u64) -> String { policy_of(json!({ "work": { "writes": true } }), json!({ "max_tokens": cap })) }
 fn run_world() -> World { world_with(Opts { repo: true, settings: json!({ "budget.reserve": "1k" }), ..Default::default() }) } // no human cap: the run's alone
 fn owners_of_run() -> Vec<(String, Obj)> {
     sw::budget::status().unwrap().at("owners").as_object().unwrap().iter().filter(|(_, o)| o.at("tie").s("run") == "r1").map(|(k, o)| (k.clone(), o.as_object().unwrap().clone())).collect()
@@ -21,7 +20,7 @@ fn two_launches_of_a_run_never_get_its_last_balance_and_a_replay_reserves_nothin
     let w = run_world();
     let (u1, u2) = (unit(&w, "u1"), unit(&w, "u2"));
     let h = policy(1000);
-    let (a, b) = (planned_under(&h, "a", spec_of(&u1)), planned_under(&h, "b", spec_of(&u2)));
+    let (a, b) = (planned_under(&h, "a", spec_of(&u1, "work", true, vec![], &[])), planned_under(&h, "b", spec_of(&u2, "work", true, vec![], &[])));
     w.script(json!({ "worker": [{ "status": "working" }] }));
     let ra = start(&w, &a.at());
     let ta = settle_row(&ra);
@@ -95,7 +94,7 @@ fn what_is_unknown_stays_unknown_and_a_run_out_of_tokens_starts_nothing_more() {
     sw::budget::observe("task:x/1", &repo, None, true).unwrap();
     assert!(spend::check("r1", Some(1000)).unwrap_err().contains("unknown"), "{:?}", spend::check("r1", Some(1000)));
     assert_eq!(spend::used("r1"), None);
-    let a = planned_under(&h, "a", spec_of(&u1));
+    let a = planned_under(&h, "a", spec_of(&u1, "work", true, vec![], &[]));
     assert!(sw::step::start::start(&w.root, &a.at(), "go").unwrap_err().msg.contains("unknown"));
     assert_eq!((now(&a.at()).status, rows_of(&a.at())), (sw::exec::status::Status::Planned, 0), "refused before the claim");
     // Reconciled, and the cap used up: nothing more starts, and what follows says stop.

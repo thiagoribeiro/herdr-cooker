@@ -91,19 +91,23 @@ fn read<T: serde::de::DeserializeOwned>(r: &Ref, name: &str) -> Res<Option<T>> {
     let Some(o) = load_obj(&r.dir().join(name))? else { return Ok(None) };
     Ok(Some(serde_json::from_value(Value::Object(o)).map_err(|e| crate::err::Error::refused(format!("{name} of {}/{} does not fit: {e}", r.key.run, r.key.step)))?))
 }
-fn write<T: Serialize>(r: &Ref, name: &str, v: &T) -> Res<()> { write_json_durable(&r.dir().join(name), &serde_json::to_value(v)?) }
+/// Written once: linked in, never renamed over, so of two writers at once the first stays and the other reads it.
+fn write_once<T: Serialize + serde::de::DeserializeOwned>(r: &Ref, name: &str, v: T) -> Res<T> {
+    let (file, tmp) = (r.dir().join(name), r.dir().join(format!(".{name}.{}", crate::util::random_hex(8))));
+    write_json_durable(&tmp, &serde_json::to_value(&v)?)?;
+    let _ = std::fs::hard_link(&tmp, &file);
+    let _ = std::fs::remove_file(&tmp);
+    Ok(read(r, name)?.unwrap_or(v))
+}
 /// The baseline of an attempt, taken before it runs: the first one written is the one that counts (a repeat reads it).
 pub fn baseline(r: &Ref, take_now: impl FnOnce() -> Res<Print>) -> Res<Print> {
     if let Some(p) = read::<Print>(r, "baseline.json")? { return Ok(p); }
-    let p = take_now()?;
-    write(r, "baseline.json", &p)?;
-    Ok(p)
+    write_once(r, "baseline.json", take_now()?)
 }
 pub fn baseline_of(r: &Ref) -> Res<Option<Print>> { read(r, "baseline.json") }
 /// The approval, written once: a second `seal` of the same attempt reads the first.
 pub fn seal(r: &Ref, a: Approval) -> Res<Approval> {
     if let Some(old) = read::<Approval>(r, "approval.json")? { return Ok(old); }
-    write(r, "approval.json", &a)?;
-    Ok(a)
+    write_once(r, "approval.json", a)
 }
 pub fn approval_of(r: &Ref) -> Res<Option<Approval>> { read(r, "approval.json") }

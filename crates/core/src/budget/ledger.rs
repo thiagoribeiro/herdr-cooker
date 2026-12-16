@@ -100,8 +100,7 @@ pub fn acquire(s: &mut Value, owner: &str, repo: &str, role: &str, tie: Option<&
     let limited = config::enabled(repo) || cap.is_some();
     let held = if limited {
         let own = n(&old, "held");
-        let a = if config::enabled(repo) { free(config::global(), n(s, "used"), reserved(s, None).saturating_sub(own), review) } else { u64::MAX };
-        let b = if config::enabled(repo) { free(config::project(repo), s.at("projects").at(repo).as_u64().unwrap_or(0), reserved(s, Some(repo)).saturating_sub(own), review) } else { u64::MAX };
+        let (a, b) = if config::enabled(repo) { (free(config::global(), n(s, "used"), reserved(s, None).saturating_sub(own), review), free(config::project(repo), s.at("projects").at(repo).as_u64().unwrap_or(0), reserved(s, Some(repo)).saturating_sub(own), review)) } else { (u64::MAX, u64::MAX) };
         let c = free(cap, run_sum(s, &run, "last", ""), run_sum(s, &run, "held", owner), true);
         (if old.b("active") && own > 0 { own } else { config::quantum() }).min(a).min(b).min(c)
     } else { 0 };
