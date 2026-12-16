@@ -42,7 +42,7 @@ check it). `abandon` ends an `unknown` attempt as `failed` with no proof: its un
 
 `barrier(step)` is the basic gate before anything that follows an attempt: open only for `completed` + `approved`, a result proof,
 no cancel and every declared output verified. It is necessary and never enough: whether a successor runs, a push-back round
-starts or a person is asked is decided by the policy layer (BRD-51), reading status, outcome and barrier. This contract and the
+starts or a person is asked is decided by the policy layer ([workflow-policy.md](workflow-policy.md)), reading status, outcome and barrier. This contract and the
 executor never turn `changes_required` or `needs_human` into a decision and never retry on them; only `failed`/`timed_out`
 with a proof may be tried again.
 
