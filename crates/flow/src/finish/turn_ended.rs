@@ -48,6 +48,18 @@ fn human_turn(t: &mut Task) {
 }
 /// Has this task's agent begun on anything since its program was started?
 fn begun(t: &Task) -> bool { t.at("handled").b("at") || t.s("turnBy") == "typed" || t.i("workedAt") >= t.i("startedAgentAt").max(1) }
+/// The worktree's commit at a turn's end, and how many commits of its own (no merges) it made since the turn before
+/// (or since it started) that main as last brought in does not have: null where git cannot tell.
+fn made_since(t: &Task) -> (Value, Value) {
+    let tree = Path::new(t.s("worktree"));
+    if !t.b("worktree") || !tree.exists() { return (Value::Null, Value::Null); }
+    let head = crate::store::repos::git_out(tree, &["rev-parse", "HEAD"]).map(Value::String).unwrap_or(Value::Null);
+    let prev = [t.at("handled").s("head"), t.s("baseSha"), t.s("from")].into_iter().find(|s| !s.is_empty()).unwrap_or("");
+    if prev.is_empty() { return (head, Value::Null); }
+    let mut range = vec!["--no-merges", "HEAD", "--not", prev];
+    if t.b("syncedTo") { range.push(t.s("syncedTo")); }
+    (head, crate::store::repos::rev_count(tree, &range).map(|n| json!(n)).unwrap_or(Value::Null))
+}
 fn sleep(ms: i64) { std::thread::sleep(std::time::Duration::from_millis(ms.max(0) as u64)); }
 fn finish_once(id: &str, force: bool) -> bool {
     let Some(t) = get(id) else { return false };
@@ -161,9 +173,12 @@ fn finish_steps(id: &str, g: &mut Guard, mut t: Task, ev: Option<Value>, force: 
         if waits(&t, turn.as_ref()) { stay(id, &t, turn.as_ref(), seen(), ""); return Ok(()); } // the same, seen through herdr alone
     }
     g.expect(&t, &[]);
+    // Your words typed into its box during this turn, noted before anything replaces its program (flow/typed.rs).
+    if let Some(x) = flow::typed::capture(&t, &turn.as_ref().map(|x| json!(x.id)).unwrap_or_else(|| t.at("handled").at("msg").clone())) { t = x; }
     // 3. What the agent said, and why it stopped.
     let wake = t.at("expectedWake").clone();
-    let handled = json!({ "comp": comp, "seq": seq, "term": term, "note": fresh_note.as_ref().map(|n| json!(n.0)).unwrap_or_else(|| t.at("handled").at("note").clone()), "at": now(),
+    let (head, commits) = made_since(&t);
+    let handled = json!({ "head": head, "commits": commits,  "comp": comp, "seq": seq, "term": term, "note": fresh_note.as_ref().map(|n| json!(n.0)).unwrap_or_else(|| t.at("handled").at("note").clone()), "at": now(),
         "msg": turn.as_ref().map(|x| json!(x.id)).unwrap_or_else(|| t.at("handled").at("msg").clone()), "pos": turn.as_ref().map(|x| json!(x.pos)).unwrap_or_else(|| if t.at("handled").has("pos") { t.at("handled").at("pos").clone() } else { json!(0) }) });
     let ev_session = ev.as_ref().map(|e| e.t("session")).unwrap_or_default();
     let keep = |t: &mut Task| {

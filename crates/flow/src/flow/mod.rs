@@ -11,4 +11,5 @@ pub mod sidebar_tree;
 pub mod spaces;
 pub mod tabs;
 pub mod talk;
+pub mod typed;
 pub mod task;

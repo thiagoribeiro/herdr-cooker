@@ -3,7 +3,6 @@
 //! branch, and a repo archived on GitHub. Seen on HSW-3, SKL-8, ELA-2, ELA-3, HSW-213, HP-5 and HSW-219.
 use crate::flow::git::{change_of, gh};
 use crate::json::*;
-use crate::store::repos::git_out;
 use crate::store::tasks::Task;
 use std::path::Path;
 
@@ -30,9 +29,9 @@ pub fn wrong_base(p: &OwnPr, onto: &str) -> Option<String> {
 /// Whether the task made commits of its own: those on its branch before main was brought in now, that neither the
 /// branch it started from nor main as it was last brought in has.
 pub fn made_commits(tree: &Path, base: &str, before: &str, prev_main: &str) -> bool {
-    let mut args = vec!["rev-list", "--count", before, "--not", base];
-    if !prev_main.is_empty() { args.push(prev_main); }
-    git_out(tree, &args).ok().and_then(|n| n.parse::<i64>().ok()).unwrap_or(0) > 0
+    let mut range = vec![before, "--not", base];
+    if !prev_main.is_empty() { range.push(prev_main); }
+    crate::store::repos::rev_count(tree, &range).unwrap_or(0) > 0
 }
 /// Why the task is done without a pull request, when its branch brings main nothing: main (brought in just before) has
 /// everything on it. `ask`: GitHub may be asked for a pull request of the branch that was merged. None: there is work

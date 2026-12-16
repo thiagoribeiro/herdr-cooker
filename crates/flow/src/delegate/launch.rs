@@ -132,6 +132,8 @@ fn launch(id: &str, g: &mut Guard, prompt: &str, resume: Option<&str>) -> Res<&'
 /// a conversation that is reopened keeps its program, which is the one that holds it.
 pub fn agent_now(g: &mut Guard, t: Task) -> Res<Task> {
     if (t.b("startedAgentAt") && resumable(&t)) || plan::planner(&t) { return Ok(t); }
+    // Its conversation is not taken up again: your words typed into it are noted first, for the brief.
+    let t = flow::typed::capture(&t, t.at("handled").at("msg")).unwrap_or(t);
     let k = agent_of(&if t.b("on") { t.t("on") } else { setting_text("worker.agent", Some(&t)) }).kind;
     if !k.is_empty() && k != t.s("agent") { return g.set(|t| { t.put("agent", k.clone()); t.put("app", k.clone()); t.put("session", Value::Null); t.put("transcript", Value::Null); }); }
     Ok(t)

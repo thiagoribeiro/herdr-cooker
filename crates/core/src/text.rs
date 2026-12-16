@@ -84,6 +84,8 @@ pub fn clean(s: &str) -> String {
 }
 /// Runs of white space as one space, trimmed.
 pub fn squash(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ") }
+/// Bytes as one number (FNV-1a: the same on every machine and every build).
+pub fn fnv(bytes: &[u8]) -> u64 { bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3)) }
 
 #[cfg(test)]
 mod tests {

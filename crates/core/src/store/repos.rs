@@ -24,6 +24,12 @@ pub fn git_out(cwd: &Path, args: &[&str]) -> Res<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 pub fn git_ok(cwd: &Path, args: &[&str]) -> bool { git_out(cwd, args).is_ok() }
+/// How many commits `git rev-list --count <range>` counts; an error when git cannot tell (the caller decides what that
+/// means).
+pub fn rev_count(cwd: &Path, range: &[&str]) -> Res<i64> {
+    let args: Vec<&str> = ["rev-list", "--count"].into_iter().chain(range.iter().copied()).collect();
+    Ok(git_out(cwd, &args)?.trim().parse::<i64>().map_err(|e| crate::err::Error::new(format!("git rev-list: {e}")))?)
+}
 /// The folder holding `.git`, going up from `folder`; the folder itself when there is none.
 pub fn git_root(folder: &Path) -> PathBuf {
     let start = absolute(folder);
