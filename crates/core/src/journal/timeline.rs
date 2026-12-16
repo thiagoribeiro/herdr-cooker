@@ -22,6 +22,9 @@ static BYTES: AtomicU64 = AtomicU64::new(0);
 /// How many bytes of the journal this process has read for timelines (for the tests).
 pub fn bytes_read() -> u64 { BYTES.load(Ordering::Relaxed) }
 
+/// When an event happened: a turn you typed, when you typed it (`at`), not when the board read it; any other, when it
+/// was written.
+pub fn when(e: &Value) -> i64 { if e.s("eventType") == "human.intervened" && e.b("at") { e.i("at") } else { e.i("occurredAt") } }
 /// A task's newest `n` events, oldest first by when each happened (processes write in their own order), each as `f`
 /// makes it, and whether older events were left out. None: the journal is off (`board.journal`).
 pub fn of<T>(id: &str, n: usize, f: impl Fn(&Value) -> T) -> Option<(Vec<T>, bool)> {
@@ -52,10 +55,10 @@ fn refresh(ix: &mut Index) {
     for ((f, k, len), from) in files.iter().zip(starts) {
         if from < *len {
             BYTES.fetch_add(len - from, Ordering::Relaxed);
-            let (to, _) = super::read_from(f, from, &mut |e| if KINDS.contains(&e.s("eventType")) && e.b("taskId") {
+            let (to, _) = super::read_from(f, from, u64::MAX, &mut |e| if KINDS.contains(&e.s("eventType")) && e.b("taskId") {
                 let (list, cut) = tasks.entry(e.t("taskId")).or_default();
                 // In the order they happened: almost always at the end.
-                let at = list.iter().rposition(|x| x.i("occurredAt") <= e.i("occurredAt")).map_or(0, |i| i + 1);
+                let at = list.iter().rposition(|x| when(x) <= when(&e)).map_or(0, |i| i + 1);
                 list.insert(at, e);
                 if list.len() > PER_TASK { list.pop_front(); *cut = true; }
             });

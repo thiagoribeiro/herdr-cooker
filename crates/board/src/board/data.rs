@@ -184,12 +184,13 @@ pub fn snap(t: &Obj) -> Value {
         "folder": tilde(&folder.display().to_string()), "root": folder.display().to_string(), "tree": tilde(&tree), "treePath": tree, "branch": branch_of(&at),
         "settings": rows(&Scope::task(t)).iter().map(|r| r.json()).collect::<Vec<_>>(), "problems": problems(Some(t)), "canWorktree": can_worktree(&folder), "repo": in_repo(t),
         "worktreeGone": t.b("worktree") && tree.is_empty(), "budget": crate::budget::view::snapshot(&crate::budget::admission::owner(t), t.s("repo")),
-        "timeline": if live { timeline(t) } else { Value::Null }, "live": if live { live_summary(t) } else { Value::Null } })
+        // What happened and the last summary stay once no agent is on it: a finished task keeps its story.
+        "timeline": timeline(t), "live": live_summary(t) })
 }
 /// The task's events from the journal (journal/timeline.rs), the newest `TIMELINE` kept; `off` with the journal off.
 fn timeline(t: &Obj) -> Value {
     const TIMELINE: usize = 30;
-    let Some((events, cut)) = crate::journal::timeline::of(t.s("id"), TIMELINE, |e| json!({ "at": e.at("occurredAt"), "type": e.at("eventType"), "by": e.at("by"),
+    let Some((events, cut)) = crate::journal::timeline::of(t.s("id"), TIMELINE, |e| json!({ "at": crate::journal::timeline::when(e), "type": e.at("eventType"), "by": e.at("by"),
         "outcome": e.at("outcome"), "to": e.at("to"), "stage": e.at("stage"), "commits": e.at("commits"), "kind": e.at("kind") })) else { return json!({ "off": true }) };
     json!({ "events": events, "cut": cut })
 }

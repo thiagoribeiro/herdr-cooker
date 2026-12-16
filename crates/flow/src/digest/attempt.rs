@@ -11,6 +11,15 @@ pub type Run<'a> = &'a dyn Fn(OneShot, &[(&str, &str)], Done);
 const LEASE_MS: i64 = 60000;
 fn lease() -> std::path::PathBuf { data_dir().join("summary-call.json") }
 
+/// The summary helper, when one can run: `summary.agent` (as an attempt records it) and its program, unless it is
+/// `none`, refused on this machine, or a program with no one-shot mode for summaries (only claude and pi have one).
+pub fn helper() -> Option<(String, Agent)> {
+    let agent = crate::store::settings::lookup::setting_text("summary.agent", None);
+    if agent == "none" { return None; }
+    let who = crate::store::settings::values::agent_of(&agent);
+    (crate::agents::models::allow::start_refusal(&who.kind).is_none() && ["claude", "pi"].contains(&who.kind.as_str())).then_some((agent, who))
+}
+
 /// Claims the call for task `id`, unless another call holds the lease (Err: the lease is busy). `pick` reads the task
 /// under its lock and says the attempt's mark (with its `key`), or None when nothing is due; the mark is written to
 /// `field` with the time of the claim, `at` (`now`). The task as it was claimed.

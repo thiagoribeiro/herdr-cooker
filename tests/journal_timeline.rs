@@ -46,6 +46,21 @@ fn the_newest_are_kept_per_task_in_the_order_they_happened_and_what_is_left_out_
     let ev = |kind: &str, at: i64| { let mut e = journal::event(kind, Some(&task(&id)), json!({ "role": "board" })); e["occurredAt"] = json!(at); e };
     journal::write(&[ev("plan.approved", sw::clock::now() + 2000), ev("decision.requested", sw::clock::now() + 1000)]);
     assert_eq!(timeline::of(&id, 2, |e| e.t("eventType")).unwrap().0, ["decision.requested", "plan.approved"]);
+    // A turn you typed is where you typed it, not where the board read it (at the turn's end).
+    let mut typed = ev("human.intervened", sw::clock::now() + 9000);
+    typed["at"] = json!(sw::clock::now() + 1500);
+    journal::write(&[typed]);
+    assert_eq!(timeline::of(&id, 3, |e| (e.t("eventType"), timeline::when(e))).unwrap().0.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["decision.requested", "human.intervened", "plan.approved"]);
+}
+
+#[test]
+fn a_task_no_agent_is_on_any_more_keeps_its_timeline_and_last_summary_in_the_panel() {
+    let w = world();
+    let id = w.add("Done");
+    patch(&id, |t| { t.put("stage", "working"); t.put("liveSummary", json!({ "at": 5, "body": { "summary": "It is merged." } })); }).unwrap();
+    patch(&id, |t| t.put("stage", "done")).unwrap();
+    let snap = sw::board::data::snap(&task(&id));
+    assert!(!snap.at("timeline").arr("events").is_empty() && snap.at("live").s("summary") == "It is merged.", "{snap}");
 }
 
 #[test]

@@ -54,9 +54,16 @@ fn each_call_is_given_exactly_what_is_new_since_the_last_by_each_sources_own_cur
     assert!(!second.contains("step A") && !second.contains("Wrote A.") && second.contains("A is done."), "the summary before, not what it covered: {second}");
     // The count that says a summary is due is no cursor: a jump in it selects nothing again, and no call is made.
     sw::clock::advance(5 * MIN);
+    let made = task(&id).at("liveSummary").i("at");
     patch(&id, |t| t.put("liveRev", json!({ "n": 7 }))).unwrap();
     tick(&id, &asked, 0, &says("unused"));
     assert_eq!((asked.borrow().len(), summary(&id), task(&id).at("liveSummary").i("rev")), (2, "B, C, D and E.".into(), 7));
+    assert_eq!(task(&id).at("liveSummary").i("at"), made, "words not made again keep their age");
+    // A stage of its own is news: it waits for you now.
+    sw::clock::advance(5 * MIN);
+    patch(&id, |t| { t.put("stage", "approval"); t.put("liveRev", json!({ "n": 8 })); }).unwrap();
+    tick(&id, &asked, 0, &says("Waits for your yes."));
+    assert!(asked.borrow().len() == 3 && asked.borrow()[2].contains("Stage now: approval"));
     // A said-by file shorter than the cursor (a torn line dropped) is read on from its end.
     patch(&id, |t| { t.obj_mut("liveSummary").obj_mut("from").put("said", 1_000_000); }).unwrap();
     let (news, next) = sw::digest::live::news(&task(&id), task(&id).at("liveSummary").at("from"));
@@ -141,7 +148,17 @@ fn off_with_none_and_never_for_a_task_at_rest() {
         ends_turn(&id, "First.");
         tick(&id, &asked, 0, &says("x"));
         assert_eq!(asked.borrow().len(), 0);
-        assert!(!sw::digest::live::due(&task(&id), sw::clock::now() + 3_600_000));
+    }
+    // A helper this machine refuses to start (allow.agents): no call, and no summary job is wanted for it (it would
+    // find nothing it can do, again and again). Allowed, it is.
+    for (allow, wanted) in [("codex", false), ("claude", true)] {
+        let (_w, id) = under_way(on());
+        std::fs::write(sw::agents::models::catalog::path(), format!("[allow]\nagents = [\"{allow}\"]\n")).unwrap();
+        ends_turn(&id, "First.");
+        let asked = RefCell::new(vec![]);
+        if !wanted { tick(&id, &asked, 0, &says("x")); }
+        assert!(asked.borrow().is_empty() && sw::digest::live::due(&task(&id), sw::clock::now()));
+        assert_eq!(sw::digest::run::wanted(&[task(&id)], sw::clock::now()), wanted, "allowed: {allow}");
     }
     {
         let (_w, id) = under_way(on());
