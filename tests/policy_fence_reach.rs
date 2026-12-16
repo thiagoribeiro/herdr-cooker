@@ -142,8 +142,8 @@ fn a_row_whose_index_was_not_written_gets_it_before_the_launch_or_its_recovery_q
 fn a_step_row_keeps_its_policys_limits_agent_and_worktree_whatever_its_agent_writes_in_its_row() {
     let w = world();
     let u = unit(&w, "u1");
-    let h = policy_of(json!({ "plain": { "writes": true, "outputs": ["out.md"], "max_tokens": 1000 } }), json!({}));
-    let s = planned_under(&h, "r", spec_of(&u, "plain", true, vec![], &["out.md"]));
+    let h = policy_of(json!({ "reader": { "writes": false, "outputs": ["out.md"], "max_tokens": 1000 } }), json!({}));
+    let s = planned_under(&h, "r", spec_of(&u, "reader", false, vec![], &["out.md"]));
     let t = sw::step::start::queue(&row(&w, &s)).unwrap();
     let limit = |t: &sw::store::tasks::Task| sw::store::settings::lookup::setting_text("limit.tokens", Some(t));
     assert_eq!(limit(&t), "1k");
@@ -156,5 +156,5 @@ fn a_step_row_keeps_its_policys_limits_agent_and_worktree_whatever_its_agent_wri
     assert_eq!(limit(&again), "1k", "the policy's limit, not the row's");
     assert_ne!(sw::store::settings::lookup::setting_text("worker.agent", Some(&again)), "codex/other");
     let f = sw::plan::sandbox::fence(&again).unwrap();
-    assert!(f.guard.iter().all(|g| !g.starts_with(&decoy)), "the fence is the step's worktree's, not the decoy");
+    assert!(f.guard.iter().any(|g| g == &Path::new(&u.worktree).canonicalize().unwrap()) && f.guard.iter().all(|g| !g.starts_with(&decoy)), "a reader's fence guards the step's worktree, not the decoy");
 }
