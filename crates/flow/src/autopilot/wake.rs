@@ -15,7 +15,7 @@ fn starts(t: &str, w: &str) -> bool { t.get(..w.len()).map(|x| x.eq_ignore_ascii
 /// Words that would pass for a wake, from anyone but the board: marked as no wake.
 pub fn escape(text: &str) -> String {
     let t = text.trim_start();
-    if starts(t, WORDS) || starts(t, OLD_WORDS) { format!("(not a wake) {t}") } else { text.to_string() }
+    if starts(t, WORDS) || starts(t, OLD_WORDS) { format!("(not a wake) {t}") } else if starts(t, crate::coordinator::decide_queue::WORDS) { format!("(not a decision) {t}") } else { text.to_string() }
 }
 /// Is this a wake (the chat shows it under autopilot's name)?
 pub fn is_wake(text: &str) -> bool { text.starts_with(WORDS) || text.starts_with(OLD_WORDS) }

@@ -57,7 +57,7 @@ pub fn kick(co: impl Into<Co>) {
     if crate::runner::inline() { crate::runner::JOBS.with(|j| j.borrow_mut().push(("coordinator".into(), key, vec![]))); return; }
     crate::housekeeping::spawn_loose(&["run", "coordinator", &key]);
 }
-fn herdr_up(socket: &str) -> Res<()> {
+pub fn herdr_up(socket: &str) -> Res<()> {
     if crate::herdr::cli::fake().is_none() && !crate::herdr::cli::socket_exists(socket) { crate::fail!("herdr is not running: the Coordinator lives in herdr."); }
     Ok(())
 }
@@ -84,6 +84,7 @@ pub fn send_as(cwd: &Path, text: &str, delegate: bool, about: &str, co: impl Int
             "context": super::context::capture(&co, &ctx, text, &sender) }));
         c.put("queue", q); c.put("error", ""); c.put("stopped", false);
         crate::autopilot::wake::yield_to_you(c);
+        super::decide_queue::yield_to_you(c);
         true
     })?;
     // Where this process cannot run herdr, neither can the pump it would start: the message is kept, and said to wait.
@@ -96,7 +97,7 @@ pub fn not_delivered(name: &str) -> String {
     format!("Queued for the {name}, but not delivered: the herdr program was not found here (not on PATH, not in {}, not on a login shell's PATH). The message waits in the queue and goes in once herdr-cooker runs where herdr is found (the board and its keeper, in herdr). To deliver from here, set HERDR_BIN_PATH to herdr's full path.", crate::herdr::find::SPOTS.join(", "))
 }
 /// A project coordinator's repo, which must be one this machine knows: it works in its folder.
-fn known(co: &Co) -> Res<Option<std::path::PathBuf>> {
+pub fn known(co: &Co) -> Res<Option<std::path::PathBuf>> {
     let Some(r) = co.repo() else { return Ok(None) };
     // An archived project's coordinator stays stopped until the project is restored.
     crate::store::archived_repos::refuse_archived(r)?;

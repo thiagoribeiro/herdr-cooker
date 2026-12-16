@@ -7,6 +7,7 @@
 use super::care::{held_for_you, may_look_after, need_of, touches_repo_file, under_way, under_way_count};
 use super::record::{change, get as record, key_of, task_rec, words};
 use super::turn::{agents_turn, autopilot_turn, caller as coordinator_caller};
+use crate::coordinator::decide_turn::decision_turn;
 use crate::coordinator::co::Co;
 use crate::err::Res;
 use crate::json::*;
@@ -16,11 +17,11 @@ use crate::store::tasks::find;
 const READS: [&str; 9] = ["list", "ls", "show", "details", "rules", "models", "status", "summary", "usage"];
 fn sub(pos: &[String]) -> &str { pos.get(1).map(|s| s.as_str()).unwrap_or("") }
 fn reads(cmd: &str, pos: &[String]) -> bool {
-    READS.contains(&cmd) || (cmd == "budget" && ["", "status"].contains(&sub(pos))) || (cmd == "autopilot" && !["on", "off"].contains(&sub(pos))) || (cmd == "coordinator" && ["where", "status", "context", "usage", "history", "help", ""].contains(&sub(pos)))
+    READS.contains(&cmd) || (cmd == "budget" && ["", "status"].contains(&sub(pos))) || (cmd == "autopilot" && !["on", "off"].contains(&sub(pos))) || (cmd == "coordinator" && ["where", "status", "context", "usage", "history", "help", ""].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) == "list")
 }
 /// Does this command switch autopilot, or write a coordinator's setting?
 fn switches(cmd: &str, pos: &[String]) -> bool {
-    (cmd == "budget" && sub(pos) == "settle") || (cmd == "coordinator" && ["memory", "checkpoint"].contains(&sub(pos))) || (cmd == "autopilot" && ["on", "off"].contains(&sub(pos))) || (["set", "unset"].contains(&cmd) && pos.get(1).map(|n| n.starts_with("coordinator.") || n.starts_with("autopilot.") || n.starts_with("budget.")).unwrap_or(false))
+    (cmd == "budget" && sub(pos) == "settle") || (cmd == "coordinator" && ["memory", "checkpoint"].contains(&sub(pos))) || (cmd == "autopilot" && ["on", "off"].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) != "list") || (["set", "unset"].contains(&cmd) && pos.get(1).map(|n| n.starts_with("coordinator.") || n.starts_with("autopilot.") || n.starts_with("budget.")).unwrap_or(false))
 }
 fn no(msg: String) -> Res<Option<Co>> { Err(crate::err::Error::refused(msg)) }
 fn refused(what: &str, rule: &str) -> Res<Option<Co>> { no(format!("Refused in an autopilot wake: {what}. {rule}")) }
@@ -44,6 +45,11 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
     let Some(co) = coordinator_caller() else { return Ok(None) };
     if catalog_write && (agents_turn(&co).is_some() || autopilot_turn(&co)) { return refused("models catalog --init", "The model catalog and its correspondence policy belong to the human."); }
     if agents_turn(&co).is_some() && switches(cmd, pos) { return no("This turn was started by a message from a task's agent or reviewer: it cannot switch autopilot or change a coordinator's settings. Only the human does.".into()); }
+    // A decision turn (coordinator/decide_turn.rs) reads, and approves, tells or retries once for a decision of its own:
+    // decide_fence::begin has checked that already, before this guard; everything else is refused.
+    if decision_turn(&co).is_some() {
+        return if reads(cmd, pos) || ["approve", "tell", "retry", "batch"].contains(&cmd) { Ok(None) } else { no(format!("Refused in a decision turn: {cmd}. It may read the board and act once on the decisions it was given (approve, tell, retry), as its mandate allows.")) };
+    }
     if !autopilot_turn(&co) { return Ok(None); }
     if reads(cmd, pos) { return Ok(Some(co)); } // in an autopilot turn, `list` and `details` say more (history.rs)
     let ap = record(&co);
@@ -108,8 +114,7 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
         "approve" => {
             let t = task()?;
             if flags.b("anyway") { return refused("approve --anyway", "The gate's override is the human's only."); }
-            if super::control_files::touches(&t) { return refused(&format!("approve {}", t.s("id")), "Its change touches agent control files, or their check is unavailable: only the human says yes to that."); }
-            if touches_repo_file(&t) { return refused(&format!("approve {}", t.s("id")), "Its change touches the repo's .herdr-cooker.json: only the human says yes to that."); }
+            if let Some(why) = approve_barred(&t) { return refused(&format!("approve {}", t.s("id")), why); }
             // Another machine's: only that machine sees its change, and checks the yes there; one that cannot, never.
             if t.b("host") && !t.b("knowsAutopilot") { return refused(&format!("approve {}", t.s("id")), &format!("{} runs an older version that cannot check an autopilot turn's yes: update herdr-cooker there first.", t.s("host"))); }
             if !approve_yes { return refused(&format!("approve {}", t.s("id")), "It may not say yes (autopilot.approve yes would allow it)."); }
@@ -127,6 +132,12 @@ pub fn guard(cmd: &str, pos: &[String], flags: &Obj, agent: Option<(&Obj, &str)>
         "set" | "unset" => refused(cmd, "An autopilot turn cannot change settings: settings are the human's."),
         _ => refused(cmd, "That command is not one an autopilot wake may run."),
     }
+}
+/// Why a task's yes is the human's alone, whoever else may give others: its change touches agent control files or the repo's own settings file.
+pub fn approve_barred(t: &Obj) -> Option<&'static str> {
+    if super::control_files::touches(t) { return Some("Its change touches agent control files, or their check is unavailable: only the human says yes to that."); }
+    if touches_repo_file(t) { return Some("Its change touches the repo's .herdr-cooker.json: only the human says yes to that."); }
+    None
 }
 /// After a command of an autopilot turn went through: what it did, in its record (a retry counted, a task of yours
 /// it started now its to look after).

@@ -38,7 +38,7 @@ pub fn capture(co: &Co, where_: &Value, text: &str, sender: &Value) -> Value {
 /// The words of `message` with its head (the intro or news, rules_news.rs) and its context block; each part is measured.
 pub fn wrap(co: &Co, message: &Value, head: Option<String>) -> String {
     let (said, rules) = (message.s("text"), head.as_deref().unwrap_or(""));
-    let words = super::rules_news::with_head(head.as_deref(), said, message.b("autopilot"));
+    let words = super::rules_news::with_head(head.as_deref(), said, super::decide_queue::board_words(message));
     let measure = |ctx: &Value| if crate::journal::context::enabled() {
         let part = |k: &str| if ctx.at(k).is_null() { String::new() } else { ctx[k].to_string() };
         crate::journal::context::composed("coordinator", None, &[("rules", rules), ("user", said), ("snapshot", &part("tasks")), ("memory", &part("memory")), ("budget", &part("sharedBudget"))]);
