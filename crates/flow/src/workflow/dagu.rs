@@ -94,3 +94,15 @@ impl Engine for Dagu {
         self.ok("human-task push-back", &["human-task", "push-back", "--run-id", run, "--step", step, "--expected-iteration", &n, "--input", &fb, s(dag)])
     }
 }
+/// An engine that cannot be asked: what `status` reads when there is none, so that the state it prints is `unknown`, never a guess.
+pub struct Missing(pub String);
+impl Engine for Missing {
+    fn enqueue(&self, _: &Path, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+    fn status(&self, _: &Path, _: &str) -> Res<Option<RunView>> { crate::fail!("{}", self.0) }
+    fn stop(&self, _: &Path, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+    fn retry(&self, _: &Path, _: &str, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+    fn complete(&self, _: &Path, _: &str, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+    fn push_back(&self, _: &Path, _: &str, _: &str, _: u32, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
+}
+/// The pinned engine, or one that says why there is none.
+pub fn engine_or_missing() -> Box<dyn Engine> { match Dagu::new() { Ok(d) => Box::new(d), Err(e) => Box::new(Missing(e.msg)) } }

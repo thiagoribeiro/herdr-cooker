@@ -69,7 +69,7 @@ pub fn load(origin: Origin, repo: &Path, name: &str) -> Res<Entry> {
     for (n, _) in &checks { if !dag.steps.iter().any(|s| &s.name == n && s.kind == Kind::Check) { crate::refuse!("checks.json has `{n}`, which no check step uses"); } }
     Ok(Entry { name: name.into(), origin, dir, dag, checks_bytes, checks, prompts, files: of_value(&Value::Object(hashes)) })
 }
-fn checks_of(bytes: &[u8]) -> Res<Vec<(String, Vec<String>)>> {
+pub fn checks_of(bytes: &[u8]) -> Res<Vec<(String, Vec<String>)>> {
     let v: Value = serde_json::from_slice(bytes).map_err(|e| crate::err::Error::refused(format!("checks.json: {e}")))?;
     let Some(o) = v.as_object() else { crate::refuse!("checks.json is an object: check name -> argv list") };
     o.iter().map(|(k, a)| {

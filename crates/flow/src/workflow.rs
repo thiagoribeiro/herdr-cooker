@@ -2,12 +2,19 @@
 //! run's state, the Cooker owns steps, sessions, attempts, artifacts, policy and budget. Nothing here is a scheduler: a run's
 //! status is read from both and never stored. The commands are `herdr-cooker workflow …` (docs/workflow-engine.md).
 pub mod catalog;
+pub mod check;
 pub mod dagu;
+pub mod control;
+pub mod decide;
 pub mod effect;
 pub mod engine;
+pub mod inputs;
 pub mod pin;
+pub mod project;
+pub mod rounds;
 pub mod snap;
 pub mod start;
+pub mod step;
 pub mod yaml;
 
 use crate::err::Res;

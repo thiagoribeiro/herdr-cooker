@@ -94,6 +94,7 @@ fn run(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "evaluate" => super::evaluate::command(a)?,
         "budget" => super::budget::command(a)?,
         "policy" => super::policy::command(a)?,
+        "workflow" => super::workflow::command(a)?,
         "batch" => super::batch::command(a)?,
         "list" | "ls" if flags.b("pinned") => { let keys = repo_keys(); super::pins::list(board(true), &|t| line(t, &keys), &brief) }
         "list" | "ls" => {

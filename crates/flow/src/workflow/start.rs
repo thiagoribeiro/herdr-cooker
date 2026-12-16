@@ -54,6 +54,7 @@ fn decide(a: &Asked, e: &Entry, intent: &[u8], kept: Option<&Start>) -> Res<(Sta
     let hash12 = def[7..19].to_string();
     let mut bytes: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     bytes.insert("dag.yaml".into(), e.dag.render(&hash12, &env)?.into_bytes());
+    bytes.insert("dag.json".into(), serde_json::to_vec(&e.dag)?);
     bytes.insert("checks.json".into(), e.checks_bytes.clone());
     bytes.insert("intent.md".into(), intent.to_vec());
     for (role, b) in &e.prompts { bytes.insert(format!("prompts/{role}.md"), b.clone()); }

@@ -40,10 +40,11 @@ pub fn tool() -> Option<Tool> {
 pub fn sandbox_ok() -> bool { tool().is_some() }
 fn q(s: &str) -> String { if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) { s.to_string() } else { crate::util::shq(s) } }
 /// What the OS keeps a program from writing: `guard` read-only, except `open` (a folder inside a guarded one), and from reading: `hide`
-/// (a file that reads as empty: the key of the human's authorizations; a folder `blank` is an empty one: herdr's, with its sockets). The plan's
+/// (a file that reads as empty: the key of the human's authorizations; a folder `blank` is an empty one: herdr's, with its sockets). `pids`: the
+/// program runs in a process namespace of its own, which dies with it (a supervisor that is killed leaves nothing running). The plan's
 /// writer and reviewer: the task's own worktree and its git folder. A step's agent: its role's fence (policy/fence.rs).
-pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf>, pub hide: Vec<PathBuf>, pub pin: Vec<PathBuf>, pub blank: Vec<PathBuf> }
-impl Fence { pub fn guarding(guard: Vec<PathBuf>) -> Fence { Fence { guard, open: vec![], hide: vec![], pin: vec![], blank: vec![] } } }
+pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf>, pub hide: Vec<PathBuf>, pub pin: Vec<PathBuf>, pub blank: Vec<PathBuf>, pub pids: bool }
+impl Fence { pub fn guarding(guard: Vec<PathBuf>) -> Fence { Fence { guard, open: vec![], hide: vec![], pin: vec![], blank: vec![], pids: false } } }
 /// The folder that may not change: the task's own worktree, or the checkout it works in. None for a folder no repo.
 pub fn guarded(t: &Obj) -> Option<PathBuf> { let dir = cwd_of(t); (dir.exists() && is_repo(&dir)).then_some(dir) }
 /// Where this task's program runs fenced, if it does: a step's role (policy/fence.rs), or the open plan's worktree. Every other agent (a task

@@ -8,11 +8,11 @@ use crate::err::Res;
 use crate::json::*;
 use yaml_rust2::{Yaml, YamlLoader};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Kind { Agent(String), Check, Verify, Human { prompt: String, rewind_to: String } }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Step { pub name: String, pub kind: Kind, pub depends: Vec<String> }
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Dag { pub name: String, pub steps: Vec<Step> }
 
 /// A name that is also a step id, a role and a file name: lowercase, short.
@@ -80,11 +80,8 @@ impl Dag {
     pub fn step(&self, name: &str) -> Option<&Step> { self.steps.iter().find(|s| s.name == name) }
     /// The first step of every round: the one the human step rewinds to.
     pub fn root(&self) -> &str { self.steps.iter().find_map(|s| if let Kind::Human { rewind_to, .. } = &s.kind { Some(rewind_to.as_str()) } else { None }).unwrap_or("") }
-    /// What the workflow is, canonically (hashed as the workflow's definition).
-    pub fn json(&self) -> Value {
-        json!({ "name": self.name, "steps": self.steps.iter().map(|s| json!({ "name": s.name, "depends": s.depends, "kind": match &s.kind {
-            Kind::Agent(r) => json!({ "agent": r }), Kind::Check => json!("check"), Kind::Verify => json!("verify"), Kind::Human { prompt, rewind_to } => json!({ "human": prompt, "rewind_to": rewind_to }) } })).collect::<Vec<_>>() })
-    }
+    /// What the workflow is, as data: hashed as the definition, and kept in the run's snapshot for the wrappers to read.
+    pub fn json(&self) -> Value { serde_json::to_value(self).unwrap_or(Value::Null) }
     /// The file the engine reads for one run: this definition, named by its hash, with `env` as given (checked).
     pub fn render(&self, hash12: &str, env: &[(String, String)]) -> Res<String> {
         let q = |s: &str| Value::String(s.into()).to_string();

@@ -30,7 +30,7 @@ fn records() -> Fence {
     let (files, dirs) = brokers();
     let hide: Vec<PathBuf> = std::iter::once(policy::dir().join(".key")).chain(told).chain(files).filter_map(real).fold(vec![], |mut v, p| { if !v.contains(&p) { v.push(p); } v });
     let blank = std::iter::once(herdr).chain(dirs).filter_map(real).collect();
-    Fence { guard, open, hide, pin, blank }
+    Fence { guard, open, hide, pin, blank, pids: false }
 }
 /// What the user's account offers to have a program started outside a mount, as it stands here: (sockets, folders of them). Only what exists is named.
 /// Not named, and not reached by this: a program started by the user's login (ssh to this machine with a key or the agent, `at`, a cron job).
@@ -45,6 +45,17 @@ fn whole(tree: &Path, open: Vec<PathBuf>) -> Fence {
     let mut f = records();
     f.guard.extend([tree.to_path_buf()].into_iter().chain(git_dir_of(tree)).chain(common_dir(tree)));
     f.open.extend(open);
+    f
+}
+/// The fence of a deterministic check of a workflow: the code it runs is the worktree's, written by a step's agent, so it runs where that
+/// agent's own program runs: the board's records and home read-only, herdr and the brokers out of reach, the protected paths read-only,
+/// the tree and its build folders writable, in a process namespace that dies with its supervisor.
+pub fn check(p: &Policy, tree: &Path) -> Fence {
+    let mut f = records();
+    for rel in &p.protected {
+        match std::fs::canonicalize(tree.join(rel)) { Ok(real) if real == tree.join(rel) => f.guard.push(real), _ => { f.guard.push(tree.to_path_buf()); } }
+    }
+    f.pids = true;
     f
 }
 /// The fence of this step under its policy: every step has one (the board's records at least).
