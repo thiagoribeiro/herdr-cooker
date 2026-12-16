@@ -26,7 +26,9 @@ const KEEP: u64 = 8 << 20;
 /// How a check stands, for the wrapper's exit code (the codes of `agent run`: 0, 10, 1, 43, 44).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Ran { Approved, ChangesRequired, Failed(String), Unknown(String), Stopped }
-impl Ran { pub fn code(&self) -> i32 { match self { Ran::Approved => 0, Ran::ChangesRequired => 10, Ran::Failed(_) => 1, Ran::Unknown(_) => 43, Ran::Stopped => 44 } } }
+impl Ran {
+    pub fn code(&self) -> i32 { match self { Ran::Approved => 0, Ran::ChangesRequired => 10, Ran::Failed(_) => 1, Ran::Unknown(_) => 43, Ran::Stopped => 44 } }
+}
 fn key(name: &str, round: u32, n: u32) -> String { format!("check-{name}-{round}-{n}") }
 fn dir(run: &str) -> Res<PathBuf> { Ok(super::dir(run)?.join("checks")) }
 fn stem(run: &str, name: &str, round: u32, n: u32) -> Res<PathBuf> { Ok(dir(run)?.join(format!("{name}-{round}-{n}"))) }
@@ -41,21 +43,56 @@ pub fn attempt(run: &str, name: &str, round: u32) -> Res<u32> {
     Ok(best)
 }
 /// The result of an attempt (its receipt), when there is one.
-pub fn result(run: &str, name: &str, round: u32, n: u32) -> Res<Option<Value>> { receipt(run, &key(name, round, n)) }
-fn ran(v: &Value) -> Ran {
-    match (v.s("status"), v.s("outcome")) {
-        ("completed", "approved") => Ran::Approved, ("completed", _) => Ran::ChangesRequired, ("cancelled", _) => Ran::Stopped,
-        (s, _) => Ran::Failed(format!("{s}: {}", v.s("why"))),
+fn result(run: &str, name: &str, round: u32, n: u32) -> Res<Option<Value>> { receipt(run, &key(name, round, n)) }
+/// The meaning of a receipt, shared by the wrapper, projection and decisions.
+#[derive(PartialEq, Eq)]
+enum Verdict { Approved, ChangesRequired, Cancelled, Failed }
+impl Verdict {
+    fn of(v: &Value) -> Self {
+        match (v.s("status"), v.s("outcome")) {
+            ("completed", "approved") => Self::Approved,
+            ("completed", "changes_required") => Self::ChangesRequired,
+            ("cancelled", _) => Self::Cancelled,
+            _ => Self::Failed,
+        }
+    }
+    fn word(self) -> &'static str {
+        match self {
+            Self::Approved => "approved",
+            Self::ChangesRequired => "changes_required",
+            Self::Cancelled => "cancelled",
+            Self::Failed => "failed",
+        }
     }
 }
-/// Did the latest attempt of this check pass in this round?
-pub fn approved(run: &str, name: &str, round: u32) -> bool { attempt(run, name, round).ok().and_then(|n| result(run, name, round, n).ok().flatten()).is_some_and(|v| ran(&v) == Ran::Approved) }
+fn ran(v: &Value) -> Ran {
+    match Verdict::of(v) {
+        Verdict::Approved => Ran::Approved,
+        Verdict::ChangesRequired => Ran::ChangesRequired,
+        Verdict::Cancelled => Ran::Stopped,
+        Verdict::Failed => Ran::Failed(format!("{}: {}", v.s("status"), v.s("why"))),
+    }
+}
+fn latest_verdict(run: &str, name: &str, round: u32) -> Res<Option<Verdict>> {
+    Ok(result(run, name, round, attempt(run, name, round)?)?.as_ref().map(Verdict::of))
+}
+pub fn approved(run: &str, name: &str, round: u32) -> bool {
+    matches!(latest_verdict(run, name, round), Ok(Some(Verdict::Approved)))
+}
+pub fn asked_for_changes(run: &str, name: &str, round: u32) -> Res<bool> {
+    Ok(latest_verdict(run, name, round)? == Some(Verdict::ChangesRequired))
+}
+pub fn word(run: &str, name: &str, round: u32) -> Res<&'static str> {
+    let n = attempt(run, name, round)?;
+    if let Some(v) = result(run, name, round, n)? { return Ok(Verdict::of(&v).word()); }
+    Ok(if super::effect::state(run, &key(name, round, n))?.is_some() { "running" } else { "not_started" })
+}
 /// The report of the latest attempt, as an input another step reads (held by its hash).
 pub fn report(run: &str, name: &str, round: u32) -> Res<Option<Input>> {
     let n = attempt(run, name, round)?;
     let f = stem(run, name, round, n)?.with_extension("report.json");
     let Ok(b) = std::fs::read(&f) else { return Ok(None) };
-    Ok(Some(Input { entry: Entry { name: format!("{name}-report.json"), sha: of_bytes(&b), size: b.len() as u64 }, path: f }))
+    Ok(Some(Input { entry: Entry::from_bytes(format!("{name}-report.json"), &b), path: f }))
 }
 /// What is left that carries this attempt's token (Linux, `/proc`), ended if asked; the link's process too. Empty and `Ok` is the proof.
 fn leftover(token: &str, link: &Value, end: bool) -> Result<(), String> {

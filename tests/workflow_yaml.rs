@@ -43,6 +43,17 @@ fn the_graph_must_be_a_graph_with_one_human_step_that_rewinds_to_the_first_one()
     assert!(refused(&with("name: tdd\n", "name: Bad Name\n")).contains("a-z"));
 }
 #[test]
+fn only_the_required_final_verify_step_can_follow_human_approval() {
+    let (before_verify, _) = DAG.split_once("  - name: verify").unwrap();
+    assert!(refused(before_verify).contains("needs a verify step"));
+    assert!(refused(&with("depends: [human]", "depends: [review]")).contains("depending on the human step"));
+    let later = r#"  - name: late
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" late --role implement'
+    depends: [human]
+"#;
+    assert!(refused(&format!("{DAG}{later}")).contains("only the final verify step"));
+}
+#[test]
 fn the_engine_reads_what_was_rendered_with_its_environment_exact_and_nothing_unsafe_in_it() {
     let d = Dag::parse(DAG).unwrap();
     let env = vec![("COOKER_BIN".to_string(), "/usr/bin/herdr-cooker".to_string()), ("COOKER_RUN".to_string(), "r1".to_string())];

@@ -6,13 +6,13 @@
 use super::engine::{Engine, RunView, StepView};
 use super::pin;
 use crate::err::Res;
-use crate::exec::hash::{hex_of, of_bytes};
+use crate::exec::hash::{hex_of, of_reader};
 use crate::json::*;
 use crate::store::files::{data_dir, load_obj, with_lock, write_json};
 use crate::store::procid::{life, marker_of, Life};
-use std::os::unix::process::CommandExt;
+use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 /// What the engine is told of itself: loopback, no update check, no listener of the scheduler's own. Nothing else is configured.
 const CONFIG: &str = "host: 127.0.0.1\ncheck_updates: false\nauth:\n  mode: none\nscheduler:\n  port: 0\n";
@@ -23,8 +23,8 @@ pub fn expected() -> PathBuf { std::env::var("HERDR_COOKER_DAGU").ok().filter(|v
 /// The pinned program, or why there is none: a file of the pinned hash that says the pinned version.
 pub fn check(bin: &Path) -> Res<()> {
     let Some(want) = pin::binary_sha() else { crate::refuse!("no Dagu {} is pinned for {}: workflows need one (docs/workflow-engine.md)", pin::VERSION, pin::platform()) };
-    let bytes = std::fs::read(bin).map_err(|e| crate::err::Error::refused(format!("Dagu {} is not at {} ({e}); install the release and put the program there (docs/workflow-engine.md)", pin::VERSION, bin.display())))?;
-    let got = of_bytes(&bytes);
+    let got = File::open(bin).and_then(|mut file| of_reader(&mut file))
+        .map_err(|e| crate::err::Error::refused(format!("Dagu {} is not at {} ({e}); install the release and put the program there (docs/workflow-engine.md)", pin::VERSION, bin.display())))?;
     if hex_of(&got)? != want { crate::refuse!("{} is not the pinned Dagu {} for {} (sha256 {} instead of {want})", bin.display(), pin::VERSION, pin::platform(), &got[7..]); }
     let said = Command::new(bin).arg("version").env_clear().output().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
     if said != pin::VERSION { crate::refuse!("{} says it is version `{said}`, not {}", bin.display(), pin::VERSION); }
@@ -53,23 +53,28 @@ impl Dagu {
         let f = folder().join("scheduler.json");
         with_lock("workflow:engine", || {
             if let Some(m) = load_obj(&f)? { if life(m.at("marker")) != Life::Gone { return Ok(()); } }
-            let log = std::fs::OpenOptions::new().create(true).append(true).open(folder().join("scheduler.log"))?;
-            let mut c = self.command(&["scheduler"]);
-            c.stdin(Stdio::null()).stdout(log.try_clone()?).stderr(log);
-            unsafe { c.pre_exec(|| { libc::setsid(); Ok(()) }); }
-            let child = c.spawn()?;
-            write_json(&f, &json!({ "marker": marker_of(child.id() as i64), "version": pin::VERSION }))
+            let child = self.spawn_detached(&["scheduler"], &folder().join("scheduler.log"))?;
+            let marker = marker_of(child.id() as i64);
+            crate::runner::reap(child);
+            write_json(&f, &json!({ "marker": marker, "version": pin::VERSION }))
         })
     }
-    fn detached(&self, args: &[&str], log: &Path) -> Res<()> {
+    fn spawn_detached(&self, args: &[&str], log: &Path) -> Res<Child> {
         let out = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
         let mut c = self.command(args);
         c.stdin(Stdio::null()).stdout(out.try_clone()?).stderr(out);
-        unsafe { c.pre_exec(|| { libc::setsid(); Ok(()) }); }
-        let mut child = c.spawn()?;
+        crate::runner::detach(&mut c);
+        Ok(c.spawn()?)
+    }
+    fn detached_retry(&self, args: &[&str], log: &Path) -> Res<()> {
+        let mut child = self.spawn_detached(args, log)?;
         // a refusal (a run that is still running, no such run) comes at once; what lasts goes on by itself
         std::thread::sleep(std::time::Duration::from_millis(600));
-        match child.try_wait()? { Some(s) if !s.success() => crate::fail!("dagu {} was refused (see {})", args[0], log.display()), _ => Ok(()) }
+        match child.try_wait()? {
+            Some(s) if !s.success() => crate::fail!("dagu retry was refused (see {})", log.display()),
+            Some(_) => Ok(()),
+            None => { crate::runner::reap(child); Ok(()) }
+        }
     }
 }
 fn s(p: &Path) -> &str { p.to_str().unwrap_or("") }
@@ -85,7 +90,7 @@ impl Engine for Dagu {
     fn stop(&self, dag: &Path, run: &str) -> Res<()> { self.ok("stop", &["stop", "--run-id", run, s(dag)]) }
     fn retry(&self, dag: &Path, run: &str, step: &str) -> Res<()> {
         self.scheduler()?;
-        self.detached(&["retry", "--run-id", run, "--step", step, "--downstream", s(dag)], &folder().join("retry.log"))
+        self.detached_retry(&["retry", "--run-id", run, "--step", step, "--downstream", s(dag)], &folder().join("retry.log"))
     }
     fn complete(&self, dag: &Path, run: &str, step: &str) -> Res<()> { self.scheduler()?; self.ok("human-task complete", &["human-task", "complete", "--run-id", run, "--step", step, &name_of(dag)?]) }
     fn push_back(&self, dag: &Path, run: &str, step: &str, expected: u32) -> Res<()> {

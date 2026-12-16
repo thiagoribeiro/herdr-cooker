@@ -24,18 +24,24 @@ pub fn run_name_ok(run: &str) -> Res<()> {
 }
 /// The roles the DAG names are in the policy, and a role that only reads is not the agent of one that writes (an independent review).
 fn fit(e: &Entry, p: &policy::Policy) -> Res<()> {
-    let roles: Vec<&String> = e.dag.steps.iter().filter_map(|s| if let Kind::Agent(r) = &s.kind { Some(r) } else { None }).collect();
-    for r in &roles { if *r == "intent" { crate::refuse!("`intent` is not a role name"); } p.role(r)?; }
-    for r in &roles { for w in &roles {
-        let (a, b) = (p.role(r)?, p.role(w)?);
-        if !a.writes && b.writes && (a.agents.is_empty() || b.agents.is_empty() || a.agents[0] == b.agents[0]) {
-            crate::refuse!("role `{r}` reviews what `{w}` writes: the policy must name an agent for each, and not the same one (`agents`)");
+    let mut roles = Vec::new();
+    for step in &e.dag.steps {
+        if let Kind::Agent(name) = &step.kind {
+            if name == "intent" { crate::refuse!("`intent` is not a role name"); }
+            roles.push((name, p.role(name)?));
         }
-    } }
+    }
+    for (reader, a) in roles.iter().filter(|(_, role)| !role.writes) {
+        for (writer, b) in roles.iter().filter(|(_, role)| role.writes) {
+            if a.agents.is_empty() || b.agents.is_empty() || a.agents.iter().any(|agent| b.agents.contains(agent)) {
+                crate::refuse!("role `{reader}` reviews what `{writer}` writes: the policy must name an agent for each, and not the same one, even as a fallback (`agents`)");
+            }
+        }
+    }
     Ok(())
 }
 /// The user's `PATH` without the folders whose names a command line does not take safely (the engine's environment is exact).
-fn safe_path() -> String { std::env::var("PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/+@=,-".contains(&b))).collect::<Vec<_>>().join(":") }
+fn safe_path() -> String { std::env::var("PATH").unwrap_or_default().split(':').filter(|d| super::yaml::safe_env_value(d)).collect::<Vec<_>>().join(":") }
 fn env_for(run: &str) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = vec![("COOKER_BIN".into(), crate::store::files::bin().display().to_string()), ("COOKER_RUN".into(), run.into()),
         ("HOME".into(), crate::store::files::user_home().display().to_string()), ("PATH".into(), safe_path()),

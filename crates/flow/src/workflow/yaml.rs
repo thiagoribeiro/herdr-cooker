@@ -30,6 +30,10 @@ pub fn command_of(s: &Step) -> Option<String> {
         Kind::Human { .. } => None,
     }
 }
+/// Values the engine can use in a command's environment. Colons separate PATH entries.
+pub(super) fn safe_env_value(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/+:@=,-".contains(&b))
+}
 fn map<'a>(y: &'a Yaml, what: &str, allowed: &[&str]) -> Res<Vec<(&'a str, &'a Yaml)>> {
     let Yaml::Hash(h) = y else { crate::refuse!("{what} must be a mapping") };
     let mut out = vec![];
@@ -73,8 +77,19 @@ impl Dag {
         }
         let humans: Vec<&Step> = self.steps.iter().filter(|s| matches!(s.kind, Kind::Human { .. })).collect();
         if humans.len() != 1 { crate::refuse!("a workflow has exactly one human step, not {}", humans.len()); }
-        let Kind::Human { rewind_to, .. } = &humans[0].kind else { unreachable!() };
+        let human = humans[0];
+        let Kind::Human { rewind_to, .. } = &human.kind else { unreachable!() };
         match self.steps.iter().find(|s| &s.name == rewind_to) { Some(s) if s.depends.is_empty() && matches!(s.kind, Kind::Agent(_)) => {} _ => crate::refuse!("the human step rewinds to `{rewind_to}`, which must be an agent step with no dependency (the round's first step)") }
+        let mut verify = self.steps.iter().filter(|s| s.kind == Kind::Verify);
+        let Some(final_step) = verify.next().filter(|s| s.depends.contains(&human.name)) else {
+            crate::refuse!("a workflow needs a verify step depending on the human step");
+        };
+        if verify.next().is_some() { crate::refuse!("a workflow has exactly one verify step"); }
+        for s in &self.steps {
+            if (s.name != final_step.name && s.depends.contains(&human.name)) || s.depends.contains(&final_step.name) {
+                crate::refuse!("step `{}`: only the final verify step may follow the human step", s.name);
+            }
+        }
         Ok(())
     }
     pub fn step(&self, name: &str) -> Option<&Step> { self.steps.iter().find(|s| s.name == name) }
@@ -87,7 +102,7 @@ impl Dag {
         let q = |s: &str| Value::String(s.into()).to_string();
         let mut out = format!("name: {}\ntype: graph\nshell: bash\nenv:\n", q(&format!("{}-{hash12}", self.name)));
         for (k, v) in env {
-            let ok = !k.is_empty() && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && !v.is_empty() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/+:@=,-".contains(&b));
+            let ok = !k.is_empty() && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && safe_env_value(v);
             if !ok { crate::refuse!("`{k}` cannot be handed to the engine: its value has characters a command line does not take safely (letters, digits and . _ / + : @ = , - only)"); }
             out.push_str(&format!("  - {}\n", q(&format!("{k}={v}"))));
         }

@@ -29,20 +29,12 @@ fn agent_word(run: &str, name: &str, round: u32) -> Res<&'static str> {
         (Status::Launching | Status::Running, ..) => "running",
     })
 }
-fn check_word(run: &str, name: &str, round: u32) -> Res<&'static str> {
-    let n = check::attempt(run, name, round)?;
-    Ok(match check::result(run, name, round, n)? {
-        Some(v) => match (v.s("status"), v.s("outcome")) { ("completed", "approved") => "approved", ("completed", _) => "changes_required", ("cancelled", _) => "cancelled", _ => "failed" },
-        None => if super::effect::state(run, &format!("check-{name}-{round}-{n}"))?.is_some() { "running" } else { "not_started" },
-    })
-}
 /// The state of a run: `queued`, `running`, `waiting_human`, `needs_you`, `changes_required`, `failed`, `succeeded`, `cancelled`,
 /// `rejected`, `requires_intervention`, `unknown`.
-pub fn run_state(engine: &Result<Option<RunView>, String>, mut steps: Vec<(&str, &str)>, cancelled: bool, rejected: bool, started: bool) -> &'static str {
-    steps.retain(|s| s.0 != "human" && s.0 != "verify");
-    let any = |w: &str| steps.iter().any(|s| s.1 == w);
+fn run_state(engine: &Result<Option<RunView>, String>, words: impl Iterator<Item = &'static str> + Clone, cancelled: bool, rejected: bool, started: bool) -> &'static str {
+    let any = |w: &str| words.clone().any(|word| word == w);
     if any("unknown") { return "requires_intervention"; }
-    let eng = match engine { Err(_) => return "unknown", Ok(None) => return if cancelled && !steps.iter().any(|s| s.1 == "running") { "cancelled" } else if started { "unknown" } else { "queued" }, Ok(Some(v)) => v.status.as_str() };
+    let eng = match engine { Err(_) => return "unknown", Ok(None) => return if cancelled && !any("running") { "cancelled" } else if started { "unknown" } else { "queued" }, Ok(Some(v)) => v.status.as_str() };
     if cancelled {
         return if matches!(eng, "aborted" | "canceled" | "failed" | "succeeded" | "rejected") && !any("running") { if rejected { "rejected" } else { "cancelled" } } else { "requires_intervention" };
     }
@@ -50,7 +42,7 @@ pub fn run_state(engine: &Result<Option<RunView>, String>, mut steps: Vec<(&str,
         "queued" | "not_started" => "queued",
         "running" => "running",
         "waiting" => "waiting_human",
-        "succeeded" => if steps.iter().all(|s| s.1 == "approved") { "succeeded" } else { "unknown" },
+        "succeeded" => if words.clone().all(|word| word == "approved") { "succeeded" } else { "unknown" },
         "failed" => if any("needs_you") { "needs_you" } else if any("changes_required") { "changes_required" } else { "failed" }, // also an engine that failed a step the Cooker has approved (its wrapper was cut): a replay, never success
         _ => "unknown", // aborted by something that is not the Cooker's cancel, or a status nobody mapped
     }
@@ -61,15 +53,23 @@ pub fn project(st: &Start, dag: &Dag, eng: &dyn Engine) -> Res<Value> {
     let engine = eng.status(&super::snap::snap(run)?.join("dag.yaml"), run).map_err(|e| e.msg);
     let mut words = vec![];
     for s in &dag.steps {
-        let w = match &s.kind { Kind::Agent(_) => agent_word(run, &s.name, round)?, Kind::Check => check_word(run, &s.name, round)?, _ => "" };
+        let w = match &s.kind {
+            Kind::Agent(_) => Some(agent_word(run, &s.name, round)?),
+            Kind::Check => Some(check::word(run, &s.name, round)?),
+            Kind::Human { .. } | Kind::Verify => None,
+        };
         words.push((s.name.as_str(), w));
     }
     let (rejected, cancelled) = (super::dir(run)?.join("rejected.json").exists(), crate::exec::cancel::run_cancelled(run));
-    let state = run_state(&engine, words.clone(), cancelled, rejected, super::start::queued(run));
-    let eng_step = |n: &str| engine.as_ref().ok().and_then(|e| e.as_ref()).and_then(|v| v.steps.iter().find(|s| s.name == n)).map(|s| (s.status.clone(), s.error.clone()));
-    let steps: Vec<Value> = words.iter().map(|(n, w)| { let e = eng_step(n); json!({ "step": n, "cooker": w, "engine": e.as_ref().map(|e| e.0.clone()), "error": e.map(|e| e.1).filter(|e| !e.is_empty()) }) }).collect();
+    let state = run_state(&engine, words.iter().filter_map(|(_, word)| *word), cancelled, rejected, super::start::queued(run));
+    let view = engine.as_ref().ok().and_then(Option::as_ref);
+    let steps: Vec<Value> = words.into_iter().map(|(name, word)| {
+        let step = view.and_then(|v| v.steps.iter().find(|s| s.name == name));
+        json!({ "step": name, "cooker": word.unwrap_or(""), "engine": step.map(|s| &s.status),
+            "error": step.map(|s| &s.error).filter(|e| !e.is_empty()) })
+    }).collect();
     let attempts: Vec<Value> = steps_of(run)?.iter().map(|s| json!({ "step": s.step_id, "round": s.iteration, "attempt": s.attempt, "status": s.status, "outcome": s.outcome, "cancel": s.cancel, "session": s.session })).collect();
-    Ok(json!({ "schema_version": 1, "run": run, "workflow": st.workflow, "state": state, "round": round, "engine": engine.as_ref().ok().and_then(|e| e.as_ref()).map(|e| e.status.clone()),
+    Ok(json!({ "schema_version": 1, "run": run, "workflow": st.workflow, "state": state, "round": round, "engine": view.map(|e| &e.status),
         "engine_error": engine.as_ref().err(), "steps": steps, "attempts": attempts }))
 }
 pub fn load(run: &str) -> Res<(Start, Dag)> { let st = Start::must(run)?; let dag = dag_of(&st)?; Ok((st, dag)) }

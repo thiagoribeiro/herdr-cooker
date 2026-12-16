@@ -32,5 +32,5 @@ pub fn keep_feedback(run: &str, round: u32, bytes: &[u8]) -> Res<(Entry, PathBuf
 }
 pub fn feedback(run: &str, round: u32) -> Res<Option<(Entry, PathBuf)>> {
     let f = file(run, round)?;
-    match std::fs::read(&f) { Ok(b) => Ok(Some((Entry { name: "feedback.md".into(), sha: of_bytes(&b), size: b.len() as u64 }, f))), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(e) => Err(e.into()) }
+    match std::fs::read(&f) { Ok(b) => Ok(Some((Entry::from_bytes("feedback.md", &b), f))), Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None), Err(e) => Err(e.into()) }
 }

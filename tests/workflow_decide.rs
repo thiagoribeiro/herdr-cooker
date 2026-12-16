@@ -27,10 +27,27 @@ fn approve_keeps_the_evidence_then_answers_the_engine_once_and_verify_passes_onl
     assert!(decide::verify("r1").unwrap().is_err(), "a tree changed after the review");
 }
 #[test]
+fn a_workflow_with_different_human_and_verify_names_can_succeed() {
+    let dag = DAG.replace("name: human", "name: approval")
+        .replace("id: human", "id: approval")
+        .replace("depends: [human]", "depends: [approval]")
+        .replace("name: verify", "name: final")
+        .replace(r#"workflow verify "$COOKER_RUN" verify"#, r#"workflow verify "$COOKER_RUN" final"#);
+    let f = start_with(&dag, json!({}), r#"{"tests":["true"]}"#);
+    f.to_human("approved");
+    f.eng.says("r1", "waiting", &[("approval", "waiting")]);
+    decide::approve(&*f.eng, "r1").unwrap();
+    assert_eq!(f.eng.count("complete:approval"), 1);
+    assert!(decide::verify("r1").unwrap().is_ok());
+    f.eng.says("r1", "succeeded", &[("approval", "succeeded"), ("final", "succeeded")]);
+    assert_eq!(state(&f), "succeeded");
+}
+#[test]
 fn approve_needs_a_run_that_waits_for_a_person_and_every_step_of_the_round_approved() {
     let f = started(json!({}));
     f.eng.says("r1", "running", &[]);
-    assert!(decide::approve(&*f.eng, "r1").err().unwrap().msg.contains("waiting for a person") || true);
+    let e = decide::approve(&*f.eng, "r1").unwrap_err();
+    assert!(e.msg.contains("waiting for a person"), "{}", e.msg);
     assert_eq!(f.eng.count("complete"), 0);
     f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
     f.eng.says("r1", "waiting", &[("human", "waiting")]);
@@ -91,6 +108,20 @@ fn a_review_that_asked_for_changes_is_fixed_into_a_next_round_and_the_engine_rer
     g.eng.says("r1", "running", &[]);
     assert!(decide::fix(&*g.eng, "r1").is_err());
     drop(g);
+}
+#[test]
+fn failed_tests_ask_for_a_fix_and_carry_the_check_report_into_the_next_round() {
+    let f = started(json!({}));
+    assert_eq!(f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]), 0);
+    f.checked("tests", false);
+    f.eng.says("r1", "failed", &[("tests", "failed")]);
+    assert_eq!(state(&f), "changes_required");
+    decide::fix(&*f.eng, "r1").unwrap();
+    assert_eq!(f.eng.count("retry:implement"), 1);
+    let next = sw::workflow::step::current("r1", "implement").unwrap().unwrap();
+    let report = sw::workflow::check::report("r1", "tests", 0).unwrap().unwrap();
+    assert_eq!(next.iteration, 1);
+    assert!(next.spec.inputs.contains(&report.entry));
 }
 #[test]
 fn nothing_is_decided_under_a_revoked_policy() {

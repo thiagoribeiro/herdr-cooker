@@ -43,17 +43,37 @@ fn real_programs_tests_that_fail_ask_for_changes_with_their_words_kept_and_one_t
 #[test]
 fn real_programs_test_code_cannot_write_what_the_gate_reads_nor_the_boards_files_nor_make_a_task() {
     let d = "@DATA@";
-    let script = format!("for p in {d}/exec/x {d}/policy/x {d}/workflow/r1/checks/tests-0-1.report.json {d}/workflow/r1/effects/x {d}/workflow/r1/approval-0.json {d}/ledger-x {d}/x; do echo x > $p 2>/dev/null && {{ echo wrote $p; exit 0; }}; done; exit 7");
+    let script = format!(r#"
+        for p in {d}/exec/x {d}/policy/x {d}/policy/.key {d}/workflow/r1/checks/tests-0-1.report.json \
+            {d}/workflow/r1/effects/x {d}/workflow/r1/approval-0.json {d}/ledger-x {d}/tasks/proj/987654/task.json; do
+            (echo x > "$p") 2>/dev/null && {{ echo "wrote $p"; exit 0; }}
+        done
+        test ! -s {d}/policy/.key && test ! -S "$HOME/../herdr.sock" && test ! -S "$HOME/../run/bus" ||
+            {{ echo "read the key or reached a socket"; exit 0; }}
+        test "$(cat a.txt)" = one && mkdir -p target && echo built > target/result || exit 0
+        exit 7
+    "#);
     let f = started_checks(json!({}), &json!({ "tests": ["sh", "-c", script] }).to_string());
     if !box_ok(&f) { return; }
     after_implement(&f);
     let data = sw::store::files::data_dir();
-    for d in ["exec", "policy"] { std::fs::create_dir_all(data.join(d)).unwrap(); }
+    let task = data.join("tasks/proj/987654/task.json");
+    std::fs::create_dir_all(task.parent().unwrap()).unwrap();
+    std::fs::write(f.w.root.join(".git/info/exclude"), "/target/\n").unwrap();
+
+    let runtime = f.w.base.join("run");
+    let _env = common::scoped_env(&f.w, &[("XDG_RUNTIME_DIR", runtime.to_str().unwrap())]);
+    std::fs::create_dir_all(&runtime).unwrap();
+    let _bus = std::os::unix::net::UnixListener::bind(runtime.join("bus")).unwrap();
     let r = one(&f);
-    assert_eq!(r.code(), 10, "{r:?}: the check could write somewhere it must not ({})", out_of(&f, "out"));
-    assert!(!data.join("exec/x").exists() && !data.join("policy/x").exists() && !data.join("x").exists());
+    assert_eq!(r, Ran::ChangesRequired, "the probe failed: {}", out_of(&f, "out"));
+    assert!(!data.join("exec/x").exists() && !data.join("policy/x").exists() && !task.exists());
+    assert!(sw::exec::policy::get(&f.policy).is_ok(), "the authorization still verifies");
+    let result = std::path::Path::new(&f.unit().worktree).join("target/result");
+    assert_eq!(std::fs::read_to_string(result).unwrap(), "built\n");
 }
 #[test]
+#[cfg(target_os = "linux")]
 fn a_supervisor_that_died_leaves_a_claim_nobody_runs_again_and_a_person_allows_the_next_attempt() {
     let f = started_checks(json!({}), r#"{"tests":["sh","-c","exit 0"]}"#);
     after_implement(&f);
@@ -61,10 +81,14 @@ fn a_supervisor_that_died_leaves_a_claim_nobody_runs_again_and_a_person_allows_t
     effect::once("r1", "check-tests-0-1", &json!({ "token": "no-process-has-this", "argv": "x" }), || effect::Eff::Unsure("crashed".into()), |_| effect::Recon::NotHappened).unwrap();
     effect::disown("r1", "check-tests-0-1").unwrap();
     let r = one(&f);
-    assert!(matches!(r, Ran::Failed(_)) || r.code() == 1 || r.code() == 43, "{r:?}");
-    assert!(!check::approved("r1", "tests", 0));
+    assert!(matches!(&r, Ran::Failed(why) if why.starts_with("lost:")), "{r:?}");
+    assert_eq!(r.code(), 1);
+    assert_eq!(one(&f), r, "replay returns the lost receipt");
+    assert_eq!(check::attempt("r1", "tests", 0).unwrap(), 1, "replay did not open another attempt");
     let st = f.st();
-    assert!(check::allow_next(&st, "tests", 0).is_ok() || check::allow_next(&st, "tests", 0).is_err());
+    assert_eq!(check::allow_next(&st, "tests", 0).unwrap(), 2);
+    assert_eq!(check::attempt("r1", "tests", 0).unwrap(), 2);
+    assert!(check::allow_next(&st, "tests", 0).is_err(), "another retry needs an attempt 2 result");
 }
 #[test]
 fn a_check_waits_for_what_it_depends_on_and_stops_for_a_run_asked_to_stop() {

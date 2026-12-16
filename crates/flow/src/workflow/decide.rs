@@ -97,7 +97,14 @@ pub fn fix(eng: &dyn Engine, run: &str) -> Res<Value> {
     match asked {
         Some(s) => { match crate::policy::decide::decide(&s) { crate::policy::decide::Decision::Fix => {} d => crate::refuse!("{} is not fixed: {} {}", s.step_id, d.name(), d.why().unwrap_or("")) } crate::policy::decide::next_round(&s, root, &s.outputs, None)?; }
         None => {
-            let Some(c) = dag.steps.iter().find(|s| s.kind == Kind::Check && check::result(run, &s.name, round, check::attempt(run, &s.name, round).unwrap_or(1)).ok().flatten().is_some_and(|r| r.s("outcome") == "changes_required")) else { crate::refuse!("nothing asked for changes in round {round}") };
+            let mut failed_check = None;
+            for c in dag.steps.iter().filter(|s| s.kind == Kind::Check) {
+                if check::asked_for_changes(run, &c.name, round)? {
+                    failed_check = Some(c);
+                    break;
+                }
+            }
+            let Some(c) = failed_check else { crate::refuse!("nothing asked for changes in round {round}") };
             let r = check::report(run, &c.name, round)?.ok_or_else(|| crate::err::Error::refused("the failed check has no report"))?;
             let Some(first) = rounds::root_of(run, root, round)? else { crate::refuse!("round {round} has no first step") };
             crate::policy::decide::next_round(&first, root, &[r.entry], None)?;

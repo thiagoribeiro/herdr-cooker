@@ -38,8 +38,19 @@ fn the_policy_is_the_humans_named_by_the_caller_and_must_fit_the_workflow() {
     let good = policy(json!({}));
     sw::exec::policy::revoke(&good).unwrap();
     assert!(try_with(&good).contains("revoked"));
-    let same = policy_of(json!({ "implement": { "writes": true, "inputs": ["intent.md"], "outputs": ["impl.md"], "agents": ["claude/opus"] }, "review": { "writes": false, "inputs": ["intent.md"], "outputs": ["review.md"], "agents": ["claude/opus"] } }), json!({}));
-    assert!(try_with(&same).contains("not the same one"), "the reviewer is not the writer");
+    for (writer, reviewer) in [
+        (vec!["claude/opus"], vec!["claude/opus"]),
+        (vec!["claude/opus"], vec!["claude/haiku", "claude/opus"]),
+        (vec!["claude/opus", "claude/haiku"], vec!["claude/haiku"]),
+        (vec!["claude/opus", "claude/sonnet"], vec!["claude/haiku", "claude/sonnet"]),
+    ] {
+        let overlap = policy_of(json!({
+            "implement": { "writes": true, "outputs": ["impl.md"], "agents": writer },
+            "review": { "writes": false, "outputs": ["review.md"], "agents": reviewer }
+        }), json!({ "max_retries": 1 }));
+        let why = try_with(&overlap);
+        assert!(why.contains("not the same one"), "{writer:?} overlaps {reviewer:?}: {why}");
+    }
     let none = policy_of(json!({ "implement": { "writes": true, "outputs": ["impl.md"] }, "review": { "writes": false, "outputs": ["review.md"] } }), json!({}));
     assert!(try_with(&none).contains("must name an agent"));
     let missing = policy_of(json!({ "implement": { "writes": true, "outputs": ["impl.md"], "agents": ["claude"] } }), json!({}));

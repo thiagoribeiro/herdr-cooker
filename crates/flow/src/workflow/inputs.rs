@@ -4,7 +4,7 @@
 use super::{check, rounds, snap::Start};
 use crate::err::Res;
 use crate::exec::begin::steps_of;
-use crate::exec::hash::{hex_of, of_bytes};
+use crate::exec::hash::hex_of;
 use crate::exec::policy::Role;
 use crate::exec::record::Entry;
 use crate::exec::status::Status;
@@ -13,7 +13,7 @@ use std::path::PathBuf;
 pub struct Input { pub entry: Entry, pub path: PathBuf }
 fn one(st: &Start, name: &str, round: u32) -> Res<Option<Input>> {
     let run = &st.run;
-    if name == "intent.md" { let b = st.read("intent.md")?; return Ok(Some(Input { entry: Entry { name: name.into(), sha: of_bytes(&b), size: b.len() as u64 }, path: super::snap::snap(run)?.join("intent.md") })); }
+    if name == "intent.md" { let b = st.read("intent.md")?; return Ok(Some(Input { entry: Entry::from_bytes(name, &b), path: super::snap::snap(run)?.join("intent.md") })); }
     if name == "feedback.md" { return Ok(rounds::feedback(run, round)?.map(|(entry, path)| Input { entry, path })); }
     if let Some(c) = name.strip_suffix("-report.json") { return check::report(run, c, round); }
     // the newest finished step of this round that published it

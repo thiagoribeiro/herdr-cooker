@@ -14,7 +14,7 @@ and no language of its own, and delivers nothing (no push, merge or deploy step 
 - **Command line only**: `enqueue`, `status --format json`, `stop`, `retry --step S --downstream`, `human-task complete|push-back`,
   `scheduler`. No API, no `dagu server`, no `dagu restart`. Its home is `<data>/workflow/engine/home` (loopback, no update check, scheduler
   `port: 0`); each call has an exact environment (`DAGU_HOME`, `PATH`, `HOME`), no provider credential. The one scheduler a human step
-  needs is started on demand in its own session and found again by its process identity.
+  needs is started on demand in its own session and found again by its process identity. It stays running between calls.
 - A run id is the Cooker's; Dagu 2.29.4 refuses a second `enqueue` of an id it has (`… with ID "x" already exists`, seen on the real program).
 
 ## The catalog
@@ -26,7 +26,7 @@ a list, and the file the engine gets is **rendered by the Cooker** from what was
 - top: `name`, `steps`; step: `name`, `command`, `depends`, `action`, `id`, `with` (`prompt`, `push_back.rewind_to`). Nothing else (no `env`,
   `params`, `script`, `shell`, `retry_policy`, handlers, preconditions, child DAGs, merge keys).
 - a `command` must be byte for byte what the Cooker builds: `"$COOKER_BIN" workflow step "$COOKER_RUN" NAME --role ROLE`, `… check "$COOKER_RUN" NAME`,
-  `… verify "$COOKER_RUN" NAME`; no interpolation of anything else. Exactly one `human.task`, whose `rewind_to` is the first (root) agent step.
+  `… verify "$COOKER_RUN" NAME`; no interpolation of anything else. Exactly one `human.task`, whose `rewind_to` is the first (root) agent step. Exactly one final `verify` depends on the human step and checks the approval.
 - the step's `env:` is exact: `COOKER_BIN`, `COOKER_RUN`, `HOME`, `PATH`, `HERDR_SOCKET_PATH` and the board's own variables, each value of a safe alphabet.
 
 The minimal workflow (`implement → tests → review → human → verify`) is `tests/common/workflow.rs::DAG`; its `checks.json` is
@@ -39,7 +39,7 @@ The minimal workflow (`implement → tests → review → human → verify`) is 
 wrappers; their output is one JSON and their exit code is `agent run`'s (0 approved, 10 changes required, 1 failed, 43 not known, 44 stopped).
 
 - **`--policy HASH` is explicit.** It must be authorized and not revoked, is kept with the run, and is never taken from trust, a mandate or the
-  definition. The workflow's roles must exist in it, and the reviewer's agent must differ from the writer's.
+  definition. The workflow's roles must exist in it, and the reviewer and writer must name disjoint agent lists, including fallbacks.
 - **`start` is a chain of one-time effects** (`effect.rs`): snapshot (bytes and hashes of the definition, prompts, checks, intent), run, unit (a
   worktree on `cooker/wf-RUN`, adopted if it is already there and clean), enqueue. Each writes its intent durably, runs with no lock held, and
   writes a receipt. A claim with no receipt is never run again on that account: a live holder is `busy`; a dead one is asked what the world says
@@ -104,3 +104,5 @@ called `finish` from outside the fence (the agent's mount cannot reach herdr). S
 - No second engine run of the same unit at once: a unit belongs to one run. A person may still edit a unit; the gates catch it.
 - Not run: closing the terminal that started a detached `retry` (it runs in its own session and was seen to outlive its caller), the engine
   killed *between* its own steps, and a run on a machine that is not this one.
+- A detached retry that exits successfully or stays alive for 600 ms is recorded as accepted. A refusal after that window can leave the
+  round waiting for an engine retry that was refused.
