@@ -76,7 +76,7 @@ pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path) -> Res
     waiting(eng, &st, &dag)?;
     let bytes = std::fs::read(feedback).map_err(|e| crate::err::Error::refused(format!("{}: {e}", feedback.display())))?;
     if bytes.is_empty() || bytes.len() > 65536 { crate::refuse!("the feedback is 1 byte to 64 KiB"); }
-    let (round, root) = (rounds::current(run, dag.root())?, dag.root());
+    let (round, root) = (rounds::deciding(run, dag.root())?, dag.root());
     let Some(first) = rounds::root_of(run, root, round)? else { crate::refuse!("round {round} has no first step") };
     let pb = rounds::pushbacks(&first);
     let (entry, _) = rounds::keep_feedback(run, round + 1, &bytes)?;
@@ -91,8 +91,8 @@ pub fn fix(eng: &dyn Engine, run: &str) -> Res<Value> {
     let (st, dag) = load(run)?;
     st.verify()?;
     let v = project(&st, &dag, eng)?;
-    if v.s("state") != "changes_required" { crate::refuse!("run {run} is {}: a fix is for a run that asked for changes", v.s("state")); }
-    let (round, root) = (rounds::current(run, dag.root())?, dag.root());
+    if crate::exec::cancel::run_cancelled(run) || v.s("engine") != "failed" { crate::refuse!("run {run} is {}: a fix is for a run that failed asking for changes", v.s("state")); }
+    let (round, root) = (rounds::deciding(run, dag.root())?, dag.root());
     let asked = dag.steps.iter().rev().find_map(|s| latest(&Key::new(run, &s.name, round).ok()?).ok().flatten().filter(|x| x.status == Status::Completed && x.outcome == Some(Outcome::ChangesRequired)));
     match asked {
         Some(s) => { match crate::policy::decide::decide(&s) { crate::policy::decide::Decision::Fix => {} d => crate::refuse!("{} is not fixed: {} {}", s.step_id, d.name(), d.why().unwrap_or("")) } crate::policy::decide::next_round(&s, root, &s.outputs, None)?; }

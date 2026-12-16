@@ -104,5 +104,19 @@ impl Engine for Missing {
     fn complete(&self, _: &Path, _: &str, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
     fn push_back(&self, _: &Path, _: &str, _: &str, _: u32, _: &str) -> Res<()> { crate::fail!("{}", self.0) }
 }
-/// The pinned engine, or one that says why there is none.
-pub fn engine_or_missing() -> Box<dyn Engine> { match Dagu::new() { Ok(d) => Box::new(d), Err(e) => Box::new(Missing(e.msg)) } }
+thread_local! { static FAKE: std::cell::RefCell<Option<std::rc::Rc<dyn Engine>>> = const { std::cell::RefCell::new(None) }; }
+/// A test's engine: the one `engine` hands out on this thread until it is taken off.
+pub fn set_fake(e: Option<std::rc::Rc<dyn Engine>>) { FAKE.with(|f| *f.borrow_mut() = e); }
+struct Shared(std::rc::Rc<dyn Engine>);
+impl Engine for Shared {
+    fn enqueue(&self, d: &Path, r: &str) -> Res<()> { self.0.enqueue(d, r) }
+    fn status(&self, d: &Path, r: &str) -> Res<Option<RunView>> { self.0.status(d, r) }
+    fn stop(&self, d: &Path, r: &str) -> Res<()> { self.0.stop(d, r) }
+    fn retry(&self, d: &Path, r: &str, s: &str) -> Res<()> { self.0.retry(d, r, s) }
+    fn complete(&self, d: &Path, r: &str, s: &str) -> Res<()> { self.0.complete(d, r, s) }
+    fn push_back(&self, d: &Path, r: &str, s: &str, n: u32, f: &str) -> Res<()> { self.0.push_back(d, r, s, n, f) }
+}
+/// The engine to use: a test's, else the pinned Dagu (or why there is none).
+pub fn engine() -> Res<Box<dyn Engine>> { match FAKE.with(|f| f.borrow().clone()) { Some(e) => Ok(Box::new(Shared(e))), None => Ok(Box::new(Dagu::new()?)) } }
+/// The engine, or one that says why there is none: what `status` reads, so that the state it prints is `unknown`, never a guess.
+pub fn engine_or_missing() -> Box<dyn Engine> { match engine() { Ok(d) => d, Err(e) => Box::new(Missing(e.msg)) } }

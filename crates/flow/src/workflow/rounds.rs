@@ -11,6 +11,13 @@ use std::path::PathBuf;
 
 /// The round a run is in (0 before the first step has a record).
 pub fn current(run: &str, root: &str) -> Res<u32> { Ok(steps_of(run)?.iter().filter(|s| s.step_id == root).map(|s| s.iteration).max().unwrap_or(0)) }
+/// The round a person decides on: the current one, or the one before it when the next was made (by an earlier decision) and its first
+/// step has not been launched yet: asking again then finds that round and goes on with the engine, never makes another.
+pub fn deciding(run: &str, root: &str) -> Res<u32> {
+    let now = current(run, root)?;
+    let waiting = now > 0 && root_of(run, root, now)?.is_some_and(|s| s.status == crate::exec::status::Status::Planned);
+    Ok(if waiting { now - 1 } else { now })
+}
 /// The first step of a round, as its latest attempt is.
 pub fn root_of(run: &str, root: &str, round: u32) -> Res<Option<Step>> { latest(&Key::new(run, root, round)?) }
 /// The pushbacks of a human the engine is at in this round (the first step's identity says it).

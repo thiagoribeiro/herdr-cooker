@@ -34,9 +34,11 @@ fn fit(e: &Entry, p: &policy::Policy) -> Res<()> {
     } }
     Ok(())
 }
+/// The user's `PATH` without the folders whose names a command line does not take safely (the engine's environment is exact).
+fn safe_path() -> String { std::env::var("PATH").unwrap_or_default().split(':').filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_alphanumeric() || b"._/+@=,-".contains(&b))).collect::<Vec<_>>().join(":") }
 fn env_for(run: &str) -> Vec<(String, String)> {
     let mut v: Vec<(String, String)> = vec![("COOKER_BIN".into(), crate::store::files::bin().display().to_string()), ("COOKER_RUN".into(), run.into()),
-        ("HOME".into(), crate::store::files::user_home().display().to_string()), ("PATH".into(), std::env::var("PATH").unwrap_or_default()),
+        ("HOME".into(), crate::store::files::user_home().display().to_string()), ("PATH".into(), safe_path()),
         ("HERDR_SOCKET_PATH".into(), crate::herdr::cli::current_socket())];
     v.extend(crate::store::files::board_env());
     v

@@ -52,9 +52,9 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
         }
         "trust" => { let e = catalog::load(Origin::Repo, &r, need(a, 2, "NAME")?)?; catalog::trust(&r, &e)?; said(json!({ "name": e.name, "from": "repo", "trusted": true, "files": e.files })) }
         "start" => {
-            let eng = dagu::Dagu::new()?;
+            let eng = dagu::engine()?;
             let q = start::Asked { run: flag(a, "run")?, name: need(a, 2, "NAME")?, from: from(a)?, repo: &r, policy: flag(a, "policy")?, intent: Path::new(flag(a, "intent")?) };
-            said(start::start(&eng, &q)?)
+            said(start::start(&*eng, &q)?)
         }
         "status" | "inspect" => {
             let run = need(a, 2, "RUN")?;
@@ -63,13 +63,13 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
             if sub(a) == "inspect" { v["start"] = serde_json::to_value(Start::load(run)?).unwrap_or_default(); v["dag"] = json!(crate::workflow::snap::snap(run)?.join("dag.yaml")); }
             said(v)
         }
-        "cancel" => said(control::cancel(&dagu::Dagu::new()?, need(a, 2, "RUN")?)?),
-        "retry" => said(control::retry(&dagu::Dagu::new()?, need(a, 2, "RUN")?, need(a, 3, "STEP")?)?),
+        "cancel" => said(control::cancel(&*dagu::engine()?, need(a, 2, "RUN")?)?),
+        "retry" => said(control::retry(&*dagu::engine()?, need(a, 2, "RUN")?, need(a, 3, "STEP")?)?),
         "decide" => {
-            let (eng, run) = (dagu::Dagu::new()?, need(a, 2, "RUN")?);
+            let (eng, run) = (dagu::engine()?, need(a, 2, "RUN")?);
             said(match need(a, 3, "approve, push-back, fix or reject")? {
-                "approve" => decide::approve(&eng, run)?, "fix" => decide::fix(&eng, run)?, "reject" => decide::reject(&eng, run)?,
-                "push-back" => decide::push_back(&eng, run, Path::new(flag(a, "feedback")?))?,
+                "approve" => decide::approve(&*eng, run)?, "fix" => decide::fix(&*eng, run)?, "reject" => decide::reject(&*eng, run)?,
+                "push-back" => decide::push_back(&*eng, run, Path::new(flag(a, "feedback")?))?,
                 other => crate::refuse!("workflow decide takes approve, push-back, fix or reject, not `{other}`"),
             })
         }
