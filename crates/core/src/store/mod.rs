@@ -17,6 +17,7 @@ pub mod key_gen;
 pub mod keys;
 pub mod keys_given;
 pub mod lines;
+pub mod mandates;
 pub mod marks;
 pub mod move_home;
 pub mod never_real;

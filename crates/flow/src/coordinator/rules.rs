@@ -67,13 +67,14 @@ Keep main context focused on decisions, constraints and open questions; raw logs
 For durable memory: board coordinator memory '<JSON with decisions, constraints, questions as string arrays>'{me}. Persist only durable decisions, never secrets, raw logs or mutable task status.{checkpoint}\n\
 For uncommon features, read board coordinator help <topic> before acting: plan, automations, attempts, fallback, limits, research, chat, settings, models, merge, archive, dependencies. Full reference includes --merge.closes 2203,2204 and board archive --done [--repo <repo>]. board coordinator restart{me} preserves this conversation; board coordinator new{me} starts a new one.\n{memory}\n{notes}");
     let pilot = if crate::autopilot::record::is_on(co) { super::rules_autopilot::autopilot_rules(co) } else { "Autopilot is off: no unasked work. Turn it on only when requested, with a goal and explicit permissions (board coordinator help).".into() };
-    format!("{body}\n{model_rule}{follow}\n{pilot}{}", if words.is_empty() || words == "none" { String::new() } else { format!("\n{}", own_words(&words)) })
+    format!("{body}\n{model_rule}{follow}\n{}\n{pilot}{}", super::rules_decide::decision_rules(), if words.is_empty() || words == "none" { String::new() } else { format!("\n{}", own_words(&words)) })
 }
 /// The rules of any coordinator: the same board, its own place in it (who it is, where it runs, which repo it adds to).
 pub fn reference_of(co: &Co, cmd: &str) -> String {
     let words = text(&lookup("coordinator.instructions", &Scope::coord(Coord::of(&co.settings_key())), &yours()).map(|f| f.value).unwrap_or_default());
     let notes = match super::rules_notes::notes_rules(co) { n if n.is_empty() => n, n => format!("{n}\n") };
     let follow = super::rules_followup::followup_rules();
+    let decide = super::rules_decide::decision_rules();
     let (pilot, except) = (super::rules_autopilot::autopilot_rules(co), super::rules_autopilot::EXCEPT);
     let (delegate, enter, title_rule, home) = (key_name("delegate"), key_name("enter"), TITLE_RULE, user_home().display().to_string());
     let agents = crate::agents::kinds::KIND_NAMES.join(", ");
@@ -109,6 +110,7 @@ The board's command is: {cmd}  (written \"board\" below; always run it by that f
 - Approve finished work (\"approve it\", \"merge the poem one\", \"ship it\") with: board approve <id>. Only when they plainly say so ({except}). Work whose last review failed, or whose pull request's checks failed on GitHub, is refused by that command: tell them what failed and what it found, and only when they then say to merge it in spite of that: board approve <id> --anyway. Setting merge.by to itself is theirs to ask for as well: never on your own.
 - A task's title: board report <id> --title \"<new title>\" ({title_rule} too; a longer title is cut short at a word and its full text put in the description, so write one that fits). Its description: board describe <id> \"<the full new text>\".
 {notes}{follow}
+{decide}
 {pilot}
 When you acted on the board, end with one short line saying what you did, naming the ids, in these words: added a task, updated one (its title, description or settings), removed one, started an agent on one, approved, archived, restored. For example: \"Added proj/12\", \"Added proj/12 and started an agent on it\", \"Updated proj/4 (description)\", \"Removed proj/7\".");
     if !words.is_empty() && words != "none" { format!("{body}\n\n{}", own_words(&words)) } else { body }

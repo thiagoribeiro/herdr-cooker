@@ -30,7 +30,15 @@ fn brief(t: &Obj) -> Value {
 }
 fn shown_of(id: &str) -> Value { board(true).into_iter().find(|t| t.s("id") == id).map(|t| brief(&t)).unwrap_or(Value::Null) }
 
+/// One command, as whoever runs it may: in a decision turn (coordinator/decide_fence.rs) its one action is fenced, so a
+/// repeat, a replay or a crash after it can never run it twice.
 pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
+    let fence = crate::coordinator::decide_fence::begin(cmd, &a.pos, &a.flags)?;
+    let r = run(cmd, a);
+    crate::coordinator::decide_fence::end(fence, &r);
+    r
+}
+fn run(cmd: &str, a: &Args) -> Res<(Value, String)> {
     let (pos, flags) = (&a.pos, &a.flags);
     let need = |n: usize, what: &str| -> Res<String> { match pos.get(n).filter(|s| !s.is_empty()) { Some(s) => Ok(s.clone()), None => crate::fail!("{cmd} needs {what}. Try: herdr-cooker help") } };
     let rest = |n: usize| pos.iter().skip(n).cloned().collect::<Vec<_>>().join(" ");
@@ -198,6 +206,7 @@ pub fn command(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "automations" | "automation" => crate::automations::command::automations_command(&pos[1..], flags, &here)?,
         "coordinator" => coordinator(a, &here, me.as_ref())?,
         "autopilot" => crate::autopilot::command::autopilot_command(&pos[1..], flags)?,
+        "mandate" => super::mandate::command(pos, flags)?,
         "sweep" => { let r = crate::leftovers::sweep::sweep_with(flags.b("dry")); let s = crate::leftovers::sweep::say(&r); (r, s) }
         "machines" => { let r = crate::remote::check::check(20000); let s = crate::remote::check::say(&r); (r, s) }
         "voice" => crate::calls::command::main(&pos[1..]),

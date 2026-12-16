@@ -113,6 +113,12 @@ pub const HELP: &str = r#"herdr-cooker: a work board for herdr
                                                 within its limits; the values given are for this time only
   herdr-cooker autopilot off [--machine | --project REPO | --all]
                                                 off again (--all: every coordinator of this machine)
+  herdr-cooker mandate                       the decisions you handed to a coordinator, and where each stands (docs/decisions.md)
+  herdr-cooker mandate add [--machine | --project REPO] --tasks REPO/48-54 --rights approve_plan,approve_delivery,correct
+                                                let a coordinator decide those tasks, as far as the rights go (yours to write only)
+  herdr-cooker mandate revoke ID             take it back: its decisions stop counting, the tasks are yours again
+  herdr-cooker mandate resolve REF --closed | --retry
+                                                settle a decision whose outcome the board could not tell
   herdr-cooker --skill                       instructions an agent can load
   herdr-cooker machines                      other machines: whether each answers, its version and free disk, or why not
                                                 and what to do; and whether another machine could ask this one

@@ -3,7 +3,7 @@ use super::co::{Co, Level};
 use crate::err::Res;
 use crate::herdr::cli::session_name;
 use crate::json::*;
-use crate::store::files::{data_dir, marker_alive, read_obj, with_lock_wait, write_json};
+use crate::store::files::{data_dir, load_obj, marker_alive, read_obj, with_lock_wait, write_json};
 use std::path::PathBuf;
 
 /// The top-level Coordinator's folder holds the others': `machine/`, and `projects/<repo>/` for each repo.
@@ -14,6 +14,8 @@ pub fn dir_of(co: impl Into<Co>) -> PathBuf {
 }
 fn file_of(co: &Co) -> PathBuf { dir_of(co).join("state.json") }
 pub fn get(co: impl Into<Co>) -> Option<Obj> { read_obj(&file_of(&co.into())) }
+/// The same, where a state that cannot be read must not pass for a new one (decide_queue.rs): missing is `None`.
+pub fn strict(co: impl Into<Co>) -> Res<Option<Obj>> { load_obj(&file_of(&co.into())) }
 /// A pump (the detached job that starts it and types into it) is at work for this coordinator.
 pub fn pumping(c: &Obj) -> bool { c.at("pump").is_object() && marker_alive(c.at("pump")) }
 /// The one way its state changes: under its lock. `f` returning false writes nothing.
