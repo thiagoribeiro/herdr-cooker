@@ -85,3 +85,28 @@ fn a_call_to_the_engine_whose_outcome_is_not_known_is_not_repeated_until_a_perso
     assert_eq!(f.eng.count("retry:implement"), 0, "a person said it happened: never asked again");
     assert!(control::settle("r1", "retry-implement-1", false).is_err(), "settled is settled");
 }
+#[test]
+fn a_run_asked_to_stop_makes_no_step_or_attempt_even_under_the_contracts_own_calls() {
+    let f = started(json!({}));
+    let s = f.made("implement", "implement");
+    sw::exec::seal::baseline(&s.at(), || sw::exec::seal::take(std::path::Path::new(&s.spec.unit.worktree), &[], "r1")).unwrap();
+    sw::exec::launch::claim_launch(&s.at()).unwrap();
+    let proof = Some(sw::exec::status::Proof::new(sw::exec::status::ProofKind::NeverStarted, "test"));
+    sw::exec::finish::finish(&s.at(), sw::exec::finish::End { status: sw::exec::status::Status::Failed, outcome: None, proof, usage: None }).unwrap();
+    sw::exec::cancel::request_run_cancel("r1").unwrap();
+    // a step with no record yet and a new attempt are refused; what exists is read as it was
+    let other = sw::exec::ids::Key::new("r1", "review", 0).unwrap();
+    assert!(sw::exec::begin::begin_step(&other, s.spec.clone()).err().unwrap().msg.contains("asked to stop"));
+    assert_eq!(sw::exec::begin::begin_step(&s.at().key, s.spec.clone()).unwrap().at().attempt, 1, "a replay of what exists is still a replay");
+    assert!(sw::exec::begin::next_attempt(&s.at()).err().unwrap().msg.contains("asked to stop"), "no new attempt of a failed step");
+}
+#[test]
+fn a_launch_already_claimed_when_the_run_is_asked_to_stop_goes_no_further() {
+    let f = started(json!({}));
+    let s = f.made("implement", "implement");
+    sw::exec::seal::baseline(&s.at(), || sw::exec::seal::take(std::path::Path::new(&s.spec.unit.worktree), &[], "r1")).unwrap();
+    let claim = sw::exec::launch::claim_launch(&s.at()).unwrap();
+    sw::exec::launch::may_start(&s.at(), &claim.token).unwrap();
+    sw::exec::cancel::request_run_cancel("r1").unwrap();
+    assert!(sw::exec::launch::may_start(&s.at(), &claim.token).err().unwrap().msg.contains("asked to stop"));
+}
