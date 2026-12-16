@@ -25,8 +25,10 @@ fn change<T>(f: impl FnOnce(&mut Value) -> Res<T>) -> Res<T> {
 pub fn acquire(owner: &str, repo: &str, role: &str, total: Option<u64>) -> Res<Value> {
     acquire_measured(owner, repo, role, total, &Value::Null)
 }
-pub fn acquire_measured(owner: &str, repo: &str, role: &str, total: Option<u64>, files: &Value) -> Res<Value> {
-    change(|s| { evidence::observe(s, owner, repo, total, false, files)?; ledger::acquire(s, owner, repo, role) })
+pub fn acquire_measured(owner: &str, repo: &str, role: &str, total: Option<u64>, files: &Value) -> Res<Value> { acquire_tied(owner, repo, role, total, files, None) }
+/// The same for a step's owner: `tie` binds it to its run and the run's cap, in the one write that reserves.
+pub fn acquire_tied(owner: &str, repo: &str, role: &str, total: Option<u64>, files: &Value, tie: Option<&ledger::Tie>) -> Res<Value> {
+    change(|s| { evidence::observe(s, owner, repo, total, false, files)?; ledger::acquire(s, owner, repo, role, tie) })
 }
 /// Final evidence releases a reservation; unknown outcomes keep it held even after a process or turn ends.
 pub fn observe(owner: &str, repo: &str, total: Option<u64>, ended: bool) -> Res<()> {

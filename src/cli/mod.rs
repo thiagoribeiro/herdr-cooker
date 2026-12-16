@@ -3,12 +3,14 @@
 //! entries herdr and the agents' hooks run are here; the commands on tasks are cli/tasks.rs.
 pub mod flags;
 pub mod agent;
+pub mod agent_decide;
 pub mod batch;
 pub mod budget;
 pub mod economy;
 pub mod evaluate;
 pub mod help;
 pub mod mandate;
+pub mod policy;
 pub mod pins;
 pub mod tasks;
 

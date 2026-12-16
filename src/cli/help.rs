@@ -20,6 +20,9 @@ pub const HELP: &str = r#"herdr-cooker: a work board for herdr
                                       logs on stderr; asked again (or after its wrapper died) it finds the same session. Exit: 0 approved, 10 done but not
                                       approved, 1 failed or timed out, 42 needs a person, 43 not known or cancel not confirmed, 44 cancelled, 45 let go, 2 refused
   herdr-cooker agent status|cancel --run ID --step ID [--iteration N] [--attempt N]   read it, or cancel it: `cancelled` only once its work is proved ended
+  herdr-cooker agent decide --run ID --step ID [--iteration N] [--attempt N] [--apply] [--redo STEP]   what may follow a step under its policy: JSON on stdout;
+                                      --apply makes the attempt or round (the only way one is made). Exit: 0 proceed, 20 retry, 21 fallback, 22 fix, 42 a person, 46 stop, 2 refused
+  herdr-cooker policy authorize FILE | revoke HASH | show HASH | list   the human authorizes a workflow policy by its hash (docs/workflow-policy.md); an agent cannot
   herdr-cooker evaluate cases [--json]                     initial quality, usage and friction scenarios
   herdr-cooker evaluate record ID --assessment FILE [--json]  print an assessed trial; never starts an agent
   herdr-cooker evaluate compare BASELINE CANDIDATE [--json]   compare paired records (docs/agent-evaluation.md)

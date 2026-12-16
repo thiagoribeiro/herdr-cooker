@@ -16,7 +16,7 @@ use std::path::Path;
 /// What a step's row is told about its own settings: nothing of its place is cleaned, it starts with no plan, and it is
 /// neither research nor a conversation (the repo's own settings say nothing of a step).
 fn own() -> Vec<(String, Value)> { [("workspace.cleanup", json!(false)), ("research.only", json!(false)), ("chat.only", json!(false)), ("plan.approve", json!("none"))].into_iter().map(|(k, v)| (k.into(), v)).collect() }
-fn common_dir(dir: &Path) -> Res<std::path::PathBuf> { Ok(std::fs::canonicalize(git_out(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim())?) }
+pub fn common_dir(dir: &Path) -> Res<std::path::PathBuf> { Ok(std::fs::canonicalize(git_out(dir, &["rev-parse", "--path-format=absolute", "--git-common-dir"])?.trim())?) }
 /// The unit's place as declared: a worktree of this repo, not its own checkout, on the declared branch.
 pub fn prepared(repo: &Path, u: &Unit) -> Res<()> {
     let wt = Path::new(&u.worktree);
@@ -33,12 +33,18 @@ pub fn make_row(repo: &Path, s: &Step, c: &Claim, prompt: &str) -> Res<Task> {
     extra.put("step", mark::json(&c.at, &c.token)); extra.put("worktree", s.spec.unit.worktree.clone()); extra.put("branch", s.spec.unit.branch.clone());
     create_with(repo, &format!("{}/{} #{}-{}", s.run_id, s.step_id, s.iteration, s.attempt), prompt, None, extra)
 }
-/// Asks for the row's agent, as for any task. Refused while it is already asked for or at work: that one is not asked twice.
-pub fn queue(t: &Task) -> Res<Task> { delegate(t.s("id"), own()) }
+/// Asks for the row's agent, as for any task, with what its policy asks of this attempt (its agent, its limits: never above the human's).
+/// Refused while it is already asked for or at work: that one is not asked twice.
+pub fn queue(t: &Task) -> Res<Task> {
+    let mut asked = own();
+    if let Some(m) = mark::of(t) { asked.extend(crate::policy::launch::settings(t.s("repo"), &record::must(&m.at)?)?); }
+    delegate(t.s("id"), asked)
+}
 /// Claims the launch and queues the agent. Returns the row; the step is `launching` until its agent is seen.
 pub fn start(repo: &Path, r: &Ref, prompt: &str) -> Res<Task> {
     let s = record::must(r)?;
     prepared(repo, &s.spec.unit)?;
+    crate::policy::launch::prepare(repo, &s)?; // its policy, fence, inputs, unit and tokens: before anything is claimed
     crate::delegate::worktree::exclude_rule_dir(repo); // the step's files under `.herdr-cooker/` are no part of a commit of the unit
     let c = claim_launch(r)?;
     queue(&make_row(repo, &s, &c, prompt)?)

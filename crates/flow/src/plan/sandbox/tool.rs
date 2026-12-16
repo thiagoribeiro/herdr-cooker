@@ -17,16 +17,17 @@ impl Tool {
     pub fn native() -> Tool { if cfg!(target_os = "macos") { Tool::SandboxExec } else { Tool::Bwrap } }
     /// How a write in the guarded folders is answered.
     pub fn denied(self) -> &'static str { match self { Tool::Bwrap => "Read-only file system", Tool::SandboxExec => "Operation not permitted" } }
-    /// The words before the program: it runs where none of `guard` can be written.
-    pub fn wrap(self, guard: &[PathBuf]) -> Vec<String> {
+    /// The words before the program: it runs where none of `guard` can be written, except `open` (folders inside a guarded one).
+    pub fn wrap(self, guard: &[PathBuf], open: &[PathBuf]) -> Vec<String> {
         match self {
             Tool::Bwrap => {
                 let mut v: Vec<String> = ["bwrap", "--dev-bind", "/", "/"].map(String::from).to_vec();
                 for g in guard { let g = g.display().to_string(); v.extend(["--ro-bind".into(), g.clone(), g]); }
+                for o in open { let o = o.display().to_string(); v.extend(["--bind".into(), o.clone(), o]); } // after its guard: mounted over it
                 v.extend(["--die-with-parent".into(), "--".into()]);
                 v
             }
-            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(guard)],
+            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(guard, open)],
         }
     }
     /// None when a mount can be made here now; else why not, in a few words.
@@ -35,7 +36,7 @@ impl Tool {
         let mut c = Command::new(self.name());
         match self {
             Tool::Bwrap => c.args(["--dev-bind", "/", "/", "--ro-bind", &d, &d, "--", "true"]),
-            Tool::SandboxExec => c.args(["-p", &profile(&[probe.to_path_buf()]), "true"]),
+            Tool::SandboxExec => c.args(["-p", &profile(&[probe.to_path_buf()], &[]), "true"]),
         };
         match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(format!("{} is not installed", self.name())),
@@ -93,14 +94,19 @@ fn sandbox_off(given: &str) -> String {
     if wrote.is_ok() { file.display().to_string() } else { out }
 }
 /// A Seatbelt profile that allows everything but a write under the guarded folders, each by its real path (macOS
-/// checks the resolved one: `/var/…` is `/private/var/…`). With nothing to guard it guards nothing.
-pub fn profile(guard: &[PathBuf]) -> String {
-    let mut real: Vec<String> = vec![];
-    for g in guard {
-        let r = std::fs::canonicalize(g).unwrap_or_else(|_| g.clone()).display().to_string();
-        if !r.is_empty() && !real.contains(&r) { real.push(r); }
-    }
-    if real.is_empty() { return "(version 1)(allow default)".into(); }
-    let paths: Vec<String> = real.iter().map(|p| format!("(subpath \"{}\")", p.replace('\\', "\\\\").replace('"', "\\\""))).collect();
-    format!("(version 1)(allow default)(deny file-write* {})", paths.join(" "))
+/// checks the resolved one: `/var/…` is `/private/var/…`); the rule that allows `open` comes after, and the last rule wins. With
+/// nothing to guard it guards nothing.
+pub fn profile(guard: &[PathBuf], open: &[PathBuf]) -> String {
+    let real = |list: &[PathBuf]| -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for g in list {
+            let r = std::fs::canonicalize(g).unwrap_or_else(|_| g.clone()).display().to_string();
+            if !r.is_empty() && !out.contains(&r) { out.push(r); }
+        }
+        out.iter().map(|p| format!("(subpath \"{}\")", p.replace('\\', "\\\\").replace('"', "\\\""))).collect()
+    };
+    let (deny, allow) = (real(guard), real(open));
+    if deny.is_empty() { return "(version 1)(allow default)".into(); }
+    let reopen = if allow.is_empty() { String::new() } else { format!("(allow file-write* {})", allow.join(" ")) };
+    format!("(version 1)(allow default)(deny file-write* {}){reopen}", deny.join(" "))
 }

@@ -15,6 +15,8 @@ pub static KINDS: &[Kind] = &[
         models: Models { aliases: &["default", "fable", "opus", "sonnet", "haiku", "opusplan"], known: CLAUDE_MODELS, suffix: &["[1m]"], example: "claude/claude-opus-5-5", ..NO_MODELS },
         effort: &["--effort", "{}"], resume: &["--resume", "{}"], session: &["--session-id", "{}"], standing: &["--append-system-prompt-file", "{}"], integration: "claude",
         login: Some(Login { status: &["auth", "status"], how: "claude auth login" }),
+        // A deny list of named built-in tools, and MCP servers off: the program's own flags (checked by `real_programs_tools`).
+        tools: &[("read", "--disallowedTools", "Read,Grep,Glob"), ("edit", "--disallowedTools", "Edit,Write,NotebookEdit"), ("shell", "--disallowedTools", "Bash"), ("web", "--disallowedTools", "WebFetch,WebSearch"), ("mcp", "--strict-mcp-config", "")],
         checked: "everything the board does, on 2.1.296 to 2.1.300", ..BASE },
     // --no-daemon: a shared Codex background server of another version shows a restart dialog that herdr reads as
     // idle, so a prompt would be typed into it. Each agent runs on its own instead. Codex before 0.156.0 has no shared

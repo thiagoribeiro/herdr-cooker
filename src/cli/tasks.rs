@@ -93,6 +93,7 @@ fn run(cmd: &str, a: &Args) -> Res<(Value, String)> {
         "metrics" => crate::journal::metrics::command(&flag("since").unwrap_or_default(), &flag("repo").unwrap_or_default(), &flag("task").unwrap_or_default(), flags.b("delete"))?,
         "evaluate" => super::evaluate::command(a)?,
         "budget" => super::budget::command(a)?,
+        "policy" => super::policy::command(a)?,
         "batch" => super::batch::command(a)?,
         "list" | "ls" if flags.b("pinned") => { let keys = repo_keys(); super::pins::list(board(true), &|t| line(t, &keys), &brief) }
         "list" | "ls" => {

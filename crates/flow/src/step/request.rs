@@ -4,6 +4,7 @@
 use crate::err::Res;
 use crate::exec::begin::{begin_step, create_run, latest};
 use crate::exec::ids::{Key, Ref};
+use crate::exec::policy;
 use crate::exec::record::{Refs, Spec};
 use crate::store::files::load_obj;
 use crate::json::*;
@@ -16,9 +17,14 @@ pub fn read(file: &Path) -> Res<Request> {
     let Some(o) = load_obj(file)? else { crate::fail!("{} is not there", file.display()) };
     serde_json::from_value(Value::Object(o)).map_err(|e| crate::err::Error::refused(format!("{} is not a request: {e}", file.display())))
 }
-/// The run and the step, made once; the attempt to follow is the latest one.
+/// The run and the step, made once; the attempt to follow is the latest one. The request names its policy by hash alone: it must be one
+/// the human authorized and the step must fit its role, so a request cannot bring its own models, limits or retries. A revoked policy
+/// is still followed for a step that exists; it makes no new one.
 pub fn begin(q: &Request) -> Res<Ref> {
     let key = Key::new(&q.run_id, &q.step_id, q.iteration)?;
+    let p = policy::get(&q.refs.policy_hash)?;
+    p.policy.check_spec(&q.spec)?;
+    if p.revoked && latest(&key)?.is_none() { crate::refuse!("policy {} was revoked: no new step starts under it", q.refs.policy_hash); }
     create_run(&q.run_id, q.refs.clone())?;
     Ok(begin_step(&key, q.spec.clone())?.at())
 }

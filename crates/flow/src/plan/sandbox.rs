@@ -39,21 +39,31 @@ pub fn tool() -> Option<Tool> {
 /// Can a read-only mount be made here?
 pub fn sandbox_ok() -> bool { tool().is_some() }
 fn q(s: &str) -> String { if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "_@%+=:,./-".contains(c)) { s.to_string() } else { crate::util::shq(s) } }
+/// What the OS keeps a program from writing: `guard` read-only, except `open` (a folder inside a guarded one). The plan's
+/// writer and reviewer: the task's own worktree and its git folder. A step's agent: its role's fence (policy/fence.rs).
+pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf> }
 /// The folder that may not change: the task's own worktree, or the checkout it works in. None for a folder no repo.
 pub fn guarded(t: &Obj) -> Option<PathBuf> { let dir = cwd_of(t); (dir.exists() && is_repo(&dir)).then_some(dir) }
-/// Does this task's plan writer run in such a mount? In a repo, while the step is open.
-pub fn boxed(t: &Obj) -> bool { open(t) && guarded(t).is_some() && sandbox_ok() }
+/// Where this task's program runs fenced, if it does: a step's role, or the open plan's worktree.
+pub fn fence(t: &Obj) -> Option<Fence> {
+    if crate::step::mark::is(t) { return crate::policy::fence::of(t); }
+    if !open(t) { return None; }
+    let tree = guarded(t)?;
+    let mut guard = vec![tree.clone()];
+    guard.extend(git_dir_of(&tree)); // a worktree's git folder is elsewhere; a checkout's is inside it
+    Some(Fence { guard, open: vec![] })
+}
+/// Does this task's program run in such a mount?
+pub fn boxed(t: &Obj) -> bool { fence(t).is_some() && sandbox_ok() }
 /// Why the task cannot start where no mount can be made, naming this platform's tool and who would have run in it
 /// (`writer` or `reviewer`).
 pub fn no_mount(id: &str, who: &str) -> String { tool().unwrap_or(Tool::native()).no_mount(id, who) }
 /// The command that starts a program there. The name it would have had from `agent start` rides along.
 pub fn boxed_command(t: &Obj, name: &str, kind: &str, args: &[String]) -> String {
     let tool = tool().unwrap_or(Tool::native());
-    let tree = guarded(t).unwrap_or_default();
-    let mut guard = vec![tree.clone()];
-    guard.extend(git_dir_of(&tree)); // a worktree's git folder is elsewhere; a checkout's is inside it
+    let fence = fence(t).unwrap_or(Fence { guard: vec![], open: vec![] });
     let mut all: Vec<String> = vec!["env".into(), format!("HERDR_COOKER_AGENT={name}"), format!("{}=1", inside::MARK)];
-    all.extend(tool.wrap(&guard));
+    all.extend(tool.wrap(&fence.guard, &fence.open));
     all.push(crate::agents::kinds::program(kind).into());
     all.extend(tool.unnested(kind, args));
     all.iter().map(|s| q(s)).collect::<Vec<_>>().join(" ")
@@ -63,7 +73,7 @@ fn herr(code: &str, msg: String) -> HerdrError { HerdrError { code: code.into(),
 /// Answers and fails as `agent start` does: a program whose start-up dialog is in the way is "agent_not_ready". `who`:
 /// the plan's `writer` or its `reviewer`, named where it cannot start.
 pub fn start_program(api: &Herdr, t: &Obj, name: &str, kind: &str, pane: &str, args: &[String], who: &str) -> Result<(), HerdrError> {
-    if open(t) && guarded(t).is_some() && !sandbox_ok() { return Err(herr("failed", no_mount(t.s("id"), who))); } // never a plan's writer or reviewer in a repo without it
+    if fence(t).is_some() && !sandbox_ok() { return Err(herr("failed", if crate::step::mark::is(t) { crate::policy::fence::no_mount(t) } else { no_mount(t.s("id"), who) })); } // never a fenced program in a repo without it
     if !boxed(t) { return api.agent_start(name, kind, pane, args, 60000).map(|_| ()); }
     api.integration_ready(kind)?;
     api.pane_run(pane, &boxed_command(t, name, kind, args))?;

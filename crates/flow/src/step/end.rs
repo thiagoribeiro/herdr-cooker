@@ -6,6 +6,8 @@ use crate::err::Res;
 use crate::exec::finish::{finish, resume, End};
 use crate::exec::manifest::publish;
 use crate::exec::record::{self, Step, Usage};
+use crate::exec::seal;
+use crate::policy::gate;
 use crate::exec::status::{Outcome, Status};
 use crate::flow;
 use crate::json::*;
@@ -42,6 +44,16 @@ fn collect(s: &Step, worktree: &Path) -> Res<Outcome> {
     for name in &s.spec.outputs { publish(&s.at(), name, worktree, &format!("{rel}/{name}"))?; }
     Ok(outcome)
 }
+/// What the gate asks before an attempt may be finished: the unit is as its role allows (nothing a read-only role wrote, no protected file
+/// or commit changed by a writing one), and what is approved is sealed with the fingerprint of the unit now. Fails closed.
+fn guard(s: &Step, outcome: Outcome, worktree: &Path) -> Result<(), String> {
+    let (p, role) = crate::policy::of_step(s).map_err(|e| e.msg)?;
+    let now = seal::take(worktree, &p.protected, &s.run_id).map_err(|e| e.msg)?;
+    let base = seal::baseline_of(&s.at()).map_err(|e| e.msg)?.ok_or("it has no baseline of the unit")?;
+    gate::kept(&base, &now, &role)?;
+    if outcome == Outcome::Approved { gate::seal(&record::must(&s.at()).map_err(|e| e.msg)?, now).map_err(|e| e.msg)?; }
+    Ok(())
+}
 /// The attempt's end from its own result, for a step that is `running` or waits for a person: the finished step, or why it is
 /// not. Nothing of the row changes here.
 pub fn complete(t: &Task) -> Result<Step, String> {
@@ -50,6 +62,7 @@ pub fn complete(t: &Task) -> Result<Step, String> {
     if s.status == Status::NeedsHuman { s = resume(&m.at).map_err(|e| e.msg)?; }
     if s.status != Status::Running { return Err(format!("the step is {:?}, not running: a turn ending is not its result", s.status)); }
     let outcome = collect(&s, Path::new(t.s("worktree"))).map_err(|e| format!("No valid result for this attempt: {}", e.msg))?;
+    guard(&s, outcome, Path::new(t.s("worktree"))).map_err(|why| format!("The unit is not as this step's role allows: {why}"))?;
     let done = finish(&m.at, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }).map_err(|e| format!("The step could not be finished: {}", e.msg))?;
     super::census::close_own(t); // its own pane, once the step is over and nothing of it runs; never another's
     Ok(done)
