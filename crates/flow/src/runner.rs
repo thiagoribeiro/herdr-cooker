@@ -96,6 +96,7 @@ pub fn claim(id: &str, job: &str, patch: impl FnOnce(&mut Task)) -> Res<Option<T
     let mut ok = false;
     let t = update_wait(id, 10000, |t| {
         if others(t) { return Ok(Change::Keep); }
+        if ["delegate", "restart"].contains(&job) { if let Some(m) = crate::step::mark::of(t) { if crate::exec::launch::may_start(&m.at, &m.claim).is_err() { return Ok(Change::Keep); } } } // a step's agent is never started after its cancel
         ok = true;
         let mut m = marker(); m.put("job", job);
         t.put("runner", m);

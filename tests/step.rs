@@ -17,8 +17,8 @@ fn a_step_runs_in_a_visible_session_and_ends_with_its_result_and_outputs_and_del
     w.script(json!({ "worker": [answers(&s, "approved", &[("plan.md", "# The plan\n")])] }));
     let id = start(&w, &s.at());
     let t = settle(&id);
-    // The agent is in a pane of the fake herdr, named as the task's agent; the step's session is the task.
-    assert!(agent_of(&w, t.at("link").s("pane")).is_object(), "{t:?}");
+    // Its agent ran in a pane of its own, made with the launch's token; the step is over, so only that pane is closed (the unit's root pane stays).
+    assert!(agent_of(&w, t.at("link").s("pane")).is_null() && w.state().arr("panes").iter().any(|p| p.s("pane_id") == "w1:p1"), "{t:?}");
     let now = now(&s.at());
     assert_eq!((now.status, now.outcome, now.session.as_deref()), (Status::Completed, Some(Outcome::Approved), Some(id.as_str())), "{}", t.s("msg"));
     assert_eq!(now.outputs.len(), 1);

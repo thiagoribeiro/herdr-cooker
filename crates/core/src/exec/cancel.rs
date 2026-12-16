@@ -15,12 +15,15 @@ pub fn request_cancel(r: &Ref) -> Res<Step> {
     }).map(|(s, ())| s)
 }
 /// The cancel is confirmed with proof that the work stopped (`CancelConfirmed`, `SessionGone`, or `NeverStarted` for a step
-/// that was never launched). Only after `request_cancel`, and not while `launching` (reconcile that first).
-pub fn confirm_cancel(r: &Ref, p: Proof) -> Res<Step> {
+/// that was never launched). Only after `request_cancel`; a `launching` step is cancelled too, with its proof.
+pub fn confirm_cancel(r: &Ref, p: Proof) -> Res<Step> { end_open_cancel(r, p, Status::Cancelled) }
+/// The time ran out, the work was stopped and the proof is here: the attempt is `timed_out` (not `cancelled`), its cancel settled.
+pub fn confirm_timeout(r: &Ref, p: Proof) -> Res<Step> { end_open_cancel(r, p, Status::TimedOut) }
+fn end_open_cancel(r: &Ref, p: Proof, to: Status) -> Res<Step> {
     record::update(r, |s| {
         if !matches!(s.cancel, Cancel::Requested | Cancel::Unknown) { crate::refuse!("{}/{} has no cancel open: ask for one first", r.key.run, r.key.step); }
         if !matches!(p.kind, ProofKind::CancelConfirmed | ProofKind::SessionGone | ProofKind::NeverStarted) { crate::refuse!("a {:?} proof does not confirm a cancel", p.kind); }
-        s.prove(p, Status::Cancelled)?; s.go(Status::Cancelled)?; s.cancel = Cancel::Confirmed;
+        s.prove(p, to)?; s.go(to)?; s.cancel = Cancel::Confirmed;
         Ok(())
     }).map(|(s, ())| s)
 }

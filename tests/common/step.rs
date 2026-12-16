@@ -33,3 +33,23 @@ pub fn answers_with(s: &Step, result_json: &str, outputs: &[(&str, &str)]) -> Va
 pub fn start(w: &World, r: &Ref) -> String { sw::step::start::start(&w.root, r, "Do the step.").unwrap().t("id") }
 pub fn now(r: &Ref) -> Step { record::must(r).unwrap() }
 pub fn head(u: &Unit) -> String { git(std::path::Path::new(&u.worktree), &["rev-parse", "HEAD"]) }
+/// Jobs asked for and not run yet.
+pub fn pending() -> usize { sw::runner::JOBS.with(|j| j.borrow().len()) }
+/// How many rows the attempt has.
+pub fn rows_of(r: &Ref) -> usize { sw::store::tasks::list(Default::default()).iter().filter(|t| sw::step::mark::of(t).is_some_and(|m| m.at == *r)).count() }
+pub fn settle_row(id: &str) -> Obj { super::settle(id) }
+/// A step whose agent is at work (its turn never ends), settled to `running`.
+pub fn working(w: &World, name: &str, u: &Unit) -> (Ref, String) {
+    let s = planned(u, name, &[]);
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    let id = start(w, &s.at());
+    settle_row(&id);
+    (s.at(), id)
+}
+/// The agent in `pane` has `status` again each time the code waits (the clock stands still and `meanwhile` is what happens): an agent
+/// that does not rest when it is interrupted, or one that is at work again.
+pub fn status_at_each_wait(w: &World, pane: &str, status: &str) {
+    sw::clock::set(Some(sw::clock::now()));
+    let (fake, pane, status) = (w.fake.clone(), pane.to_string(), status.to_string());
+    sw::clock::meanwhile(move || { let mut st = fake.st.borrow_mut(); for p in st["panes"].as_array_mut().unwrap() { if p.s("pane_id") == pane && p.at("agent").is_object() { p["agent"]["status"] = json!(status); } } });
+}

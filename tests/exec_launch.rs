@@ -79,7 +79,8 @@ fn a_claim_lets_the_lock_go_so_others_work_while_the_effect_is_out_and_a_late_se
     assert_eq!(s.late.len(), 1);
     assert_eq!(s.late[0].session, "late-session");
     // The session is still there to be stopped: it is found, and the cancel is confirmed with proof.
-    assert_eq!(reconcile(&a, Evidence::Live("late-session".into())).unwrap().status, Status::Running);
+    let s = reconcile(&a, Evidence::Live("late-session".into())).unwrap();
+    assert_eq!((s.status, s.session.clone(), s.late.len()), (Status::Launching, None, 2), "with a cancel open a session seen is evidence, never brought back");
     assert_eq!(confirm_cancel(&a, proof(ProofKind::CancelConfirmed)).unwrap().status, Status::Cancelled);
 }
 #[test]
@@ -177,7 +178,7 @@ fn cancel_is_asked_then_confirmed_with_proof_and_a_step_never_launched_is_cancel
     assert!(request_cancel(&r).is_err() && next_attempt(&r).is_err());
     let l = planned("b", "u", true, &[]).at();
     claim_launch(&l).unwrap(); request_cancel(&l).unwrap();
-    assert!(confirm_cancel(&l, proof(ProofKind::CancelConfirmed)).is_err(), "launching: reconcile it first");
+    assert_eq!(confirm_cancel(&l, proof(ProofKind::CancelConfirmed)).unwrap().status, Status::Cancelled, "a launching step is cancelled by its proof");
     assert!(begin_step(&key("b"), spec("u", true, &[])).is_ok());
 }
 #[test]

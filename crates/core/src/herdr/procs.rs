@@ -44,6 +44,14 @@ pub fn running(pid: i64) -> bool {
     use crate::store::procid::{inspect, Seen};
     match inspect(pid) { Seen::Info(i) => !i.zombie, Seen::Denied => true, Seen::None => false }
 }
+/// A variable of the environment a process started with (Linux: `/proc/<pid>/environ`, this user's own processes only).
+/// `Some(None)`: read, not there. `None`: it cannot be read here.
+pub fn environ(pid: i64, key: &str) -> Option<Option<String>> {
+    if !cfg!(target_os = "linux") { return None; }
+    let raw = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
+    let prefix = format!("{key}=");
+    Some(raw.split(|b| *b == 0).filter_map(|e| std::str::from_utf8(e).ok()?.strip_prefix(&prefix).map(String::from)).next())
+}
 /// A process's command line, where the system tells (`ps`).
 pub fn command(pid: i64) -> Option<String> {
     if let Some(c) = super::cli::fake().and_then(|f| f.command(pid)) { return Some(c); }

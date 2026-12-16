@@ -118,7 +118,7 @@ pub fn rearm(t: &mut Task, keep_intent: bool, live: bool, chat: bool) -> Res<()>
     t.put("stage", "working"); t.put("msg", ""); t.del("kind"); t.put("watch", Value::Null); t.put("app", app); t.put("since", now()); t.put("mergeFailed", false);
     Ok(())
 }
-fn kill_runner(t: &Task) {
+pub(crate) fn kill_runner(t: &Task) {
     let r = t.at("runner");
     crate::store::procid::signal_marker(r, libc::SIGTERM, true);
 }
@@ -170,7 +170,7 @@ pub(crate) fn stop_as(id: &str, yours: bool) -> Res<(Task, Ended)> {
     kill_runner(&t);
     if crate::plan::open(&t) && t.at("plan").b("locked") { crate::plan::lock::set_locked(&cid, false); } // stopped in its plan step: writable again until it starts once more
     if let Some(a) = &a { if ["working", "blocked", "unknown"].contains(&a.s("agent_status")) { let _ = flow::task::h(&t).agent_keys(t.at("link").s("pane"), &[interrupt_key(t.s("agent"))]); } }
-    let ended = if live { end_launched(&t, a.as_ref().map(|a| a.s("agent"))) } else { Ended::default() };
+    let ended = if !live { Ended::default() } else if crate::step::mark::is(&t) { crate::step::census::end_tied(&t) } else { end_launched(&t, a.as_ref().map(|a| a.s("agent"))) }; // a step's: what is tied to it (step/census.rs)
     if t.at("link").at("reviewer").b("pane") { flow::tabs::close_reviewer_tab(&flow::task::h(&t), t.at("link").at("reviewer")); }
     flow::sidebar::tell_sidebar(&t);
     Ok((get(&cid).unwrap_or(t), ended))

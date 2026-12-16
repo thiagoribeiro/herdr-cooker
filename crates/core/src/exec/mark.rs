@@ -1,5 +1,6 @@
 //! The mark that makes a task row one attempt of a step, made in the one write that creates the row: which attempt, and
-//! the claim of the launch it was made for. The row is found by it, never by what it holds (a row is not liveness).
+//! the claim of the launch it was made for. The row is found by it, never by what it holds (a row is not liveness). Sw-core
+//! holds it because the row's own creation and start check it (`launch::may_start`).
 use crate::exec::ids::{Key, Ref};
 use crate::json::*;
 use crate::store::tasks::{list, ListOpts, Task};

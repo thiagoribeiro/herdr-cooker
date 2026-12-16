@@ -16,6 +16,10 @@ pub const HELP: &str = r#"herdr-cooker: a work board for herdr
   herdr-cooker usage [ID ...] [--repo NAME] [--json]          measured new/cache/output tokens, independently of limits
   herdr-cooker budget [status] [--json]                    shared observed use, reservations and uncertain outcomes
   herdr-cooker budget settle OWNER --used TOKENS [--ended] reconcile usage; --ended confirms a lost call has ended
+  herdr-cooker agent run --request FILE [--repo PATH] [--timeout SECONDS]   run one step of a run in a visible agent and wait: one JSON on stdout,
+                                      logs on stderr; asked again (or after its wrapper died) it finds the same session. Exit: 0 approved, 10 done but not
+                                      approved, 1 failed or timed out, 42 needs a person, 43 not known or cancel not confirmed, 44 cancelled, 45 let go, 2 refused
+  herdr-cooker agent status|cancel --run ID --step ID [--iteration N] [--attempt N]   read it, or cancel it: `cancelled` only once its work is proved ended
   herdr-cooker evaluate cases [--json]                     initial quality, usage and friction scenarios
   herdr-cooker evaluate record ID --assessment FILE [--json]  print an assessed trial; never starts an agent
   herdr-cooker evaluate compare BASELINE CANDIDATE [--json]   compare paired records (docs/agent-evaluation.md)

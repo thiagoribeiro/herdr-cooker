@@ -45,7 +45,8 @@ fn fail_start(id: &str, title: &str, said: &str, again: &str) {
         Ok(Change::Write)
     });
 }
-fn link_pane(t: &mut Task, pane: &Value, workspace: &str, owns: bool) {
+pub fn link_pane(t: &mut Task, pane: &Value, workspace: &str, owns: bool) {
+    t.del("paneIntent"); // its pane is known now: the intent to make one is over (step/window.rs)
     let l = t.obj_mut("link");
     l.put("workspace", if workspace.is_empty() { pane.at("workspace_id").clone() } else { json!(workspace) });
     l.put("tab", pane.at("tab_id").clone()); l.put("pane", pane.at("pane_id").clone()); l.put("terminal", pane.at("terminal_id").clone());
@@ -123,8 +124,8 @@ fn delegate_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
             if !t.b("startedOnce") { patch.put("ownNote", true); }
         }
         let mut pane = root_pane(&api, &res)?;
-        // A step of a unit whose space is open already (an earlier step's agent is in its first pane): its agent gets a pane of its own.
-        if crate::step::mark::is(&t) && api.agent_get(pane.s("pane_id"))?.is_some() { pane = api.pane_split(pane.s("pane_id"), &cwd_of(&t).display().to_string(), "right", &board_env())?; }
+        // A step's agent always gets a pane of its own in the unit's space, made with the launch's token (step/window.rs).
+        if crate::step::mark::is(&t) { pane = crate::step::window::pane(&api, g, &t, &pane, &cwd_of(&t).display().to_string())?; }
         let ws = res.at("workspace").t("workspace_id");
         let root2 = root.clone();
         t = g.set(|t| {
@@ -201,7 +202,7 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     if pane.is_none() {
         let ws = if t.at("link").b("workspace") { api.workspace_get(t.at("link").s("workspace")) } else { None };
         if ws.is_some() && t.b("attemptOf") { pane = crate::attempts::place::reopen_place(&api, &t)?; } // an attempt: a tab of its own again
-        else if let Some(ws) = &ws { if let Some(first) = api.panes(Some(ws.s("workspace_id")))?.into_iter().next() { pane = Some(api.pane_split(first.s("pane_id"), &cwd_of(&t).display().to_string(), "right", &board_env())?); } }
+        else if let Some(ws) = &ws { if let Some(first) = api.panes(Some(ws.s("workspace_id")))?.into_iter().next() { let cwd = cwd_of(&t).display().to_string(); pane = Some(if crate::step::mark::is(&t) { crate::step::window::pane(&api, g, &t, &first, &cwd)? } else { api.pane_split(first.s("pane_id"), &cwd, "right", &board_env())? }); } }
         if pane.is_none() {
             let res = if exists(t.s("worktree")) { flow::spaces::opening_worktree(&api, &root, || api.worktree_open(&root.display().to_string(), t.s("worktree"), &flow::sidebar::space_label(&t)))? }
                 else { api.workspace_create(&cwd_of(&t).display().to_string(), &flow::sidebar::space_label(&t), &board_env())? };

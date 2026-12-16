@@ -78,7 +78,7 @@ fn an_ordinary_task_goes_its_own_way_beside_a_step() {
     assert_eq!(t.s("stage"), "approval", "{}", t.at("failure"));
     assert!(!sw::step::mark::is(&t));
     // Its rules are the task's: its own branch is committed and delivered by the board; a step's say none of that.
-    let rules = |id: &str| { let a = agent_of(&w, task(id).at("link").s("pane")); let args: Vec<String> = a.arr("args").iter().map(text).collect(); read(std::path::Path::new(&args[args.iter().position(|x| x == "--append-system-prompt-file").unwrap() + 1])) };
+    let rules = |id: &str| read(&sw::store::files::dir_of(id).join("rules.md")); // the standing rules the agent was started with (its step's pane is closed at its end)
     let (mine, theirs) = (rules(&id), rules(&sid));
     assert!(mine.contains("opens the pull request") && mine.contains("Your work only counts as done") || mine.contains("Commit your work on this branch"), "{mine}");
     assert!(theirs.contains("do not commit, push, open a pull request") && theirs.contains("result.json") && !theirs.contains("opens the pull request"), "{theirs}");

@@ -8,6 +8,7 @@ pub mod hash;
 pub mod ids;
 pub mod launch;
 pub mod manifest;
+pub mod mark;
 pub mod record;
 pub mod safe_open;
 pub mod status;

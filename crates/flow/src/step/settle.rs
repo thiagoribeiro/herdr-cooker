@@ -6,7 +6,7 @@ use crate::err::Res;
 use crate::exec::finish::{finish, resume, End};
 use crate::exec::launch::{reconcile as settle_with, Evidence};
 use crate::exec::record;
-use crate::exec::status::Status;
+use crate::exec::status::{Cancel, Status};
 use crate::json::*;
 use crate::store::tasks::{get, one_line, update_wait, Change, Task};
 
@@ -31,7 +31,7 @@ fn apply(id: &str) -> Res<()> {
     }
     match (s.status, waiting(&t)) {
         (Status::Running, true) => { finish(&m.at, End { status: Status::NeedsHuman, outcome: None, proof: None, usage: None })?; }
-        (Status::NeedsHuman, false) if t.s("stage") != "done" => { resume(&m.at)?; }
+        (Status::NeedsHuman, false) if t.s("stage") != "done" && s.cancel == Cancel::None => { resume(&m.at)?; } // a cancel open: never brought back
         _ => {}
     }
     Ok(())
@@ -44,6 +44,7 @@ pub fn reconcile(r: &crate::exec::ids::Ref) -> Res<record::Step> {
     if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { return Ok(s); }
     let row = mark::row_of(r).filter(|t| mark::of(t).is_some_and(|m| s.claim.as_deref() == Some(&m.claim)));
     let Some(t) = row else { return settle_with(r, Evidence::Nothing) };
+    let t = super::window::adopt(&t).unwrap_or(t); // a pane it made and could not save its link for is found by its token
     if t.s("stage") == "todo" { let _ = super::start::queue(&t); }
     let t = get(t.s("id")).unwrap_or(t);
     match evidence::of(&t, s.status) { Evidence::Nothing if evidence::starting(&t) => {} ev => { settle_with(r, ev)?; } } // its own start is on its way: not found, not lost

@@ -19,8 +19,8 @@ fn ended(t: &Task, status: Status, how: &str) -> Evidence {
 }
 pub fn of(t: &Task, status: Status) -> Evidence {
     let (pane, terms, api) = (t.at("link").t("pane"), terminals(t), h(t));
-    if pane.is_empty() { // no pane was ever made: its start failed before anything ran
-        return if t.s("stage") == "failed" && !t.b("startedAgentAt") && !starting(t) { ended(t, status, "its start failed before a pane was made") } else { Evidence::Nothing };
+    if pane.is_empty() { // no pane was ever made: its start failed before anything ran (not so with an intent to make one: window.rs)
+        return if t.s("stage") == "failed" && !t.b("paneIntent") && !t.b("startedAgentAt") && !starting(t) { ended(t, status, "its start failed before a pane was made") } else { Evidence::Nothing };
     }
     let Ok(panes) = api.panes(None) else { return Evidence::Nothing };
     let Some(p) = panes.iter().find(|p| p.s("pane_id") == pane) else {
