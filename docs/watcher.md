@@ -1,6 +1,6 @@
 # The Watcher
 
-**The Watcher is the small hidden model call behind each task's "doing now" line and its progress guess**
+**The Watcher is the small hidden model call behind each task's "doing now" line**
 ([roles](roles-and-commands.md)). It looks about once a minute, only at agents that are working and whose screen
 changed, and one call covers every agent. That keeps it cheap.
 
@@ -49,20 +49,20 @@ and no model call is made for the line**:
   went in, another program, or no conversation file. The screen Watcher looks at those as before.
 - It never decides the state: that is herdr's status and the turn-end hook, as before. A question or a block cannot be
   hidden by this.
-- **No call only to guess a percent.** An agent whose line is known costs no model call at all: its card shows the
-  line, and a percent only when the agent reports one itself. With `watcher.progress` on (off by default) it is looked
-  at for a guessed percent every fifth time of `watcher.every` (five minutes at the default), and that look changes
-  nothing but the percent.
+- **No percent is guessed.** An agent whose line is known costs no model call at all, and the Watcher is never asked
+  for a percent or minutes left, for an agent, a reviewer or an attempt: a guess of those is not a fact. Only your own
+  task (the `--progress` and `--eta` you give `report`) and the board's check (the count it reports) have a bar. The
+  setting `watcher.progress` is gone; a file that still names it is read without it.
 - **Its tokens are counted.** Claude answers the Watcher in its JSON envelope; each call's tokens are journaled
   (`usage.observed`, role `watcher`), and `herdr-cooker metrics` lists them under `By role` with the others.
 - **The panel says where the line came from**: `Seen  in its conversation, 12s ago` (observed) or `Seen  Watcher's guess,
-  40s ago` (inferred), and a percent beside an observed line is marked `guess`. A tool that runs a long time stays the
+  40s ago` (inferred): where the line came from and how old it is. A tool that runs a long time stays the
   line, and its age shows how long ago it was written. `herdr-cooker status --json` has the same as `seen`.
 - **Codex** writes its commands as small scripts (`tools.exec_command({cmd: ...})`); the command is taken out of them. A
   question it asks (`request_user_input_async`) is not a line: the screen is looked at.
 - **Measured:** `watcher.skipped` in the journal counts one look per `watcher.every` for each agent whose line is read this
   way, beside `watcher.called` for the calls made. It is an upper bound on the looks saved: a screen that did not change
-  would have cost no call either, and a percent look that rode a call is counted too;
+  would have cost no call either;
   `herdr-cooker metrics --json` gives `watcher.callsPerAgentHour` and `looksPerAgentHour` ([metrics](metrics.md)).
 
 ## Status by events (`watcher.events`)
@@ -78,11 +78,10 @@ screen: no model call, and its line stays what it was. Nothing is invented and n
 
 ## Between looks
 
-The Watcher guesses only a percent. The board works out the minutes left from that percent and the time spent, each
-time it draws, so they keep counting between looks and do not jump.
+The line keeps its age, counted each time the board draws, so an old line is never read as new.
 
-Herdr's sidebar is sent the row itself ([Herdr's sidebar](sidebar.md)), so it gets the line, the percent and the
-minutes afresh as soon as one of them changes, look or no look. The Watcher itself writes nothing to Herdr.
+Herdr's sidebar is sent the row itself ([Herdr's sidebar](sidebar.md)), so it gets the line afresh as soon as it
+changes, look or no look. The Watcher itself writes nothing to Herdr.
 
 ## Before the first look
 
@@ -90,7 +89,7 @@ Every new run of an agent (started, told to go on, sent back after a review, a c
 guess. The first look takes about a minute. Meanwhile the task's line is never a bare "…":
 
 - **It had a sentence before:** that sentence stays, with its age in front (`12m ago: Running the check`), so it is not
-  read as new. The percent starts again at 0.
+  read as new.
 - **Its first run:** `Just started`, or `Review just started` for a reviewer (a new agent every round). After three
   minutes with still no sentence (the Watcher's calls fail), it says `No status yet`.
 - **With the Watcher off,** no sentence comes and the line stays empty.

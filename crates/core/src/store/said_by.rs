@@ -1,7 +1,8 @@
 //! Who typed what into a task's agent or reviewer: you (in the board's chat or with `tell`), the Coordinator, or the
 //! board itself (its brief, a review's findings, a word to go on). Each text the board types is kept by its words and
 //! the time, so that the conversation read back names who said each thing, in its order (flow/talk.rs). What nobody
-//! noted was typed into the program's own box, by you.
+//! noted was typed into the program's own box, by you: such a turn is noted too once it is read (flow/typed.rs), with
+//! the time the conversation has it and `in`, so that a next agent's brief carries it and it is noted only once.
 use super::files::{append_line, dir_of, read_lines};
 use crate::clock::now;
 use crate::json::*;
@@ -24,45 +25,62 @@ const EARLY_MS: i64 = 300_000;
 fn file(id: &str) -> PathBuf { dir_of(id).join("said-by.jsonl") }
 fn norm(s: &str) -> String { s.split_whitespace().collect::<Vec<_>>().join(" ") }
 fn head(s: &str) -> String { norm(s).chars().take(HEAD).collect() }
-/// The whole text, as one number (FNV-1a: the same on every machine and every build).
-fn sum(s: &str) -> String { format!("{:016x}", norm(s).bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3))) }
+/// The whole text, as one number.
+pub fn sum(s: &str) -> String { format!("{:016x}", crate::text::fnv(norm(s).as_bytes())) }
 #[derive(Clone)]
-struct Noted { by: String, head: String, sum: String, at: i64, typed: bool, text: String }
+struct Noted { by: String, head: String, sum: String, at: i64, typed: bool, inbound: bool, text: String }
 /// Oldest first.
 fn noted(id: &str) -> Vec<Noted> {
     let all = read_lines(&file(id));
     let from = all.len().saturating_sub(KEEP);
-    all[from..].iter().map(|e| Noted { by: e.t("by"), head: e.t("head"), sum: e.t("sum"), at: e.i("at"), typed: e.b("typed"), text: e.t("text") }).filter(|n| !n.head.is_empty()).collect()
+    all[from..].iter().map(|e| Noted { by: e.t("by"), head: e.t("head"), sum: e.t("sum"), at: e.i("at"), typed: e.b("typed"), inbound: e.b("in"), text: e.t("text") }).filter(|n| !n.head.is_empty()).collect()
 }
-/// `whole`: a person's own words, kept whole as well (not their words inside the board's).
-fn note(id: &str, by: &str, text: &str, typed: bool, whole: bool) {
+/// `whole`: a person's own words, kept whole as well (not their words inside the board's). `inbound`: typed into the
+/// program's own box, noted at `at`, when the conversation has it.
+fn note(id: &str, by: &str, text: &str, typed: bool, whole: bool, at: i64, inbound: bool) {
     let h = head(text);
     if h.is_empty() { return; }
-    let mut e = json!({ "by": by, "head": h, "sum": sum(text), "at": now() });
+    let mut e = json!({ "by": by, "head": h, "sum": sum(text), "at": at });
     if typed { e["typed"] = json!(true); }
     if whole { e["text"] = json!(crate::text::cut(text.trim(), TEXT)); }
+    if inbound { e["in"] = json!(true); }
     let _ = append_line(&file(id), &e);
 }
-/// What the human and the Coordinator told the task's agent, oldest first: (by, words, when). Each text once, in their
-/// own words (not inside the board's, as a plan sent back with them); one noted before the words were kept whole is
-/// left out.
+/// What the human and the Coordinator told the task's agent, oldest first by when the agent had it: (by, words, when).
+/// Each text once, in their own words (not inside the board's, as a plan sent back with them); one noted before the
+/// words were kept whole is left out.
 pub fn people(id: &str) -> Vec<(String, String, i64)> {
-    noted(id).into_iter().filter(|n| !n.text.is_empty()).map(|n| (n.by, n.text, n.at)).collect()
+    let mut all: Vec<_> = noted(id).into_iter().filter(|n| !n.text.is_empty()).map(|n| (n.by, n.text, n.at)).collect();
+    all.sort_by_key(|p| p.2);
+    all
+}
+/// A turn you typed into the agent's own box, read from its conversation (flow/typed.rs): `at` is when the
+/// conversation has it. Its `head` and `sum` are of the whole text; only the words kept are cut.
+pub fn note_typed(id: &str, text: &str, at: i64) { note(id, YOU, text, false, true, at, true); }
+/// The typed turns noted so far, as (when, sum): one is noted once, whoever reads it again.
+pub fn imported(id: &str) -> std::collections::HashSet<(i64, String)> { noted(id).into_iter().filter(|n| n.inbound).map(|n| (n.at, n.sum)).collect() }
+/// The lines noted from byte `off` on, at most the newest `max` bytes of them, and where the next read starts
+/// (store/lines.rs). The file is only appended to: one shorter than `off` (a torn last line dropped) is read on from its end.
+pub fn since(id: &str, off: u64, max: u64) -> (Vec<Value>, u64) {
+    let mut rows = vec![];
+    let (to, _) = super::lines::read_from(&file(id), off, max, &mut |v| rows.push(v));
+    (rows, to)
 }
 /// Words a person typed for the task's agent: `by` is "you" or "coordinator".
-pub fn note_person(id: &str, by: &str, text: &str) { note(id, by, text, false, true); }
+pub fn note_person(id: &str, by: &str, text: &str) { note(id, by, text, false, true, now(), false); }
 /// A person's words, as they go on: to another task (an attempt of it), or inside the board's own words (a plan sent
 /// back with them). Whoever typed `typed` for `from` typed `words` for `to`.
 pub fn carry(from: &str, typed: &str, to: &str, words: &str) {
     let s = sum(typed);
-    if let Some(n) = noted(from).into_iter().rev().find(|n| !n.typed && n.by != BOARD && n.sum == s) { note(to, &n.by, words, false, sum(words) == s); }
+    if let Some(n) = noted(from).into_iter().rev().find(|n| !n.typed && n.by != BOARD && n.sum == s) { note(to, &n.by, words, false, sum(words) == s, now(), false); }
 }
 /// Text the board typed into the box of the task's agent or reviewer. Where it starts with what a person typed since
-/// the board last typed anything, it is their words on their way in, and stays theirs.
+/// the board last typed anything, it is their words on their way in, and stays theirs. A turn typed into the program's
+/// own box is not on its way in: it is left out.
 pub fn note_board(id: &str, text: &str) {
     let n = norm(text);
-    let theirs = noted(id).into_iter().rev().take_while(|e| !e.typed).find(|e| n.starts_with(e.head.as_str())).map(|e| e.by);
-    note(id, theirs.as_deref().unwrap_or(BOARD), text, true, false);
+    let theirs = noted(id).into_iter().rev().filter(|e| !e.inbound).take_while(|e| !e.typed).find(|e| n.starts_with(e.head.as_str())).map(|e| e.by);
+    note(id, theirs.as_deref().unwrap_or(BOARD), text, true, false, now(), false);
 }
 /// Who typed what was sent to a task's agent or reviewer, read once for a whole conversation.
 pub struct Senders { id: String, noted: Vec<Noted> }
@@ -76,6 +94,14 @@ impl Senders {
     /// yours. Not noted (sent before the board kept this): the board's brief, by the line it starts with
     /// (delegate/rules.rs), else yours.
     pub fn of(&self, sent: &[(&str, i64)]) -> Vec<String> {
+        self.pairs(sent).into_iter().zip(sent).map(|(p, (text, _))| p.map_or(self.unnoted(text), |j| self.by(j)).to_string()).collect()
+    }
+    /// Who typed the noted text `j` of `pairs`.
+    pub fn by(&self, j: usize) -> &str { &self.noted[j].by }
+    /// Who sent a text nobody noted: the board's brief, by the line it starts with (delegate/rules.rs), else you.
+    pub fn unnoted(&self, text: &str) -> &'static str { if head(text).starts_with(&format!("Work board task {},", self.id)) { BOARD } else { YOU } }
+    /// For each text sent, the noted one it pairs with (as `of` says), or None.
+    pub fn pairs(&self, sent: &[(&str, i64)]) -> Vec<Option<usize>> {
         let (n, m) = (sent.len(), self.noted.len());
         let sums: Vec<String> = sent.iter().map(|(t, _)| sum(t)).collect();
         // What pairing message i with typed text j costs (how far apart in time), or None where they cannot pair.
@@ -93,13 +119,13 @@ impl Senders {
             if let Some(c) = cost(i - 1, j - 1) { let p = (best[i - 1][j - 1].0 + 1, best[i - 1][j - 1].1 + c); if better(p, b) { b = p; } }
             best[i][j] = b;
         } }
-        let mut by: Vec<Option<String>> = vec![None; n];
+        let mut by: Vec<Option<usize>> = vec![None; n];
         let (mut i, mut j) = (n, m);
         while i > 0 && j > 0 {
             let paired = cost(i - 1, j - 1).map(|c| (best[i - 1][j - 1].0 + 1, best[i - 1][j - 1].1 + c) == best[i][j]).unwrap_or(false);
-            if paired { by[i - 1] = Some(self.noted[j - 1].by.clone()); i -= 1; j -= 1; }
+            if paired { by[i - 1] = Some(j - 1); i -= 1; j -= 1; }
             else if best[i - 1][j] == best[i][j] { i -= 1; } else { j -= 1; }
         }
-        by.into_iter().zip(sent).map(|(b, (text, _))| b.unwrap_or_else(|| if head(text).starts_with(&format!("Work board task {},", self.id)) { BOARD.into() } else { YOU.into() })).collect()
+        by
     }
 }

@@ -60,7 +60,7 @@ fn one_call_covers_every_working_agent_and_only_one_runs_at_a_time() {
     assert_eq!(msgs, vec!["doing 1", "doing 2", "doing 3"]);
     // It is back and every look is overdue: the next call, again one for all three.
     x.tick(205); assert_eq!(x.n(), 2);
-    assert!(x.text(1).contains("You are watching 3 agents") && x.text(1).contains("Your previous guess was 30 percent"));
+    assert!(x.text(1).contains("You are watching 3 agents") && !x.text(1).contains("percent"));
     x.all(1, 3);
     // From then on a minute between looks, not less.
     for id in IDS { x.screen(id, "● Writing docs\n"); }
@@ -82,7 +82,7 @@ fn a_look_only_when_something_changed_and_only_at_an_agent_that_works() {
     let t = x.text(1);
     assert!(t.contains("You are watching an agent at work") && t.contains("Task: task 2\n") && !t.contains("Task: task 1\n"), "{t}");
     x.answer(1, r#"{"msg": "fixing three failing tests", "progress": 20}"#, 0, ""); // one agent asked about: a bare object is its answer
-    assert_eq!((task("proj/2").at("watch").t("msg"), task("proj/2").at("watch").i("progress")), ("fixing three failing tests".into(), 20));
+    assert_eq!((task("proj/2").at("watch").t("msg"), task("proj/2").at("watch").at("progress").is_null()), ("fixing three failing tests".into(), true));
     // An agent that stopped working (idle, waiting for you) is not looked at, whatever its screen says.
     x.status("proj/1", "blocked"); x.status("proj/2", "idle");
     x.screen("proj/1", "Do you want to proceed?\n"); x.screen("proj/2", "Done.\n");
@@ -128,7 +128,7 @@ fn one_call_at_a_time_on_the_whole_machine_and_a_reviewer_only_while_it_works() 
     x.tick(60); x.tick(200); assert_eq!(x.n(), 1);
     x.status("proj/2", "working");
     x.tick(210); assert_eq!(x.n(), 2);
-    assert!(x.text(1).contains("adversarial reviewer") && x.text(1).contains("This is your first look at it."), "{}", x.text(1));
+    assert!(x.text(1).contains("adversarial reviewer") && x.text(1).contains("Describe this review only"), "{}", x.text(1));
 }
 
 #[test]
@@ -155,21 +155,17 @@ fn gives_way_on_a_busy_machine_and_after_a_call_that_failed() {
 }
 
 #[test]
-fn the_pace_is_a_setting_and_herdrs_sidebar_keeps_the_minutes_left_between_looks() {
+fn the_pace_is_a_setting_and_herdrs_sidebar_is_told_no_guessed_percent_or_minutes() {
     let x = watched(1, json!({ "watcher.every": "120s" }));
     put("proj/1", |t| { t.put("since", sw::clock::now() - 30 * 60000); t.put("workAt", 0); });
     x.tick(0); x.answer(0, &all(1, 50), 0, "");
     // herdr's sidebar is told the row by whoever ticks (flow/sidebar.rs): the Watcher itself writes nothing to herdr.
     let sync = || sw::flow::sidebar::sync_sidebar(&sw::flow::live::board(true), None, sw::clock::now());
-    let told = || -> Vec<String> { x.w.state().arr("metadata").iter().map(|m| m.arr("args").iter().map(text).collect::<Vec<_>>().join(" ")).filter(|a| a.contains("--display-agent")).filter_map(|a| regex::Regex::new(r"progress=(.*?) --").unwrap().captures(&a).map(|c| c[1].to_string())).collect() };
-    sync(); assert_eq!(told(), vec!["50% 30m"]);
+    let told = || -> Vec<String> { x.w.state().arr("metadata").iter().map(|m| m.arr("args").iter().map(text).collect::<Vec<_>>().join(" ")).filter(|a| a.contains("--display-agent")).collect() };
+    sync(); assert!(!told().is_empty() && told().iter().all(|a| !a.contains('%') && a.contains("--clear-token progress")), "{:?}", told());
+    assert!(row("proj/1").at("eta").is_null() && row("proj/1").at("progress").is_null());
     x.screen("proj/1", "● Writing tests\n");
     x.tick(61); x.tick(119); assert_eq!(x.n(), 1); // two minutes between looks, as set
-    // No look, yet the sidebar has the minutes worked out afresh, written when they change: 31 spent at 50%.
-    sync(); assert_eq!(told(), vec!["50% 30m"]);
-    put("proj/1", |t| { let s = t.i("since"); t.put("since", s - 60000); }); sync(); assert_eq!(told(), vec!["50% 30m", "50% 31m"]);
-    put("proj/1", |t| { let s = t.i("since"); t.put("since", s + 60000); });
-    assert_eq!(row("proj/1").i("eta"), 30, "the board's own row counts by itself");
     x.tick(125); assert_eq!(x.n(), 2);
     assert_eq!(sw::store::settings::lookup::setting("watcher.every", None), json!("120s"));
     assert_eq!(sw::store::settings_list::SETTINGS.iter().find(|e| e.name == "watcher.every").map(|e| e.builtin.clone()), Some(json!("60s")));
@@ -205,7 +201,7 @@ fn which_screens_are_the_same_who_rides_in_a_call_and_reading_an_answer() {
     assert_eq!(who(&[at(0, 90), at(1, 35)]), vec![0], "but not more than half as long again");
     assert_eq!(who(&[(3, 0), at(1, 35)]), vec![3], "a first look does not wait");
     let read = sw::watcher::prompt::read_answer(r#"Here: [{"n": 2, "msg": "b", "progress": 150}, {"n": 1, "msg": "a", "progress": "7"}, {"n": 9, "msg": "x"}, {"n": 2, "msg": "again"}]"#, 2);
-    assert_eq!(read.into_iter().collect::<Vec<_>>(), vec![(1, json!({ "msg": "a", "progress": 7 })), (2, json!({ "msg": "b", "progress": 99 }))]);
+    assert_eq!(read.into_iter().collect::<Vec<_>>(), vec![(1, json!({ "msg": "a" })), (2, json!({ "msg": "b" }))], "a percent in an answer is not taken");
     assert_eq!(sw::watcher::prompt::read_answer("no json here", 2).len(), 0);
     assert_eq!(sw::watcher::prompt::read_answer(r#"{"msg": "a", "progress": 1}"#, 2).len(), 0);
 }

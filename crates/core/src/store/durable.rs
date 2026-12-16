@@ -82,7 +82,7 @@ pub fn put_with<T>(dir: &Path, label: &str, durable: bool, fill: impl FnOnce(&mu
 /// made once (the same bytes again are found there). The program never reads or writes it.
 pub fn keep_evidence(file: &Path, bytes: &[u8]) {
     if bytes.iter().all(|b| b.is_ascii_whitespace()) { return; }
-    let sum = bytes.iter().fold(0xcbf29ce484222325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100000001b3));
+    let sum = crate::text::fnv(bytes);
     let kept = file.with_file_name(format!("{}.corrupt-{sum:016x}", name_of(file)));
     if kept.exists() || put(&kept, bytes, false).is_err() { return; }
     let _ = fs::set_permissions(&kept, fs::Permissions::from_mode(0o400));

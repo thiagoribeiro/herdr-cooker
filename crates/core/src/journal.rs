@@ -5,6 +5,7 @@
 pub mod context;
 pub mod metrics;
 pub mod observe;
+pub mod timeline;
 
 use crate::json::*;
 use crate::store::files::{data_dir, with_lock_wait};
@@ -19,7 +20,7 @@ const ROTATE_AT: u64 = 8 << 20;
 const KEPT: usize = 8;
 pub fn dir() -> PathBuf { data_dir().join("journal") }
 fn file() -> PathBuf { dir().join("events.jsonl") }
-fn on() -> bool { crate::store::settings::lookup::setting("board.journal", None) != json!(false) }
+pub fn on() -> bool { crate::store::settings::lookup::setting("board.journal", None) != json!(false) }
 
 /// An event: its type and its own fields; the schema, the id and the time are added. `task`: the task it is about.
 pub fn event(kind: &str, task: Option<&Obj>, fields: Value) -> Value {
@@ -58,7 +59,7 @@ fn rotate(f: &std::path::Path) -> crate::err::Res<()> {
     Ok(())
 }
 /// The journal's files, oldest first, the one written now last.
-fn files() -> Vec<PathBuf> {
+pub(crate) fn files() -> Vec<PathBuf> {
     let mut all: Vec<PathBuf> = fs::read_dir(dir()).map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect()).unwrap_or_default();
     all.retain(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("events-") && n.ends_with(".jsonl")));
     all.sort();
@@ -69,13 +70,15 @@ fn files() -> Vec<PathBuf> {
 /// line, another version's).
 pub fn read() -> (Vec<Value>, usize) {
     let (mut out, mut bad) = (vec![], 0);
-    for f in files() {
-        let Ok(text) = fs::read_to_string(&f) else { continue };
-        for l in text.split('\n').filter(|l| !l.trim().is_empty()) {
-            match serde_json::from_str::<Value>(l) { Ok(v) if v.i("schemaVersion") == SCHEMA => out.push(v), _ => bad += 1 }
-        }
-    }
+    for f in files() { bad += read_from(&f, 0, u64::MAX, &mut |v| out.push(v)).1; }
     (out, bad)
+}
+/// The events of one file from byte `off` on, at most its newest `max` bytes (store/lines.rs), each of this reader's
+/// version handed to `keep`: where the next read starts, and how many lines could not be read (another version's too).
+pub(crate) fn read_from(f: &std::path::Path, off: u64, max: u64, keep: &mut dyn FnMut(Value)) -> (u64, usize) {
+    let mut other = 0;
+    let (to, bad) = crate::store::lines::read_from(f, off, max, &mut |v| if v.i("schemaVersion") == SCHEMA { keep(v) } else { other += 1 });
+    (to, bad + other)
 }
 /// The journal deleted, every file of it.
 pub fn delete() -> crate::err::Res<()> { if dir().exists() { fs::remove_dir_all(dir())?; } Ok(()) }

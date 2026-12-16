@@ -17,6 +17,9 @@ fn add(into: &mut Value, u: &Value) { for k in KEYS { into[k] = json!(into.f(k) 
 /// A usage with a total, when there is a usage: a role that only made calls has none, which is not 0.
 fn with_total(mut u: Value) -> Value { if u.b("requests") { u["total"] = json!(sum(&u)); } u }
 
+/// Whose tokens a usage event counts for: its role, and a task's live summary apart from its delivery's
+/// (`summarizer/live`, digest/live.rs).
+fn role_key(e: &Value) -> String { if e.s("summary") == "live" { format!("{}/live", e.s("role")) } else { e.t("role") } }
 /// One task's events, oldest first, as a row.
 fn task_row(id: &str, events: &[&Value]) -> Value {
     let (mut usage, mut by_role, mut seen) = (json!({}), BTreeMap::<String, Value>::new(), false);
@@ -24,7 +27,7 @@ fn task_row(id: &str, events: &[&Value]) -> Value {
     let (mut at, mut stage, mut ms) = (0, "", [0i64; 3]); // working, waiting, in line
     for e in events {
         match e.s("eventType") {
-            "usage.observed" => { seen = true; add(&mut usage, e.at("usage")); add(by_role.entry(e.t("role")).or_insert(json!({})), e.at("usage")); }
+            "usage.observed" => { seen = true; add(&mut usage, e.at("usage")); add(by_role.entry(role_key(e)).or_insert(json!({})), e.at("usage")); }
             "review.completed" => rounds += 1,
             "task.created" => { created = Some(e.i("occurredAt")); at = created.unwrap_or(0); stage = "todo"; }
             "task.merged" => merged = Some(e.i("occurredAt")),

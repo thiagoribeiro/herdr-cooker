@@ -29,7 +29,7 @@ table names.
 | Every task of every project and machine in one list, grouped by status | exists | `crates/board/src/board/view/{list,row,row_tall,row_wrap,fields}.rs`; `tests/board_list*.rs`, `board_rows*.rs` | rows, not cards: a live row has two lines (three when narrow) |
 | Filters: Needs you, Working, Ready, To do, Done, Pinned | exists | `update/{shows,pinned}.rs`; docs/board.md, docs/pinned.md | no filter for "in review" or "blocked" alone |
 | Stage, agent, elapsed time, line of what it does now, review tag, pull request | exists | `view/fields.rs`, `crates/flow/src/state.rs`, `status_kept.rs` | the model is in the panel only (`Alt+T`), not on the row |
-| What it did (proved), what it does, next step, freshness | partial | `watcher/observed.rs` (line + "seen 12s ago"), `steps` (`report --state working`), `digest.rs` (after delivery) | no summary while it works; the progress percent is the Watcher's guess, which the plan says not to invent |
+| What it did (proved), what it does, next step, freshness | exists | `watcher/observed.rs` (line + "seen 12s ago"), `steps` (`report --state working`), `digest/live.rs` (while it works), `digest.rs` (after delivery); docs/live-summary.md | no percent is guessed: only one a task reported itself |
 | Open the selected task's agent in one key | exists | `Alt+O` (`keys.rs` `K::Open`); docs/board.md#going-into-an-agent | `Enter` and a click do not open it (`Enter` sends or folds, a click selects) |
 | Back to the board with selection and scroll kept | exists | the board key toggles back; the board keeps running in its tab | none |
 | Talk to the agent from the board | exists | chat (`Space`, `view/chat*.rs`), `Ctrl+Q` next that needs you | the chat shares the screen with the list (`Alt+P` hides the side) |
@@ -41,10 +41,10 @@ table names.
 |---|---|---|---|
 | Turn end from the program's own hook (Claude `Stop`/`StopFailure`, Codex, pi) | exists | `agents/adapter.rs`, `crates/flow/src/hook.rs`, `turn.rs` | none |
 | A turn's end, last message, error, tokens read from the saved conversation | exists | `agents/read_turn.rs` (`read_claude`, `read_codex`, `read_pi`) | only the file's last 768 KB is read |
-| What the agent does now, from its conversation, read incrementally | partial | `agents/activity.rs` (cursor per file), `watcher/observed.rs` | the cursor lives in memory per process: a restart reads the tail again (harmless today, a dedup problem for a timeline) |
+| What the agent does now, from its conversation, read incrementally | exists | `agents/activity.rs` (cursor per file, kept on disk by the keeper), `watcher/observed.rs`; `tests/watcher_activity.rs` | none |
 | Words typed straight into the agent's box shown in the task's chat | exists | `agents/talk.rs`, `store/said_by.rs` (what nobody noted is "You"); `tests/talk_who.rs`, `journey.rs` | — |
-| Those words in the hand-over brief and the journal | missing | `delegate/brief.rs` reads `said_by::people` only | a fallback or a restart that cannot resume never hears of them (`journey.rs` asserts it) |
-| A journal of events (created, delegated, started, turn ended, check, review, approved, merged, usage, Watcher) | exists | `crates/core/src/journal/`, docs/metrics.md | no event for a human turn, a tool, a commit, a fallback or a question; no timeline drawn from it |
+| Those words in the hand-over brief and the journal | exists | `flow/typed.rs` (read once a turn), `delegate/brief.rs`, `journal/observe.rs` (`human.intervened`); `tests/typed_turns.rs`, `fallback/brief.rs`, `journey.rs` | none |
+| A journal of events (created, delegated, started, turn ended, check, review, approved, merged, usage, Watcher) | exists | `crates/core/src/journal/`, docs/metrics.md; the timeline in the task panel (`journal/timeline.rs`) | no event for a tool |
 | Screen reading for programs without a readable conversation | exists | `agents/screen_text.rs`, the Watcher | the primary source for them stays the screen |
 | A restart does not finish a turn twice | exists | the turn handled is kept on the task (`handled`); `hook/reconcile.rs`, `hook/lost.rs`; `tests/rearm*.rs` | none |
 | Codex's events | exists (not run here) | `read_turn.rs::codex_event`; `tests/watcher_transcript.rs` | the plan's live runs with Codex were left out (Claude only) |

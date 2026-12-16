@@ -6,27 +6,16 @@
 |---|---|
 | **Agent** | does the work |
 | **Reviewer** | attacks the finished work, looking for what is wrong |
-| **Watcher** | a small model that writes the "doing now" line and guesses how far along the work is |
+| **Watcher** | a small model that writes the "doing now" line |
 | **Coordinator** | the agent you talk to in the chat; it turns what you type into tasks |
 
-### The Watcher's guess
+### The Watcher's line
 
-About once a minute (skipping a look when the screen has not changed), the Watcher is shown the task, its description,
-the last lines on the agent's screen, how long the work has run, and its own last guess. It guesses one number: how
-far along the work is, in percent. It keeps its last guess unless the screen gives a reason to change it. The guess can
-go down: a failing test, a merge conflict or review findings mean more work. More: [the Watcher](watcher.md).
-
-The board turns that percent into minutes left:
-
-```
-time spent × (100 − percent) ÷ percent        40 minutes in at 80% → 10 minutes left
-```
-
-- Time spent counts from when the agent began on what you last asked of it. While the Reviewer works, it counts from
-  the start of that review round.
-- The minutes are worked out again every second, so they keep moving between looks.
-- Under 5% there is too little to go on, and no minutes are shown.
-- Your own tasks are different: they show the `--progress` and `--eta` you give `report`, as given.
+About once a minute (skipping a look when the screen has not changed, or when the agent's own conversation already
+says what it does), the Watcher is shown the task, its description, the last lines on the agent's screen and how long
+the work has run, and writes the "doing now" line. It never guesses how far along the work is: no percent and no
+minutes left are made up. Your own tasks show the `--progress` and `--eta` you give `report`, as given, and the
+board's check shows the count it reports. More: [the Watcher](watcher.md).
 
 ### The Coordinator
 

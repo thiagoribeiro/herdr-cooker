@@ -31,10 +31,11 @@ implementation. The order proposed is 1A, 1, 2, then 3, 4 and 5.
   `agents/talk.rs` and `store/said_by.rs` (who said what, typed-in words already shown as yours), the journal
   (`crates/core/src/journal/`), `digest.rs` (summaries with one call at a time, back-off, evidence key),
   `delegate/brief.rs` (what a next agent is told).
-- **Gap:** a human turn typed in the agent's box becomes a journal event and a line of the brief (`journey.rs` asserts
-  today's absence: flip it); the reading cursor kept on disk, so a restart adds no event twice; a timeline in the
-  task panel from the journal; a summary while the task works, from new events only.
-- **Tests to extend:** `tests/journey.rs`, `talk_who.rs`, `watcher_transcript.rs`, `fallback/brief.rs`, `journal.rs`.
+- **Done:** a human turn typed in the agent's box is a journal event and a line of the brief; the reading cursor is
+  kept on disk; the task panel has a timeline from the journal and a summary made while the task works, from new
+  events only ([live-summary.md](live-summary.md)). The Watcher guesses no percent.
+- **Tests:** `tests/journey.rs`, `typed_turns.rs`, `fallback/brief.rs`, `journal_events.rs`, `journal_timeline.rs`,
+  `live_summary.rs`, `watcher_activity.rs`, `watcher_transcript.rs`.
 
 ## Phase 3: the planning workspace
 

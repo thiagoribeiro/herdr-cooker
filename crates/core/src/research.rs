@@ -111,7 +111,6 @@ fn dirty_of(dir: &Path) -> Res<BTreeMap<String, String>> {
     }
     Ok(out)
 }
-fn commits_since(dir: &Path, from: &str) -> i64 { git_out(dir, &["rev-list", "--count", &format!("{from}..HEAD")]).ok().and_then(|s| s.parse().ok()).unwrap_or(0) }
 fn commit_words(n: i64) -> String { format!("({n} {} added)", if n == 1 { "commit" } else { "commits" }) }
 /// The checkout as it stands when the agent starts: its commit, and every changed file. None with nothing to compare.
 pub fn start_mark(dir: &Path) -> Option<Value> {
@@ -130,7 +129,7 @@ pub fn changes_of(t: &Task, dir: &Path) -> Option<Vec<String>> {
         let before: BTreeMap<String, String> = was.o("dirty").map(|o| o.iter().map(|(k, v)| (k.clone(), text(v))).collect()).unwrap_or_default();
         let keys: BTreeSet<&String> = now.keys().chain(before.keys()).collect();
         for rel in keys { if now.get(rel) != before.get(rel) { add(rel.clone(), &mut seen); } }
-        let n = commits_since(dir, was.s("head"));
+        let n = crate::store::repos::rev_count(dir, &[&format!("{}..HEAD", was.s("head"))]).unwrap_or(0);
         if n > 0 { add(commit_words(n), &mut seen); }
         else if git_out(dir, &["rev-parse", "HEAD"]).map(|h| h != was.s("head")).unwrap_or(false) { add("(the checkout is on another commit than when the agent started)".into(), &mut seen); }
         return Some(seen);
@@ -140,7 +139,7 @@ pub fn changes_of(t: &Task, dir: &Path) -> Option<Vec<String>> {
     for from in [t.s("syncedTo"), base].into_iter().filter(|s| !s.is_empty()) {
         let Ok(out) = git_out(dir, &["diff", "--name-only", &format!("{from}...HEAD")]) else { continue };
         for l in out.lines() { if !l.trim().is_empty() { add(l.trim().to_string(), &mut seen); } }
-        let n = commits_since(dir, from);
+        let n = crate::store::repos::rev_count(dir, &[&format!("{from}..HEAD")]).unwrap_or(0);
         if n > 0 { add(commit_words(n), &mut seen); }
         break;
     }

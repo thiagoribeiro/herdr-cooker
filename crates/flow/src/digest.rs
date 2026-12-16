@@ -1,6 +1,8 @@
 //! Persistent task results, summarized once by a small helper and reused until their evidence changes. Status stays live.
 pub mod prompt;
 pub mod evidence;
+pub mod attempt;
+pub mod live;
 pub mod run;
 use crate::json::*;
 use crate::store::reviews::current_review;

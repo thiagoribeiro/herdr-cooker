@@ -66,6 +66,8 @@ fn run(id: &str, g: &mut Guard, why: &str, findings: &str, first: Option<&str>, 
         return Ok(false);
     }
     if !t.at("link").b("pane") { return Ok(false); }
+    // Your words typed into its box are noted before its conversation stops being the task's: the brief carries them.
+    if let Some(x) = flow::typed::capture(&t, t.at("handled").at("msg")) { t = x; }
     let api = flow::task::h(&t);
     let mut tried: Vec<String> = strings(t.at("tried"));
     if !tried.contains(&from) { tried.push(from.clone()); }

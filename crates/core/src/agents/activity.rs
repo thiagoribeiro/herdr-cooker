@@ -1,7 +1,8 @@
 //! What an agent is doing right now, read from its own saved conversation (Claude, Codex, pi): the last tool or command
 //! it started, whether the result came back, whether it asks you or has finished, and when. Read a little at a time:
 //! the bytes written since the last look, kept per file. Nothing here decides a task's state; the Watcher only asks
-//! for words (`line`) and goes to the screen when there are none.
+//! for words (`line`) and goes to the screen when there are none. Where each file was read to, and what it said, is
+//! kept on disk too (`flush`, by the keeper that reads them), so that a board started again goes on from there.
 use super::read_turn::{claude_ends, claude_error, codex_event, pi_ends, when, Codex, TAIL};
 use crate::json::*;
 use std::collections::HashMap;
@@ -9,7 +10,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Doing {
     /// A tool or command was started and has not answered yet.
     Tool,
@@ -25,7 +26,7 @@ pub enum Doing {
     #[default]
     Unclear,
 }
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Activity { pub doing: Doing, pub tool: String, pub detail: String, pub at: i64 }
 impl Activity {
     fn to(&mut self, doing: Doing, ts: &Value) { self.doing = doing; let at = when(ts); if at != 0 { self.at = at; } }
@@ -89,15 +90,58 @@ fn step_pi(a: &mut Activity, e: &Value) {
     }
 }
 
-/// What was read of one conversation file: how much of it, and what it said so far.
-struct Mark { len: u64, pos: u64, skip: bool, a: Activity, touched: i64 }
+/// What was read of one conversation file: how much of it, and what it said so far. `dirty`: not on disk yet.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Mark { len: u64, pos: u64, skip: bool, a: Activity, #[serde(skip)] touched: i64, #[serde(skip)] dirty: bool }
 impl Mark {
     /// A file seen for the first time (or cut shorter): only its tail is read, without the line the cut went through.
-    fn tail_of(size: u64, now: i64) -> Mark { let pos = size.saturating_sub(TAIL); Mark { len: 0, pos, skip: pos > 0, a: Activity::default(), touched: now } }
+    fn tail_of(size: u64, now: i64) -> Mark { let pos = size.saturating_sub(TAIL); Mark { len: 0, pos, skip: pos > 0, a: Activity::default(), touched: now, dirty: false } }
+    /// The mark kept on disk for this file, while the file is not shorter than it was read to; else its tail.
+    fn load(file: &Path, size: u64, now: i64) -> Mark {
+        let kept = crate::store::files::read_json(&saved(file)).filter(|v| v.s("path") == file.to_string_lossy()).and_then(|v| serde_json::from_value::<Mark>(v).ok());
+        match kept { Some(m) if m.len <= size && m.pos <= size => Mark { touched: now, ..m }, _ => Mark::tail_of(size, now) }
+    }
 }
 static SEEN: LazyLock<Mutex<HashMap<PathBuf, Mark>>> = LazyLock::new(Default::default);
 /// How long a file nobody asks about is remembered.
 const FORGET_MS: i64 = 600_000;
+/// Where the mark of a conversation file is kept.
+fn saved(file: &Path) -> PathBuf { dir().join(format!("{:016x}.json", crate::text::fnv(file.as_os_str().as_encoded_bytes()))) }
+fn dir() -> PathBuf { crate::store::files::data_dir().join("activity") }
+/// At most this many marks are written at a time, and at most once every `FLUSH_MS`.
+const FLUSH_MAX: usize = 64;
+const FLUSH_MS: i64 = 30_000;
+static FLUSHED: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(i64::MIN);
+/// The marks read since the last time, written to disk: copied under the lock, written after it (nothing waits on the
+/// disk to read a line). A mark that could not be written stays to write: the first error is returned.
+pub fn flush() -> Option<String> {
+    let now = crate::clock::now();
+    if now.saturating_sub(FLUSHED.load(std::sync::atomic::Ordering::Relaxed)) < FLUSH_MS { return None; }
+    FLUSHED.store(now, std::sync::atomic::Ordering::Relaxed);
+    let batch: Vec<(PathBuf, Value)> = SEEN.lock().unwrap().iter_mut().filter(|(_, m)| m.dirty).take(FLUSH_MAX).map(|(p, m)| {
+        m.dirty = false;
+        let mut v = serde_json::to_value(&*m).unwrap_or_default();
+        v["path"] = json!(p.to_string_lossy());
+        (p.clone(), v)
+    }).collect();
+    let mut error = None;
+    for (p, v) in batch {
+        if let Err(e) = crate::store::files::write_json_durable(&saved(&p), &v) {
+            if let Some(m) = SEEN.lock().unwrap().get_mut(&p) { m.dirty = true; }
+            error.get_or_insert(format!("activity mark not kept: {}", e.msg));
+        }
+    }
+    error
+}
+/// This process's marks forgotten, as a new process starts (for the tests: a board started again).
+pub fn forget() { SEEN.lock().unwrap().clear(); FLUSHED.store(i64::MIN, std::sync::atomic::Ordering::Relaxed); }
+/// Marks of files nobody read for a week are dropped.
+pub fn prune() {
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7 * 86400);
+    for e in std::fs::read_dir(dir()).into_iter().flatten().flatten() {
+        if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < old) { let _ = std::fs::remove_file(e.path()); }
+    }
+}
 
 /// What the program is doing, from its conversation file, handed to `f` as it stands (nothing is copied out of the
 /// cache). None: no reader for this program, or no such file.
@@ -105,9 +149,11 @@ pub fn activity<R>(kind: &str, file: &Path, f: impl FnOnce(&Activity) -> R) -> O
     let step: fn(&mut Activity, &Value) = match kind { "claude" => step_claude, "codex" => step_codex, "pi" => step_pi, _ => return None };
     let size = std::fs::metadata(file).ok()?.len();
     let now = crate::clock::now();
+    // A file new to the cache: its mark is read from disk before the lock is taken.
+    let new = (!SEEN.lock().unwrap().contains_key(file)).then(|| Mark::load(file, size, now));
     let mut seen = SEEN.lock().unwrap();
     seen.retain(|_, m| now - m.touched < FORGET_MS);
-    if !seen.contains_key(file) { seen.insert(file.to_path_buf(), Mark::tail_of(size, now)); } // the path is copied once, for a file new to the cache
+    if let Some(m) = new { seen.entry(file.to_path_buf()).or_insert(m); } // the path is copied once, for a file new to the cache
     let m = seen.get_mut(file)?;
     if size < m.pos { *m = Mark::tail_of(size, now); }
     m.touched = now;
@@ -126,6 +172,7 @@ pub fn activity<R>(kind: &str, file: &Path, f: impl FnOnce(&Activity) -> R) -> O
             m.pos += (buf.len() - rest.len()) as u64;
         }
         m.len = size;
+        m.dirty = true;
     }
     Some(f(&m.a))
 }

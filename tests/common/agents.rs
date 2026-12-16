@@ -195,7 +195,7 @@ fn run(f: &F, pi: usize, prompt: &str, step: Value) {
         drop(st);
     }
     if step.b("helper") { super::endings::helper_ends(f, pi, step.s("helper") == "running"); }
-    if step.b("ends") || step.b("hook") { super::endings::end_turn(f, pi, prompt, &step); }
+    if step.b("ends") || step.b("hook") || step.b("typed") { super::endings::end_turn(f, pi, prompt, &step); }
     let mut st = f.st.borrow_mut();
     if step.b("session") { st["panes"][pi]["agent"]["session"] = step.at("session").clone(); }
     if step.b("screen") { st["panes"][pi]["agent"]["screen"] = step.at("screen").clone(); }

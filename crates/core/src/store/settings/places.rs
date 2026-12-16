@@ -36,6 +36,7 @@ pub fn read(o: &Value, place: &str, allowed: &[&str], why: &str) -> (Obj, Vec<Pr
     let mut all = vec![];
     leaves(o, "", &mut all);
     for (name, v) in all {
+        if super::migrate::RETIRED.contains(&name.as_str()) { continue; }
         if !allowed.contains(&name.as_str()) {
             let near = nearest(&name, allowed);
             let why = if entry_of(&name).is_some() { format!("{name} {}", if why.is_empty() { "cannot be set here" } else { why }) }

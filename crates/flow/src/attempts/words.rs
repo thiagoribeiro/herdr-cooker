@@ -47,21 +47,17 @@ pub fn mark_of(c: &Obj, now: i64) -> String {
             let step = match c.s("stage") { "starting" => "starting", "setup" => "setting up", "checking" => "checking", "failed" => "cut off, trying again", _ => "" };
             if !step.is_empty() { return format!("{who} {step}"); }
             if c.s("state") == "blocked" { return format!("{who} ? needs you"); }
-            let p = c.f("progress");
-            format!("{who} working{}", if c.at("progress").is_number() && p > 0.0 { format!(" {}%", p as i64) } else { String::new() })
+            format!("{who} working")
         }
     }
 }
 pub fn marks_line(kids: &[Obj], now: i64) -> String { kids.iter().map(|c| mark_of(c, now)).collect::<Vec<_>>().join(" · ") }
-pub struct AttemptsShown { pub state: &'static str, pub kind: Option<&'static str>, pub msg: String, pub progress: Option<i64>, pub eta: Option<i64> }
+pub struct AttemptsShown { pub state: &'static str, pub kind: Option<&'static str>, pub msg: String }
 /// What the task shows while its attempts are under way.
 pub fn attempts_shown(kids: &[Obj], now: i64) -> AttemptsShown {
     let st: Vec<&str> = kids.iter().map(|c| standing_of(c, now)).collect();
     let needs = kids.iter().zip(&st).any(|(c, s)| *s == "needs" || (*s == "works" && c.s("state") == "blocked"));
-    let pct: Vec<f64> = kids.iter().zip(&st).map(|(c, s)| if *s == "passed" || *s == "out" { 100.0 } else if c.at("progress").is_number() { c.f("progress") } else { 0.0 }).collect();
-    let etas: Vec<i64> = kids.iter().zip(&st).filter(|(_, s)| **s == "works" || **s == "waits").filter_map(|(c, _)| c.at("eta").is_number().then(|| c.i("eta"))).collect();
-    AttemptsShown { state: if needs { "blocked" } else { "working" }, kind: needs.then_some("question"), msg: marks_line(kids, now),
-        progress: (!kids.is_empty()).then(|| (pct.iter().sum::<f64>() / kids.len() as f64).round() as i64), eta: etas.into_iter().max() }
+    AttemptsShown { state: if needs { "blocked" } else { "working" }, kind: needs.then_some("question"), msg: marks_line(kids, now) }
 }
 /// What the task says while it waits for your pick: "Pick one of 3 · the reviewer recommends B".
 pub fn pick_line(t: &Obj, kids: Option<&[Obj]>) -> String {

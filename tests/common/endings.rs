@@ -41,7 +41,9 @@ pub fn end_turn(f: &F, pi: usize, prompt: &str, step: &Value) {
         }
         _ => return,
     };
-    let lines = if step.b("ends") { fixture(step.s("ends")) } else { vec![] };
+    // Words you typed into the agent's own box during this turn (a step's `typed`), after the board's prompt.
+    let typed = step.so("typed").map(|w| json!({ "type": "user", "message": { "role": "user", "content": w } }));
+    let lines: Vec<Value> = typed.into_iter().chain(if step.b("ends") { fixture(step.s("ends")) } else { vec![] }).collect();
     if let Some(d) = file.parent() { let _ = std::fs::create_dir_all(d); }
     // A while after the prompt was sent, as the real ones are.
     let at = now + 1500;

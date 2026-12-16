@@ -38,3 +38,24 @@ pub fn append_line(file: &Path, value: &Value) -> Res<()> {
     f.write_all(line.as_bytes())?;
     Ok(())
 }
+/// The lines of `file` from byte `off` on, at most its newest `max` bytes, whole lines only: each value handed to
+/// `keep`, a line that is no JSON counted. Where the next read starts, and how many lines could not be read. A start
+/// inside a line (`off`, or where `max` put it) begins at the next line; a file shorter than `off` is read on from its
+/// end. The file is read once, from there.
+pub fn read_from(file: &Path, off: u64, max: u64, keep: &mut dyn FnMut(Value)) -> (u64, usize) {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut h) = fs::File::open(file) else { return (off, 0) };
+    let len = h.metadata().map(|m| m.len()).unwrap_or(0);
+    if len <= off { return (len, 0); }
+    let from = off.max(len - max.min(len));
+    let start = from.saturating_sub(1); // the byte before: a newline when `from` starts a line
+    let mut buf = vec![];
+    if h.seek(SeekFrom::Start(start)).and_then(|_| h.read_to_end(&mut buf)).is_err() { return (off, 0); }
+    let first = match (from, buf.iter().position(|&b| b == b'\n')) { (0, _) => 0, (_, Some(i)) => i + 1, (_, None) => return (off, 0) };
+    let whole = buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1).max(first);
+    let mut bad = 0;
+    for l in buf[first..whole].split(|&b| b == b'\n').filter(|l| !l.iter().all(|b| b.is_ascii_whitespace())) {
+        match serde_json::from_slice::<Value>(l) { Ok(v) => keep(v), _ => bad += 1 }
+    }
+    (start + whole as u64, bad)
+}
