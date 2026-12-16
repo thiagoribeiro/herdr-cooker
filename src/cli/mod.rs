@@ -2,6 +2,7 @@
 //! the same program as the plugin's pane in herdr. The subcommands let any agent drive the board from its shell. The
 //! entries herdr and the agents' hooks run are here; the commands on tasks are cli/tasks.rs.
 pub mod flags;
+pub mod agent;
 pub mod batch;
 pub mod budget;
 pub mod economy;
@@ -106,6 +107,7 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
         "install" | "update" => return Ok(crate::install::main(cmd, &a.pos[1..])),
         "doctor" => { if a.flags.b("refresh") { crate::agents::installed::refresh()?; } return Ok(crate::doctor::doctor_main()); }
         "version" => { println!("{} {} ({})", crate::brand::said_name(), crate::store::files::VERSION, crate::store::files::bin().display()); return Ok(0); }
+        "agent" => return Ok(agent::main(a)),
         "docs" => {
             let mut v: Vec<String> = ["check", "guard"].iter().filter(|k| a.flags.b(k)).map(|k| format!("--{k}")).collect();
             if a.flags.has("where") { v.push("--where".into()); let w = a.flags.at("where"); v.push(if w.is_string() { crate::json::text(w) } else { a.pos.get(1).cloned().unwrap_or_default() }); }

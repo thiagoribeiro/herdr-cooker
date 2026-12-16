@@ -1,5 +1,7 @@
 # Steps run by an agent
 
+Following, cancelling and reattaching to a step from the command line: [agent-cli.md](agent-cli.md).
+
 **A step of the [execution contract](execution-contract.md) is run by a visible agent, as a task row of its own, and ends
 with a result, never with a delivery.** Code in `crates/flow/src/step/`. It starts no engine and decides nothing about what
 follows a step (BRD-51 does); it makes the one launch safe and the one end honest.
@@ -7,7 +9,7 @@ follows a step (BRD-51 does); it makes the one launch safe and the one end hones
 ## Launch
 - **The unit is prepared before.** `step::start::start(repo, ref, prompt)` refuses, before any claim, unless the unit's
   worktree is a worktree of the repo (not its own checkout) on the declared branch. Nothing is made, renamed or cleaned: every
-  step of the unit gets the same declared worktree and branch, each in a pane of its own in the unit's space. The repo's `.git/info/exclude` gets the rule for `.herdr-cooker/` when a step starts, so the step's result and outputs are never part of a commit of the unit. Limit: each step splits a pane of its own into the unit's space and nothing closes those panes (the sessions stay visible and no row owns the space): they pile up over a run until a person closes them.
+  step of the unit gets the same declared worktree and branch, each in a pane of its own in the unit's space, made with the launch's token ([agent-cli.md](agent-cli.md)); the unit's root pane stays the unit's, and a finished step closes only its own. The repo's `.git/info/exclude` gets the rule for `.herdr-cooker/` when a step starts, so the step's result and outputs are never part of a commit of the unit.
 - **Claim, then row, then queue.** The contract's claim (`planned` → `launching`) is taken first; the row is made with its
   mark `step {run, step, iteration, attempt, claim}` in the one write that creates it (`create_with`), then asked for like any
   task (slots, `board.agents`, shared-budget admission before the program and before every prompt). Its own settings: no

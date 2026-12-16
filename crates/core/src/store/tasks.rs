@@ -126,6 +126,7 @@ pub fn create_with(folder: &Path, title: &str, description: &str, owner: Option<
     let t = titles::titled(title, description);
     if t.title.is_empty() { crate::fail!("A task needs a title."); }
     with_lock(&format!("seq:{name}"), || {
+        if let Some(m) = crate::exec::mark::of(&extra) { crate::exec::launch::may_start(&m.at, &m.claim)?; } // a step's row is never made after its cancel
         let n = bump(&tasks_dir().join(&name).join("seq"))?;
         let now = now();
         let mut task = obj(json!({ "id": format!("{name}/{n}"), "repo": name, "n": n, "root": root.display().to_string(), "title": t.title,

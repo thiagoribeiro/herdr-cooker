@@ -88,6 +88,7 @@ pub fn delegate_with(id: &str, asked: Vec<(String, Value)>, w: Wait) -> Res<Task
     let t = update(cur.s("id"), |t| {
         assert_unarchived(t)?;
         let id = t.t("id");
+        if let Some(m) = crate::step::mark::of(t) { crate::exec::launch::may_start(&m.at, &m.claim)?; } // a step's agent is never asked for after its cancel
         if t.s("stage") == "attempts" { crate::fail!("{id} already has its attempts working on it."); }
         if t.s("stage") == "pick" { crate::fail!("{id} waits for you to pick one of its attempts: herdr-cooker pick {id} <letter>."); }
         if is_agent_stage(t.s("stage")) || runner_alive(t) { crate::fail!("{id} already has an agent working on it."); }

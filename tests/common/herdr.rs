@@ -48,6 +48,13 @@ impl Fake for FakeHerdr {
     fn alive(&self, pid: i64) -> Option<bool> { [2, 3].contains(&pid).then(|| !self.st.borrow().arr("killed").contains(&json!(pid))) }
     /// The herdr program cannot be found from here (`noProgram`): run where it is not on PATH nor anywhere usual.
     fn found(&self) -> bool { !self.st.borrow().b("noProgram") }
+    /// What a pane was made with (`--env`); a pane that says `envUnreadable` is one herdr cannot be asked about.
+    fn pane_env(&self, pane: &str, key: &str) -> Option<Option<String>> {
+        let st = self.st.borrow();
+        let p = st.arr("panes").iter().find(|p| p.s("pane_id") == pane)?;
+        if p.b("envUnreadable") || st.b("envUnreadable") { return None; }
+        Some(p.at("env").get(key).and_then(|v| v.as_str()).map(String::from))
+    }
     /// herdr's socket: `workspace.move_block` puts the spaces named, in their order, before another (none: at the end),
     /// as herdr 0.9.5 does. Each move is noted (`moves`).
     fn ask(&self, method: &str, params: &Value) -> Result<Value, sw::herdr::cli::HerdrError> {

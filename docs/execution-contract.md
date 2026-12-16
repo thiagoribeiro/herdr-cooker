@@ -61,7 +61,7 @@ An effect says `NotStarted` (the attempt ends with that proof) or `Unknown` (the
 linked is only evidence); `Ended(proof)` ends it `failed`; `Nothing` makes it `unknown`: no PID and no missing result lets a step
 be launched again. `resolve_unknown` is the same for an `unknown` attempt. `request_cancel` → `confirm_cancel(proof)` (the
 attempt is `cancelled`) or `cancel_unknown`; while a cancel is open the attempt blocks its unit and its successors. This
-contract has no real Herdr evidence: the executor and the gate on real Herdr (BRD-50) supply it.
+contract has no real Herdr evidence: the executor supplies it ([agent-cli.md](agent-cli.md)). A `launching` step is cancelled too (`launching` → `cancelled` or `timed_out`, with its proof; so is `unknown` → `timed_out`), and a session seen while a cancel is open is evidence only: it never brings the step back. `may_start(ref, claim)` is the one check, made inside each compare-and-set that lets a launch go further (the row is made, the row is asked for, a job claims it): it says no once the claim is not the row's, a cancel is open or the step is over.
 
 ## Artifacts
 `publish(step, name, root, rel)` is in two phases. (1) The file: `rel` is opened name by name under `root` without following a

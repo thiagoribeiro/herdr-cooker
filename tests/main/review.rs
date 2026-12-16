@@ -39,9 +39,12 @@ macro_rules! review {
         mod status_kept;
         mod status_kept_board;
         mod step;
+        mod step_cancel;
+        mod step_cli;
         mod step_failures;
         mod step_recover;
         mod step_result;
+        mod step_window;
         mod store;
         mod store_durable;
         mod store_lines;

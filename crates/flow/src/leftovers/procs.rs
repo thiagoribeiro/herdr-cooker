@@ -26,18 +26,18 @@ pub fn own_line() -> Vec<i32> {
 }
 /// A process that is gone, or a zombie that only waits for its parent to read it.
 fn ended(pid: i32) -> bool { !crate::herdr::procs::running(pid as i64) }
+/// This user's processes, each with its `/proc` folder (Linux; nothing elsewhere).
+fn mine() -> Vec<(i32, PathBuf)> {
+    use std::os::unix::fs::MetadataExt;
+    if !cfg!(target_os = "linux") { return vec![]; }
+    let me = crate::agents::scratch::uid();
+    std::fs::read_dir("/proc").into_iter().flatten().flatten()
+        .filter_map(|e| Some((e.file_name().to_str()?.parse::<i32>().ok()?, e))).filter(|(_, e)| e.metadata().is_ok_and(|m| m.uid() == me)).map(|(p, e)| (p, e.path())).collect()
+}
 #[cfg(target_os = "linux")]
 fn running_from(dir: &Path) -> Vec<i32> {
-    use std::os::unix::fs::MetadataExt;
-    let me = crate::agents::scratch::uid();
-    let mut out = vec![];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        if e.metadata().map(|m| m.uid() != me).unwrap_or(true) { continue; }
-        let link = |w: &str| std::fs::read_link(e.path().join(w)).ok().map(|p| PathBuf::from(p.display().to_string().trim_end_matches(" (deleted)")));
-        if link("cwd").map(|p| inside(&p, dir)).unwrap_or(false) || link("exe").map(|p| inside(&p, dir)).unwrap_or(false) { out.push(pid); }
-    }
-    out
+    let link = |at: &Path, w: &str| std::fs::read_link(at.join(w)).ok().map(|p| PathBuf::from(p.display().to_string().trim_end_matches(" (deleted)")));
+    mine().into_iter().filter(|(_, at)| link(at, "cwd").map(|p| inside(&p, dir)).unwrap_or(false) || link(at, "exe").map(|p| inside(&p, dir)).unwrap_or(false)).map(|(p, _)| p).collect()
 }
 #[cfg(not(target_os = "linux"))]
 fn running_from(dir: &Path) -> Vec<i32> {
@@ -69,32 +69,39 @@ pub fn stop_in(dir: &Path) -> usize {
 }
 /// End processes: asked to end, then, a few seconds on, ended. Those that still run.
 pub fn end(pids: &[i32]) -> Vec<i32> {
-    let starts: Vec<Option<String>> = pids.iter().map(|p| crate::store::procid::proc_start(*p as i64)).collect(); // who they are, before the first signal
+    let seen: Vec<_> = pids.iter().map(|p| (*p, crate::store::procid::proc_start(*p as i64))).collect(); // who they are, before the first signal
+    end_seen(&seen)
+}
+/// The same for processes seen earlier (pid and start): each is signalled only while its start still names it, and one whose pid
+/// is another process now counts as ended.
+pub fn end_seen(seen: &[(i32, Option<String>)]) -> Vec<i32> {
+    let mark = |(p, s): &(i32, Option<String>)| serde_json::json!({ "pid": p, "start": s });
+    let gone = |m: &(i32, Option<String>)| !crate::herdr::procs::named_running(&mark(m));
     for sig in [libc::SIGTERM, libc::SIGKILL] {
-        let left: Vec<(i32, &Option<String>)> = pids.iter().copied().zip(&starts).filter(|(p, _)| !ended(*p)).collect();
+        let left: Vec<_> = seen.iter().filter(|m| !gone(m)).collect();
         if left.is_empty() { break; }
-        for (p, start) in &left { crate::herdr::procs::signal(&serde_json::json!({ "pid": p, "start": start }), sig); }
-        for _ in 0..30 { if left.iter().all(|(p, _)| ended(*p)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
+        for m in &left { crate::herdr::procs::signal(&mark(m), sig); }
+        for _ in 0..30 { if left.iter().all(|m| gone(m)) { break; } std::thread::sleep(std::time::Duration::from_millis(100)); }
     }
-    pids.iter().copied().filter(|p| !ended(*p)).collect()
+    seen.iter().filter(|m| !gone(m)).map(|m| m.0).collect()
+}
+/// This user's processes, this program's own and the ones it runs under left out, that have `key` in the environment they
+/// started with and whose value `is` accepts. Linux only.
+pub fn with_env(key: &str, is: impl Fn(&str) -> bool) -> Vec<i32> {
+    let own = own_line();
+    mine().into_iter().map(|(p, _)| p).filter(|p| !own.contains(p) && !ended(*p) && !this_program(*p))
+        .filter(|p| matches!(crate::herdr::procs::environ(*p as i64, key), Some(Some(v)) if is(&v))).collect()
+}
+/// This user's processes with a file open under `dir`, this program's own left out. Linux only.
+pub fn holding(dir: &Path) -> Vec<i32> {
+    let (dir, own) = (std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()), own_line());
+    mine().into_iter().map(|(p, _)| p).filter(|p| !own.contains(p) && crate::herdr::procs::links(*p as i64).iter().any(|l| Path::new(l).starts_with(&dir))).collect()
 }
 /// This user's processes started for a task, wherever they run now: their temporary folder (`TMPDIR`, which only a
 /// task's agent and reviewers get, temp.rs) is in `tmp`. This program's own runs are left out. Linux only.
 pub fn started_in(tmp: &Path) -> Vec<i32> {
-    if !cfg!(target_os = "linux") { return vec![]; }
     let real = std::fs::canonicalize(tmp).unwrap_or_else(|_| tmp.to_path_buf());
-    let own = own_line();
-    let me = crate::agents::scratch::uid();
-    let mut out = vec![];
-    for e in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
-        use std::os::unix::fs::MetadataExt;
-        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
-        if own.contains(&pid) || e.metadata().map(|m| m.uid() != me).unwrap_or(true) || ended(pid) { continue; }
-        if this_program(pid) { continue; }
-        let Ok(env) = std::fs::read(e.path().join("environ")) else { continue };
-        if env.split(|b| *b == 0).any(|v| v.strip_prefix(b"TMPDIR=").map(|d| { let d = PathBuf::from(&*String::from_utf8_lossy(d)); inside(&d, tmp) || inside(&d, &real) }).unwrap_or(false)) { out.push(pid); }
-    }
-    out
+    with_env("TMPDIR", |d| inside(Path::new(d), tmp) || inside(Path::new(d), &real))
 }
 /// Does the process run this program (the board's own runs: a keeper, a task's runner)? Linux only.
 pub fn this_program(pid: i32) -> bool {

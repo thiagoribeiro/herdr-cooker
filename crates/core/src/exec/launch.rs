@@ -46,6 +46,16 @@ fn try_claim(r: &Ref) -> Res<Result<Claim, Step>> {
 pub fn claim_launch(r: &Ref) -> Res<Claim> {
     try_claim(r)?.map_err(|s| Error::refused(format!("{}/{} is {:?}, not planned: it is not launched again", r.key.run, r.key.step, s.status)))
 }
+/// May the row of this launch go one step further (be made, be asked for, be started)? Only while its step is not over, no cancel
+/// is open, and the claim is the row's own. Asked inside the compare-and-set of each of those steps, under the row's own lock
+/// (read, check, write; the effect runs after): a cancel written first is seen by any start that commits after it, and a start
+/// that committed before it is seen by the cancel. No lock is held across an effect.
+pub fn may_start(r: &Ref, claim: &str) -> Res<()> {
+    let s = record::must(r)?;
+    if s.claim.as_deref() != Some(claim) { crate::refuse!("{}/{} is not launched by this row any more", r.key.run, r.key.step); }
+    if s.cancel != Cancel::None || s.status.terminal() { crate::refuse!("{}/{} is {:?} (cancel {:?}): nothing is started for it", r.key.run, r.key.step, s.status, s.cancel); }
+    Ok(())
+}
 /// Links the session to the step if the claim is still the current one (`launching`, same claim, no cancel). Otherwise the
 /// session is kept in `late` and nothing else changes: a cancelled or reconciled step is never brought back.
 pub fn link(c: &Claim, session: &str) -> Res<(Step, bool)> {
@@ -97,7 +107,8 @@ pub fn reconcile(r: &Ref, ev: Evidence) -> Res<Step> {
         if !matches!(s.status, Status::Launching | Status::Running | Status::Unknown) { crate::refuse!("{}/{} is {:?}: there is nothing to reconcile", r.key.run, r.key.step, s.status); }
         match ev {
             Evidence::Live(session) => match s.session.as_deref() {
-                Some(x) if x != session => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
+                // another session than the one linked, or any while a cancel is open: evidence, never brought back
+                x if s.cancel != Cancel::None || x.is_some_and(|x| x != session) => { s.late.push(Late { session, claim: s.claim.clone().unwrap_or_default(), at: crate::clock::now() }); s.touch(); }
                 _ => {
                     if s.session.is_none() { s.session = Some(session); s.touch(); }
                     if s.status != Status::Running { s.go(Status::Running)?; }

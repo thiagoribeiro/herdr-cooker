@@ -93,9 +93,9 @@ fn the_status_table_allows_exactly_these_moves() {
     use Status::*;
     let all = [Planned, Launching, Running, NeedsHuman, Unknown, Completed, Failed, Cancelled, TimedOut];
     let allowed = |from: Status| -> Vec<Status> { match from {
-        Planned => vec![Launching, Failed, Cancelled], Launching => vec![Running, Unknown, Failed],
+        Planned => vec![Launching, Failed, Cancelled], Launching => vec![Running, Unknown, Failed, TimedOut, Cancelled],
         Running => vec![Completed, Failed, TimedOut, NeedsHuman, Unknown, Cancelled], NeedsHuman => vec![Running, Completed, Failed, TimedOut, Unknown, Cancelled],
-        Unknown => vec![Running, Completed, Failed, Cancelled], _ => vec![] } };
+        Unknown => vec![Running, Completed, Failed, TimedOut, Cancelled], _ => vec![] } };
     let base = planned("a", "u", true, &[]);
     for from in all { for to in all {
         let mut s = base.clone(); s.status = from;

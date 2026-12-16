@@ -10,17 +10,6 @@ use sw::exec::status::{ProofKind, Status};
 use sw::json::*;
 use sw::step::{evidence, mark, settle, start};
 
-fn pending() -> usize { sw::runner::JOBS.with(|j| j.borrow().len()) }
-fn rows_of(r: &sw::exec::ids::Ref) -> usize { sw::store::tasks::list(Default::default()).iter().filter(|t| mark::of(t).is_some_and(|m| m.at == *r)).count() }
-/// A step whose agent is at work (its turn never ends), settled to `running`.
-fn working(w: &World, name: &str, u: &sw::exec::record::Unit) -> (sw::exec::ids::Ref, String) {
-    let s = planned(u, name, &[]);
-    w.script(json!({ "worker": [{ "status": "working" }] }));
-    let id = start(w, &s.at());
-    settle_row(&id);
-    (s.at(), id)
-}
-fn settle_row(id: &str) -> Obj { common::settle(id) }
 fn is_proof(e: Evidence, k: ProofKind) -> bool { matches!(e, Evidence::Ended(p) if p.kind == k) }
 
 #[test]
@@ -148,7 +137,8 @@ fn a_unit_not_prepared_as_declared_is_refused_before_any_claim_and_prepared_step
     assert_eq!((now(&s1.at()).status, now(&s2.at()).status), (Status::Completed, Status::Completed), "{}", t2.at("failure"));
     assert_eq!((t1.s("worktree"), t1.s("branch")), (u.worktree.as_str(), u.branch.as_str()));
     assert_eq!((t2.s("worktree"), t2.s("branch")), (u.worktree.as_str(), u.branch.as_str()));
-    assert_ne!(t1.at("link").t("pane"), t2.at("link").t("pane"));
+    // Each in a pane of its own, made with its launch's token and closed at its end: the unit's root pane stays.
+    assert!(w.state().arr("panes").iter().all(|p| p.s("pane_id") == "w1:p1"), "{}", w.state().arr("panes").len());
     assert_eq!(t1.at("link").t("workspace"), t2.at("link").t("workspace"));
     assert!(!t2.at("link").b("ownsWorkspace") && std::path::Path::new(&u.worktree).exists());
 }

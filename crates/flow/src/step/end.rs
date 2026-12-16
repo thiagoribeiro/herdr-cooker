@@ -50,7 +50,9 @@ pub fn complete(t: &Task) -> Result<Step, String> {
     if s.status == Status::NeedsHuman { s = resume(&m.at).map_err(|e| e.msg)?; }
     if s.status != Status::Running { return Err(format!("the step is {:?}, not running: a turn ending is not its result", s.status)); }
     let outcome = collect(&s, Path::new(t.s("worktree"))).map_err(|e| format!("No valid result for this attempt: {}", e.msg))?;
-    finish(&m.at, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }).map_err(|e| format!("The step could not be finished: {}", e.msg))
+    let done = finish(&m.at, End { status: Status::Completed, outcome: Some(outcome), proof: None, usage: usage(t.s("id")) }).map_err(|e| format!("The step could not be finished: {}", e.msg))?;
+    super::census::close_own(t); // its own pane, once the step is over and nothing of it runs; never another's
+    Ok(done)
 }
 pub fn end(g: &mut Guard, text: &str) -> Res<()> {
     let t = g.check()?;

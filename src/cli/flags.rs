@@ -57,6 +57,7 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         "status" | "summary" | "usage" => f(&["all", "repo"]),
         "metrics" => f(&["since", "repo", "task", "delete"]),
         "evaluate" => match sub { "record" => f(&["assessment"]), _ => f(&[]) },
+        "agent" => match sub { "run" => f(&["repo", "request", "timeout"]), _ => f(&["repo", "run", "step", "iteration", "attempt"]) },
         "budget" => match sub { "settle" => f(&["used", "ended"]), _ => f(&[]) },
         "batch" => s(&["request-id", "anyway", "research", "chat", "after", "now"]),
         "report" => f(&["state", "kind", "msg", "title", "progress", "eta", "desc", "repo"]),
@@ -82,7 +83,7 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         _ => return None,
     })
 }
-fn has_subs(cmd: &str) -> bool { ["automations", "automation", "coordinator", "autopilot", "mandate", "models", "evaluate", "budget"].contains(&cmd) }
+fn has_subs(cmd: &str) -> bool { ["automations", "automation", "coordinator", "autopilot", "mandate", "models", "evaluate", "budget", "agent"].contains(&cmd) }
 /// The flags of a command that it does not know, as typed. A name with a dot is a setting where settings are taken.
 pub fn unknown_flags(cmd: &str, flags: &Obj, typed: &Obj, sub: &str) -> Vec<String> {
     let Some(t) = takes(cmd, sub) else { return vec![] };

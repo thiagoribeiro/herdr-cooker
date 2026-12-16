@@ -82,6 +82,13 @@ impl Herdr {
     /// The pid of the shell a pane runs, under which its program runs.
     pub fn shell_pid(&self, id: &str) -> Option<i64> { self.process_info(id).and_then(|i| i.at("shell_pid").as_i64()).filter(|p| *p > 1) }
     pub(crate) fn process_info(&self, id: &str) -> Option<Value> { self.call(args(&["pane", "process-info", "--pane", id])).ok().map(|r| r.at("process_info").clone()) }
+    /// What the shell of a pane was given as `key` when the pane was made (`--env`, the way a pane is found again by a token that
+    /// was saved first): `Some(None)` when its environment is read and does not hold it, `None` when it cannot be read (no
+    /// shell, another user's, no `/proc`): nothing is then said about the pane.
+    pub fn pane_env(&self, id: &str, key: &str) -> Option<Option<String>> {
+        if let Some(f) = super::cli::fake() { return f.pane_env(id, key); }
+        super::procs::environ(self.shell_pid(id)?, key)
+    }
     /// Is nothing but its shell running in the pane? Unknown counts as busy (what runs instead: busy.rs).
     pub fn pane_idle(&self, id: &str) -> bool { super::busy::beside_shell(self, id, false).is_empty() }
     /// Does nothing run in the pane but the program `agent` in its foreground (and the shell that started it)? Unknown:

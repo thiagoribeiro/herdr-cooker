@@ -30,10 +30,10 @@ impl Status {
     pub fn next(self) -> &'static [Status] {
         match self {
             Planned => &[Launching, Failed, Cancelled],
-            Launching => &[Running, Unknown, Failed],
+            Launching => &[Running, Unknown, Failed, TimedOut, Cancelled],
             Running => &[Completed, Failed, TimedOut, NeedsHuman, Unknown, Cancelled],
             NeedsHuman => &[Running, Completed, Failed, TimedOut, Unknown, Cancelled],
-            Unknown => &[Running, Completed, Failed, Cancelled],
+            Unknown => &[Running, Completed, Failed, TimedOut, Cancelled],
             Completed | Failed | Cancelled | TimedOut => &[],
         }
     }
