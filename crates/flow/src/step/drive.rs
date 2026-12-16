@@ -15,18 +15,20 @@ use std::path::Path;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Ask { Go, Cancel, Detach }
 static ASKED: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
-extern "C" fn on_signal(sig: libc::c_int) { ASKED.store(if sig == libc::SIGTERM { 1 } else { 2 }, std::sync::atomic::Ordering::SeqCst); }
+/// A cancel that was asked for stays asked: a later SIGINT or SIGHUP (letting go) never takes it back.
+extern "C" fn on_signal(sig: libc::c_int) { ASKED.fetch_max(if sig == libc::SIGTERM { 2 } else { 1 }, std::sync::atomic::Ordering::SeqCst); }
 /// From now on this process's own signals are answers: SIGTERM asks for the cancel, SIGINT and SIGHUP (a closed terminal) only let go.
 pub fn watch_signals() { unsafe { for s in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] { libc::signal(s, on_signal as *const () as usize); } } }
 /// What the signals said.
-pub fn asked() -> Ask { match ASKED.load(std::sync::atomic::Ordering::SeqCst) { 1 => Ask::Cancel, 2 => Ask::Detach, _ => Ask::Go } }
+pub fn asked() -> Ask { match ASKED.load(std::sync::atomic::Ordering::SeqCst) { 2 => Ask::Cancel, 1 => Ask::Detach, _ => Ask::Go } }
 pub struct Job<'a> { pub repo: &'a Path, pub at: Ref, pub prompt: String, pub timeout_ms: Option<i64> }
 /// Over for the one that waits: finished, or in need of a person, or not known.
 pub fn over(s: &Step) -> bool { s.status.terminal() || matches!(s.status, Status::NeedsHuman | Status::Unknown) || s.cancel != Cancel::None }
 fn settled(s: Step) -> Res<Settled> { Ok(Settled { step: s, needs: vec![] }) }
 pub fn tick(j: &Job) -> Res<Settled> {
     let s = record::must(&j.at)?;
-    let live = matches!(s.status, Status::Running | Status::NeedsHuman | Status::Unknown);
+    // The time counts for the whole attempt: also a step still launching (its row queued behind a slot or the budget).
+    let live = !s.status.terminal() && s.status != Status::Planned;
     if live && s.cancel == Cancel::None && j.timeout_ms.is_some_and(|ms| crate::clock::now() - s.created_at >= ms) { return cancel(&j.at, Cause::TimeOut); }
     match s.status {
         Status::Planned if s.cancel == Cancel::None => { start::start(j.repo, &j.at, &j.prompt)?; settled(record::must(&j.at)?) }

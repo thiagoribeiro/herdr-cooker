@@ -31,7 +31,7 @@ fn at_rest(row: &Task) -> Result<census::Census, Vec<String>> {
     loop {
         let c = census::scan(row);
         if c.clear() { return Ok(c); }
-        if crate::clock::now() >= until { return Err(c.tied.iter().map(|(p, _)| crate::herdr::busy::found(*p) + ", tied to it, still runs").chain(c.strays).chain(c.gaps).collect()); }
+        if crate::clock::now() >= until { return Err(c.tied.iter().map(|(p, _)| crate::herdr::busy::found(*p as i64) + ", tied to it, still runs").chain(c.strays).chain(c.gaps).collect()); }
         if !c.tied.is_empty() { census::end_tied(row); }
         crate::clock::pause(200);
     }

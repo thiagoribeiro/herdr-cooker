@@ -29,10 +29,10 @@ pub fn find(api: &Herdr, ws: &str, token: &str) -> Res<Found> {
     })
 }
 fn unsure(why: &str) -> crate::err::Error { crate::err::Error::new(format!("Could not tell which pane is its own ({why}): none is made again. Close the pane it made, or ask for the step again by a new attempt.")) }
-/// The pane a step's agent works in: a split of `from` (the unit's space is open), made once. With an intent saved already, the
-/// one it made is found (or the step is unsure), never a second.
+/// The pane a task's agent works in: a split of `from` (its space is open). A step's is made once, with the token: with an intent
+/// saved already, the one it made is found (or the step is unsure), never a second.
 pub fn pane(api: &Herdr, g: &mut Guard, t: &Task, from: &Value, cwd: &str) -> Res<Value> {
-    let Some(m) = mark::of(t) else { crate::fail!("not a step's row") };
+    let Some(m) = mark::of(t) else { return Ok(api.pane_split(from.s("pane_id"), cwd, "right", &board_env())?) };
     if t.b("paneIntent") {
         return match find(api, t.at("paneIntent").s("workspace"), &m.claim)? { Found::One(p) => Ok(p), Found::None => Err(unsure("an earlier try may have made it")), Found::Unsure(w) => Err(unsure(&w)) };
     }

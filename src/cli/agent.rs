@@ -13,8 +13,9 @@ use crate::step::drive::{asked, wait, watch_signals, Job};
 use crate::step::{report, request};
 fn step_ref(a: &Args) -> Res<Ref> {
     let need = |k: &str| a.flags.so(k).map(String::from).ok_or_else(|| crate::err::Error::refused(format!("agent {} needs --{k}", a.pos.get(1).map(|s| s.as_str()).unwrap_or(""))));
-    let n = |k: &str| a.flags.so(k).and_then(|v| v.parse::<u32>().ok());
-    request::find(&need("run")?, &need("step")?, n("iteration").unwrap_or(0), n("attempt"))
+    // A number that does not read is refused, never taken for "not given": a typo must not reach another attempt.
+    let n = |k: &str| a.flags.so(k).map(|v| v.parse::<u32>().map_err(|_| crate::err::Error::refused(format!("--{k} is a whole number, not {v:?}")))).transpose();
+    request::find(&need("run")?, &need("step")?, n("iteration")?.unwrap_or(0), n("attempt")?)
 }
 fn run(a: &Args) -> Res<Settled> {
     let repo = a.flags.so("repo").map(std::path::PathBuf::from).unwrap_or_else(|| crate::store::repos::primary_root(&context_folder()));

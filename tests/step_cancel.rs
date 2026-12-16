@@ -72,7 +72,7 @@ fn what_is_not_proved_keeps_the_cancel_open_and_the_unit_blocked_until_asked_aga
 fn a_pid_that_is_not_the_one_seen_is_never_signalled_and_is_left_named() {
     let _w = world();
     let mut other = tied("not-this-step");
-    let c = Census { tied: vec![(other.id() as i64, "l1:another-boot:1".into())], ..Default::default() };
+    let c = Census { tied: vec![(other.id() as i32, Some("l1:another-boot:1".into()))], ..Default::default() };
     let ended = end_census(&c);
     assert!(runs(&mut other), "its start does not name this process");
     assert_eq!((ended.ended.len(), ended.left.len()), (1, 0), "the one seen is gone: {ended:?}"); // the pid names another process now
@@ -205,4 +205,26 @@ fn a_job_asked_for_before_the_cancel_does_not_start_the_agent_again_after_it() {
     settle_row(&id);
     assert_eq!((starts(&w).len(), now(&r).status), (1, Status::Cancelled));
     assert!(sw::actions::start::delegate(&id, vec![]).is_err(), "nor does a person's delegate of that row");
+}
+
+#[test]
+fn the_time_running_out_ends_a_step_that_is_still_launching_and_a_cancel_asked_stays_asked() {
+    use sw::step::drive::{asked, tick, watch_signals, Ask, Job};
+    let w = world();
+    let u = unit(&w, "u1");
+    // Its row is queued (the job has not run: a slot, the budget, a pane that never came): launching, and the time runs out.
+    let s = planned(&u, "a", &[]);
+    let id = start(&w, &s.at());
+    let job = Job { repo: &w.root, at: s.at(), prompt: String::new(), timeout_ms: Some(60_000) };
+    sw::clock::set(Some(sw::clock::now()));
+    assert_eq!(tick(&job).unwrap().step.status, Status::Launching, "in time");
+    sw::clock::advance(61_000);
+    let d = tick(&job).unwrap();
+    assert_eq!((d.step.status, d.step.cancel, d.step.free()), (Status::TimedOut, Cancel::Confirmed, true), "{:?}", d.needs);
+    settle_row(&id);
+    assert_eq!((starts(&w).len(), task(&id).at("link").b("pane")), (0, false), "its job started nothing after the time ran out");
+    // SIGTERM then SIGINT (or a closed terminal): the cancel asked for is not taken back by the letting go.
+    watch_signals();
+    unsafe { libc::raise(libc::SIGTERM); libc::raise(libc::SIGINT); libc::raise(libc::SIGHUP); }
+    assert!(asked() == Ask::Cancel);
 }

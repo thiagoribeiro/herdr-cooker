@@ -202,7 +202,7 @@ fn restart_steps(id: &str, g: &mut Guard, mut t: Task) -> Res<()> {
     if pane.is_none() {
         let ws = if t.at("link").b("workspace") { api.workspace_get(t.at("link").s("workspace")) } else { None };
         if ws.is_some() && t.b("attemptOf") { pane = crate::attempts::place::reopen_place(&api, &t)?; } // an attempt: a tab of its own again
-        else if let Some(ws) = &ws { if let Some(first) = api.panes(Some(ws.s("workspace_id")))?.into_iter().next() { let cwd = cwd_of(&t).display().to_string(); pane = Some(if crate::step::mark::is(&t) { crate::step::window::pane(&api, g, &t, &first, &cwd)? } else { api.pane_split(first.s("pane_id"), &cwd, "right", &board_env())? }); } }
+        else if let Some(ws) = &ws { if let Some(first) = api.panes(Some(ws.s("workspace_id")))?.into_iter().next() { let cwd = cwd_of(&t).display().to_string(); pane = Some(crate::step::window::pane(&api, g, &t, &first, &cwd)?); } }
         if pane.is_none() {
             let res = if exists(t.s("worktree")) { flow::spaces::opening_worktree(&api, &root, || api.worktree_open(&root.display().to_string(), t.s("worktree"), &flow::sidebar::space_label(&t)))? }
                 else { api.workspace_create(&cwd_of(&t).display().to_string(), &flow::sidebar::space_label(&t), &board_env())? };

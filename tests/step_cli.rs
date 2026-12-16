@@ -98,3 +98,18 @@ fn a_request_that_is_not_one_is_refused_with_code_2_and_nothing_is_done() {
     assert_eq!(s(&["agent", "status", "--run", "r1", "--step", "none"]), 2);
     assert_eq!(s(&["agent", "frobnicate"]), 2);
 }
+
+#[test]
+fn an_attempt_or_iteration_that_does_not_read_is_refused_and_never_reaches_another_attempt() {
+    let w = world();
+    let u = unit(&w, "u1");
+    let s = planned(&u, "a", &[]);
+    let (run, step) = (s.run_id.clone(), s.step_id.clone());
+    let main = |v: &[&str]| sw::cli::main(v.iter().map(|s| s.to_string()).collect());
+    for bad in [["--attempt", "x"], ["--iteration", "2x"], ["--attempt", "-1"]] {
+        let argv: Vec<&str> = ["agent", "cancel", "--run", &run, "--step", &step].into_iter().chain(bad).collect();
+        assert_eq!(main(&argv), 2, "{bad:?}");
+    }
+    assert_eq!((now(&s.at()).status, now(&s.at()).cancel), (Status::Planned, sw::exec::status::Cancel::None), "nothing was cancelled");
+    assert_eq!(main(&["agent", "cancel", "--run", &run, "--step", &step, "--attempt", "1"]), 44, "the one it names is the one it cancels");
+}

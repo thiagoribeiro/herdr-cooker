@@ -67,7 +67,7 @@ fn link(pid: i64, fd: &str) -> Option<Option<String>> {
         Err(_) => None,
     }
 }
-fn links(pid: i64) -> Vec<String> {
+pub fn links(pid: i64) -> Vec<String> {
     let Ok(dir) = std::fs::read_dir(format!("/proc/{pid}/fd")) else { return vec![] };
     dir.flatten().filter_map(|e| std::fs::read_link(e.path()).ok()).map(|p| p.to_string_lossy().into_owned()).collect()
 }
