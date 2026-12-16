@@ -49,7 +49,7 @@ pub fn status(k: &mut Kit, c: &Ctx, r: &Obj) -> (usize, Top, usize, String) {
         let pct = format!(" {}%", r.t("progress"));
         let beside = k.room as i64 - pct.len() as i64 - if has_eta { eta.len() as i64 + 3 } else { 0 };
         let n = (if beside >= 8 { beside } else { k.room as i64 - pct.len() as i64 }).clamp(1, 24) as usize;
-        rows.push(("progress", k.fact("Progress", k.flow(vec![Inked::of(format!("{}{pct}", bar(r.f("progress"), n)), ink), if has_eta { Inked::of(eta.clone(), ink) } else { Inked::new() }, if seen.is_some_and(|s| s.0 == crate::status_kept::TRANSCRIPT) { Kit::dim("guess") } else { Inked::new() }], None, " · "))));
+        rows.push(("progress", k.fact("Progress", k.flow(vec![Inked::of(format!("{}{pct}", bar(r.f("progress"), n)), ink), if has_eta { Inked::of(eta.clone(), ink) } else { Inked::new() }], None, " · "))));
     } else if has_eta && r.s("state") != "done" { rows.push(("progress", k.fact("Progress", vec![Inked::of(eta.clone(), ink)]))); }
     let note = review_note(r);
     let failure = c.failure.clone();

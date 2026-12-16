@@ -109,38 +109,28 @@ fn login_failures_are_recognised_from_diagnostics_not_from_test_names_or_asserti
 }
 
 #[test]
-fn minutes_left_come_from_the_percent_and_the_time_spent_and_move_as_time_passes() {
-    use sw::state::{began, eta_of, role_of, show};
+fn no_percent_or_minutes_left_are_guessed_only_your_own_task_has_what_you_reported() {
+    use sw::state::{began, role_of, show};
     let _w = world_with(Opts { settings: json!({ "watcher.agent": "claude" }), ..Default::default() }); // a row's words read the settings
     let (min, t0) = (60000i64, 1_000_000_000_000i64);
-    assert_eq!(eta_of(&json!(80), t0, t0 + 40 * min), Some(10)); // 40 minutes in at 80% is 10 left
-    assert_eq!(eta_of(&json!(50), t0, t0 + 7 * min + 24000), Some(7)); // whole minutes
-    for p in [json!(0), json!(4), Value::Null, json!("x")] { assert_eq!(eta_of(&p, t0, t0 + 40 * min), None, "no guess at {p}"); }
-    assert_eq!(eta_of(&json!(5), t0, t0 + 40 * min), Some(760));
-    assert_eq!(eta_of(&json!(80), 0, t0), None); // no start known
-    assert_eq!(eta_of(&json!(80), t0, t0 - 5 * min), Some(1)); // a clock that went back: never negative
-    assert_eq!([eta_of(&json!(99), t0, t0 + 2 * min), eta_of(&json!(42), t0, t0), eta_of(&json!(100), t0, t0 + 40 * min)], [Some(1), Some(1), Some(0)]);
-    assert_eq!(eta_of(&json!(5), t0, t0 + 1_000_000_000 * min), Some(99999));
-    // On the board: the agent's guess counts from when its work began, the reviewer's from the start of this round.
     let task = json!({ "id": "p/1", "owner": "me", "app": "claude", "link": { "pane": "w1:p1" }, "stage": "working", "since": t0 - 30 * min, "workAt": t0, "reviewAt": t0 + 60 * min });
     let with = |extra: Value| { let mut t = o(task.clone()); for (k, v) in o(extra) { t.insert(k, v); } t };
+    // When the agent's work began still counts (the Watcher's time spent, what is too old to say): not the queue's time.
     let b = |t: &Obj| began(t, role_of(t));
-    let at = |t: &Obj, mins: i64| show(t, &json!({ "status": "working" }), t0 + mins * min).eta;
-    assert_eq!(b(&with(json!({ "watch": { "progress": 80, "role": "agent" } }))), t0); // not the time it waited in the queue
-    assert_eq!(b(&with(json!({ "since": t0 + min, "watch": { "progress": 80, "role": "agent" } }))), t0 + min); // a reply starts the count again
-    assert_eq!([40, 60, 80].map(|m| at(&with(json!({ "watch": { "progress": 80, "role": "agent" } })), m)), [Some(10), Some(15), Some(20)]);
-    assert_eq!(at(&with(json!({ "watch": { "progress": 2, "role": "agent" } })), 40), None);
-    assert_eq!(at(&with(json!({ "watch": null })), 40), None);
-    assert_eq!(at(&with(json!({ "stage": "reviewing", "watch": { "progress": 50, "role": "reviewer" } })), 66), Some(6));
-    // The stage decides whose clock runs: a reviewer's guess kept on a task whose agent works again is not the agent's.
+    assert_eq!(b(&with(json!({}))), t0);
+    assert_eq!(b(&with(json!({ "since": t0 + min }))), t0 + min); // a reply starts the count again
+    assert_eq!(b(&with(json!({ "stage": "reviewing" }))), t0 + 60 * min);
+    // A percent left on the task by an older version is never shown, for the agent, the reviewer or a runner stage.
+    let shown = |extra: Value| { let s = show(&with(extra), &json!({ "status": "working" }), t0 + 66 * min); (s.progress, s.eta) };
+    for extra in [json!({ "watch": { "progress": 80, "role": "agent" } }), json!({ "stage": "reviewing", "watch": { "progress": 50, "role": "reviewer" } }),
+        json!({ "stage": "reviewing", "comparing": true, "watch": { "progress": 50, "role": "reviewer" } }), json!({ "stage": "merging", "watch": { "progress": 50 } })] {
+        assert_eq!(shown(extra.clone()), (None, None), "{extra}");
+    }
     let again = show(&with(json!({ "since": t0 + 100 * min, "workAt": 0, "watch": { "msg": "reading the diff", "progress": 80, "role": "reviewer" } })), &json!({ "status": "working" }), t0 + 100 * min + 1000);
-    assert_eq!((again.progress, again.eta, again.msg.as_str()), (Some(0.0), None, "Just started"));
-    assert_eq!(b(&with(json!({ "watch": { "progress": 80, "role": "reviewer" } }))), t0);
-    assert_eq!(at(&with(json!({ "stage": "reviewing", "watch": { "progress": 50, "role": "agent" } })), 66), None);
-    assert_eq!(at(&with(json!({ "stage": "merging", "watch": { "progress": 50, "role": "reviewer" } })), 66), None); // no one is watched in a runner stage
-    // Your own task keeps the minutes you reported, as given.
-    let own = |w: Value| show(&with(json!({ "stage": "progress", "watch": w })), &Value::Null, t0).eta;
-    assert_eq!([own(json!({ "progress": 50, "eta": 12 })), own(json!({ "eta": 3 }))], [Some(12), Some(3)]);
+    assert_eq!((again.progress, again.eta, again.msg.as_str()), (None, None, "Just started"));
+    // Your own task keeps the percent and the minutes you reported, as given.
+    let own = |w: Value| { let s = show(&with(json!({ "stage": "progress", "watch": w })), &Value::Null, t0); (s.progress, s.eta) };
+    assert_eq!([own(json!({ "progress": 50, "eta": 12 })), own(json!({ "eta": 3 }))], [(Some(50.0), Some(12)), (None, Some(3))]);
 }
 
 #[test]

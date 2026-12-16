@@ -8,6 +8,8 @@ use crate::store::files::*;
 use crate::store::tasks::read_dir_names;
 use std::path::PathBuf;
 
+/// Settings an older version had and this one has no more: a file that still names one is read without it.
+pub const RETIRED: [&str; 1] = ["watcher.progress"];
 const OFF: [&str; 4] = ["false", "off", "no", "none"];
 const ON: [&str; 4] = ["true", "on", "yes", "auto"];
 fn off(v: &Value) -> bool { *v == json!(false) || OFF.contains(&text(v).to_lowercase().as_str()) }

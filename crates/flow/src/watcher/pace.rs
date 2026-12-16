@@ -5,8 +5,6 @@
 pub const TICK_MS: i64 = 5000;
 /// From one call's start to the next, at the least.
 pub const GAP_MS: i64 = 15000;
-/// An agent whose line is known from its conversation is looked at for its percent this many times less often.
-pub const PROGRESS_TIMES: f64 = 5.0;
 /// Agents one call covers at the most; the rest ride in the next call.
 pub const BATCH: usize = 8;
 

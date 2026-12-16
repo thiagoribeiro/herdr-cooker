@@ -12,8 +12,9 @@ fn rows() -> Vec<Obj> { sw::flow::live::board(true) }
 /// What the old tests' stand-in helper answered: one entry for every numbered agent, 42 percent with the watcher's own
 /// auto-compact window (1 without it).
 fn helper_answer(prompt: &str, env: &[(String, String)]) -> String {
-    let progress = if env.iter().any(|(k, v)| k == "CLAUDE_CODE_AUTO_COMPACT_WINDOW" && v == "100000") { 42 } else { 1 };
-    let ns: Vec<serde_json::Value> = regex::Regex::new(r"(?m)^--- (\d+) ---$").unwrap().captures_iter(prompt).map(|c| json!({ "n": c[1].parse::<i64>().unwrap(), "msg": "editing the greeting file", "progress": progress })).collect();
+    let msg = if env.iter().any(|(k, v)| k == "CLAUDE_CODE_AUTO_COMPACT_WINDOW" && v == "100000") { "editing the greeting file" } else { "started without its compact window" };
+    // An older answer's percent is not taken.
+    let ns: Vec<serde_json::Value> = regex::Regex::new(r"(?m)^--- (\d+) ---$").unwrap().captures_iter(prompt).map(|c| json!({ "n": c[1].parse::<i64>().unwrap(), "msg": msg, "progress": 42 })).collect();
     serde_json::Value::Array(ns).to_string()
 }
 /// One tick with the helper answered at once, as its program would; what it was told is kept in `seen`.
@@ -37,7 +38,7 @@ fn the_watcher_is_shown_how_a_status_text_is_written_and_what_it_writes_is_kept_
 }
 
 #[test]
-fn the_hidden_helper_the_watcher_writes_a_line_and_a_guess() {
+fn the_hidden_helper_the_watcher_writes_a_line_and_no_guess() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.when": "never", "watcher.agent": "claude" }), ..Default::default() });
     let seen = RefCell::new(String::new());
     sw::actions::filing::add(&w.root, "build a login page", sw::actions::filing::AddOpts { description: format!("It needs a password field.\n{}", "x".repeat(3000)), ..Default::default() }).unwrap();
@@ -48,30 +49,28 @@ fn the_hidden_helper_the_watcher_writes_a_line_and_a_guess() {
     put(&|t| { t.put("since", sw::clock::now() - 40 * 60000); t.put("workAt", 0); }); // forty minutes into the work
     sw::watcher::watcher_reset();
     tick(sw::clock::now(), &seen);
-    // It guesses the line and the percent only; the minutes left are worked out, never stored.
+    // It writes the line, where it came from and when; no percent and no minutes left, even when an answer has one.
     let watch = task("proj/1").at("watch").clone();
-    assert_eq!((watch.s("msg"), watch.i("progress"), watch.at("eta").is_null()), ("editing the greeting file", 42, true), "{watch}");
+    assert_eq!((watch.s("msg"), watch.s("from"), watch.i("at") > 0, watch.at("progress").is_null(), watch.at("eta").is_null()), ("editing the greeting file", sw::status_kept::WATCHER, true, true, true), "{watch}");
     let shown = row("proj/1");
-    assert_eq!((shown.s("note"), shown.i("progress"), shown.i("eta")), ("editing the greeting file", 42, 55), "40 × 58 ÷ 42");
-    // whoever ticks tells herdr's sidebar the row's numbers: its percent and minutes to go, not its line
+    assert_eq!((shown.s("note"), shown.at("progress").is_null(), shown.at("eta").is_null()), ("editing the greeting file", true, true));
+    // whoever ticks tells herdr's sidebar the row's numbers: none are guessed
     sw::flow::sidebar::sync_sidebar(&rows(), None, sw::clock::now());
     let meta: Vec<String> = w.state().arr("metadata").iter().map(|m| m.arr("args").iter().map(text).collect::<Vec<_>>().join(" ")).collect();
-    assert!(meta.iter().any(|m| m.contains("--display-agent agent · working") && m.contains("--clear-token summary") && m.contains("progress=42% 55m ")), "{meta:?}");
-    // What it was told: the task's description (cut short), the time spent, and no rule against going lower.
+    assert!(meta.iter().any(|m| m.contains("--display-agent agent · working") && m.contains("--clear-token summary") && !m.contains('%')), "{meta:?}");
+    // What it was told: the task's description (cut short) and the time spent; it is never asked for a percent.
     let first = seen.borrow().clone();
     assert!(has(&first, r"Task: build a login page\nWhat the task asks for:\nIt needs a password field\. x+\n"), "{first}"); assert!(!first.contains(&"x".repeat(900)));
     assert!(first.starts_with("You write short status lines for a dashboard"), "the few words that stand in for the program's own long instructions: {first}");
-    assert!(first.contains("The agent has been on this for 40 minutes so far.") && first.contains("This is your first look at it."));
-    assert!(!has(&first, r#""eta"|minutes are left|started over"#));
-    // The next look gets the previous guess, and may lower it when new work shows up.
+    assert!(first.contains("The agent has been on this for 40 minutes so far."));
+    assert!(!has(&first, r#""eta"|"progress"|percent|minutes are left|previous guess"#), "{first}");
+    // The next look is asked the same way.
     let pane = task("proj/1").at("link").t("pane");
     w.patch(|s| { for p in s["panes"].as_array_mut().unwrap() { if p.s("pane_id") == pane { p["agent"]["screen"] = json!("● 3 tests failed\n"); } } });
     let at = task("proj/1").at("watch").i("at");
     tick(sw::clock::now() + 61000, &seen); // a minute later: the next look is due
     assert_ne!(task("proj/1").at("watch").i("at"), at);
-    let second = seen.borrow().clone();
-    assert!(second.contains("Your previous guess was 42 percent. Keep it unless something on the screen is a reason to change it."), "{second}");
-    assert!(second.contains("Lower it when new work shows up: a failing test"));
+    assert!(!has(&seen.borrow(), r"percent|previous guess"));
     // Stopped and delegated again: the old guess goes, so the new assignment starts with no percent and no minutes.
     sw::actions::talk::stop("proj/1").unwrap();
     put(&|t| { t.put("watch", json!({ "msg": "reading the diff", "progress": 80, "role": "reviewer", "at": sw::clock::now() })); t.put("reviewAt", sw::clock::now() - 40 * 60000); });

@@ -29,28 +29,23 @@ fn answered(x: &Watched) { for i in 0..x.n() { if x.calls.borrow()[i].done.is_so
 fn side(x: &Watched, id: &str) -> String { let mut b = open(&x.w.root, 44); b.s.sel = id.into(); b.load(); b.screen(120).join("\n") }
 
 #[test]
-fn a_tool_in_its_conversation_is_the_line_and_the_watcher_gives_only_the_percent() {
-    let x = watched(1, json!({ "watcher.progress": true }));
+fn a_tool_in_its_conversation_is_the_line_and_the_watcher_is_not_called_nor_asked_for_a_percent() {
+    let x = watched(1, json!({ "watcher.progress": true })); // a setting an older version had: read without it
     say(&x, "proj/1", &[tool("Bash", json!({ "command": "cargo test" }))]);
     x.tick(0);
     assert_eq!(row("proj/1").s("note"), "Running `cargo test`", "the line is known before any call");
-    // The percent is still the Watcher's: one look at the start, whose line is not taken.
-    assert_eq!(x.n(), 1);
-    x.all(0, 1);
     let r = row("proj/1");
-    assert_eq!((r.s("note"), r.i("progress"), r.at("watch").s("from")), ("Running `cargo test`", 30, "transcript"), "{r:?}");
+    assert_eq!((x.n(), r.at("progress").is_null(), r.at("watch").s("from")), (0, true, "transcript"), "{r:?}");
+    // Where the line came from and how old it is stay said; there is no guess to label.
     let panel = side(&x, "proj/1");
-    assert!(has(&panel, r"Seen +in its conversation, 0s ago") && panel.contains("guess"), "{panel}");
+    assert!(has(&panel, r"Seen +in its conversation, 0s ago") && !panel.contains("guess") && !panel.contains('%'), "{panel}");
     assert_eq!(sw::task_status::snapshot(&r).at("seen").s("from"), "transcript");
-    // Then no call for five minutes, whatever the screen says; each minute's look is counted as answered without one.
+    // No call, whatever the screen says; each minute's look is counted as answered without one.
     x.screen("proj/1", "● Something else entirely\n");
-    for s in [61, 122, 183, 244] { x.tick(s); }
-    assert_eq!((x.n(), kinds("watcher.called"), kinds("watcher.skipped")), (1, 1, 5));
-    // At the fifth, the percent is asked for again; the line is kept.
-    x.tick(305); assert_eq!(x.n(), 2);
-    x.answer(1, r#"[{"n": 1, "msg": "reading things", "progress": 55}]"#, 0, "");
-    let r = row("proj/1");
-    assert_eq!((r.s("note"), r.i("progress")), ("Running `cargo test`", 55));
+    for s in [61, 122, 183, 244, 305] { x.tick(s); }
+    assert_eq!((x.n(), kinds("watcher.called"), kinds("watcher.skipped")), (0, 0, 6));
+    assert_eq!(row("proj/1").s("note"), "Running `cargo test`");
+    assert!(sw::store::settings::show::problems(None).iter().all(|p| !p.contains("watcher.progress")), "{:?}", sw::store::settings::show::problems(None));
 }
 
 #[test]
@@ -141,13 +136,13 @@ fn by_default_no_call_is_made_only_to_guess_a_percent_and_a_calls_tokens_are_jou
 
 #[test]
 fn a_line_that_stops_being_clear_is_looked_at_on_the_screen_even_when_the_screen_did_not_change() {
-    let x = watched(1, json!({ "watcher.progress": true }));
+    let x = watched(1, json!({}));
     say(&x, "proj/1", &[tool("Bash", json!({ "command": "cargo test" }))]);
-    x.tick(0); x.all(0, 1); // the percent look: the screen's words are kept
+    x.tick(0); assert_eq!(x.n(), 0, "a clear line: no look");
     say(&x, "proj/1", &[result(), ended()]);
     x.tick(61);
-    assert_eq!(x.n(), 2, "the old line is replaced by the Watcher's look");
-    x.answer(1, r#"[{"n": 1, "msg": "finishing up", "progress": 90}]"#, 0, "");
+    assert_eq!(x.n(), 1, "the old line is replaced by the Watcher's look");
+    x.answer(0, r#"[{"n": 1, "msg": "finishing up"}]"#, 0, "");
     assert_eq!((row("proj/1").s("note"), task("proj/1").at("watch").s("from")), ("finishing up", "watcher"));
 }
 
