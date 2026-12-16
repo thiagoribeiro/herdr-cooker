@@ -4,7 +4,7 @@ Following, cancelling and reattaching to a step from the command line: [agent-cl
 
 **A step of the [execution contract](execution-contract.md) is run by a visible agent, as a task row of its own, and ends
 with a result, never with a delivery.** Code in `crates/flow/src/step/`. It starts no engine and decides nothing about what
-follows a step (BRD-51 does); it makes the one launch safe and the one end honest.
+follows a step ([workflow-policy.md](workflow-policy.md) does); it makes the one launch safe and the one end honest.
 
 ## Launch
 - **The unit is prepared before.** `step::start::start(repo, ref, prompt)` refuses, before any claim, unless the unit's
@@ -40,7 +40,7 @@ never leaves a step `running`. A step ends here in one way only: a person marks 
 ## No automatic retry
 A step is never started again on its own: no hand-over to another agent (`worker.fallback`), no model change (`model_refused`),
 no "carry on" after a passing provider error and no waiting for an allowance. Each falls to the normal failure, so the row
-fails and the step waits for a person. A new attempt, another model or a retry is the policy's (BRD-51), with a proof first.
+fails and the step waits for a person. A new attempt, another model or a retry is the policy's ([workflow-policy.md](workflow-policy.md)), with a proof first.
 
 ## The end (`step::end`, from `pipeline`)
 Every road to delivery goes through `pipeline`; for a step it ends in `step::end`. Commit, sync, check, push, pull request,

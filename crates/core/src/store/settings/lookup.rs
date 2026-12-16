@@ -43,7 +43,9 @@ fn builtin() -> Place { Place::now("builtin", "built in", SETTINGS.iter().map(|s
 /// The places that count for a scope, worked out once for all the settings asked of it.
 pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
     let task = scope.task;
-    let name = task.map(repo_name_of).unwrap_or_else(|| scope.repo.clone());
+    // A step's row: what its policy asked, whatever the row says now (its agent can write it): not its repo, its route, its `carried` block nor its repo's file either.
+    let pinned = task.and_then(crate::exec::mark::pinned);
+    let name = task.map(|t| if pinned.is_some() { t.s("id").split('/').next().unwrap_or("").to_string() } else { repo_name_of(t) }).unwrap_or_else(|| scope.repo.clone());
     let repo_places = task.map(in_repo).unwrap_or(true);
     let mut problems = vec![];
     let work_list = work_names();
@@ -56,12 +58,13 @@ pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
             for (k, v) in t.o("settings").cloned().unwrap_or_default() { s.insert(k, v); }
             Value::Object(s)
         } else { t.at("settings").clone() };
+        let said = pinned.clone().map(Value::Object).unwrap_or(said);
         work.push(Place::now("task", "this task", held(&said, "this task")));
         // Its route: the catalog's entry it was given, under what the task itself says (store/route.rs).
-        if let Some((values, from)) = crate::store::route::place_of(t) { work.push(Place::now("routed", from, values)); }
+        if let Some((values, from)) = crate::store::route::place_of(t).filter(|_| pinned.is_none()) { work.push(Place::now("routed", from, values)); }
     }
     // Carried with the task from another machine: that machine's "you" and its entry for the repo, already worked out.
-    if let Some(c) = task.filter(|t| t.b("carried")).map(|t| t.at("carried")) {
+    if let Some(c) = task.filter(|t| t.b("carried") && pinned.is_none()).map(|t| t.at("carried")) {
         let from = if c.s("from").is_empty() { "another machine".to_string() } else { c.s("from").to_string() };
         work.push(Place::now("carried", format!("sent from {from}"), held(c.at("settings"), "sent with this task")));
     } else {
@@ -69,8 +72,8 @@ pub fn places_of(scope: &Scope, mine: &Mine) -> Places {
         work.push(Place::now("you", "you", mine.you.clone()));
     }
     if let (Some(t), true) = (task, repo_places) {
-        let t = t.clone();
-        work.push(Place::later("file", "the repo's file", move || match t.o("repoFile") { Some(f) => f.clone(), None => repo_file(&folder_of(t.s("id")), None).0 }));
+        let (t, own) = (t.clone(), pinned.is_none());
+        work.push(Place::later("file", "the repo's file", move || match t.o("repoFile").filter(|_| own) { Some(f) => f.clone(), None => repo_file(&folder_of(t.s("id")), None).0 }));
     }
     work.push(builtin());
     let mut own = vec![];

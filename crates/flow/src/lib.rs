@@ -29,6 +29,7 @@ pub mod leftovers;
 pub mod limits;
 pub mod notify;
 pub mod plan;
+pub mod policy;
 pub mod remote;
 pub mod review_page;
 pub mod runner;

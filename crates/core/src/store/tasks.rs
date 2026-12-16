@@ -35,7 +35,9 @@ fn task_file(id: &str) -> PathBuf { dir_of(id).join("task.json") }
 /// A task as it is on disk now, in the names of this version, or None.
 pub fn get(id: &str) -> Option<Task> { read_task(id).ok().flatten() }
 /// The same, but a task file that is corrupt is an error (its bytes are kept beside it), not "no such task".
-pub fn read_task(id: &str) -> Res<Option<Task>> { Ok(load_obj(&task_file(id))?.filter(|t| t.b("id")).map(as_now)) }
+pub fn read_task(id: &str) -> Res<Option<Task>> { Ok(load_obj(&task_file(id))?.filter(|t| t.b("id")).map(|t| rooted(as_now(t), id))) }
+/// A task is the folder it is in: its file says its id too, but a program that can write the file (a step's agent, its own row) does not make it another task.
+pub fn rooted(mut t: Task, id: &str) -> Task { t.insert("id".into(), json!(id)); t }
 /// A task as read, in the names of this version.
 pub fn as_now(t: Task) -> Task { old_research::research_moved(migrate::moved_on_read(t)) }
 #[derive(Default, Clone, Copy)]

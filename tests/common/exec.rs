@@ -9,9 +9,13 @@ use sw::exec::launch::{launch, EffectError, Launched};
 use sw::exec::record::{Named, Refs, Spec, Step, Unit};
 
 pub fn sha(word: &str) -> String { of_value(&serde_json::json!(word)) }
-pub fn refs() -> Refs {
+/// The policy the human authorized for these tests: one writing role, a retry and a round.
+pub const POLICY: &str = r#"{"schema_version":1,"roles":{"implementer":{"writes":true,"outputs":["plan.md"]}},"max_retries":1,"max_rounds":2}"#;
+pub fn authorize(text: &str) -> String { sw::exec::policy::authorize(text, |_| Ok(())).unwrap() }
+pub fn refs() -> Refs { refs_with(&authorize(POLICY)) }
+pub fn refs_with(policy_hash: &str) -> Refs {
     Refs { workflow: Named { name: "tdd".into(), hash: sha("workflow") }, prompts: vec![Named { name: "b".into(), hash: sha("pb") }, Named { name: "a".into(), hash: sha("pa") }],
-        policy_hash: sha("policy"), base_commit: "abc123".into() }
+        policy_hash: policy_hash.into(), base_commit: "abc123".into() }
 }
 pub fn unit(id: &str) -> Unit { Unit { id: id.into(), branch: format!("work/{id}"), worktree: format!("/wt/{id}") } }
 pub fn spec(unit_id: &str, writes: bool, outputs: &[&str]) -> Spec {

@@ -59,6 +59,8 @@ pub fn world_with(o: Opts) -> World {
     let base = std::fs::canonicalize(&base).unwrap();
     let b = |p: &str| base.join(p).display().to_string();
     for k in ["HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_PLUGIN_ID", "HERDR_PLUGIN_CONTEXT_JSON", "HERDR_ENV", "HERDR_SESSION", "TMUX", "NO_COLOR", "XDG_DATA_HOME", "HERDR_COOKER_DATA_DIR", "HERDR_COOKER_CONFIG_DIR", "HERDR_COOKER_REPORTS_DIR", "HERDR_COOKER_WEBUI", "HERDR_COOKER_PROGRESS", "HERDR_COOKER_SANDBOX", "HERDR_COOKER_BOXED", "HERDR_COOKER_RETRY_MS", "HERDR_COOKER_ENDED_MS", "HERDR_COOKER_QUIET_MS", "HERDR_COOKER_READY_MS", "HERDR_COOKER_SUBMIT_MS", "HERDR_COOKER_TICK_MS", "ELEVENLABS_API_KEY", "CLAUDE_CODE_TMPDIR", "HERDR_COOKER_SIZE"] { unsafe { std::env::remove_var(k) } }
+    // The mount a step needs is the fake herdr's to answer for: a test never depends on whether this machine has bubblewrap (a test that wants none says so).
+    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") }
     let socket = b("herdr.sock");
     // herdr's socket is there (the fake answers for herdr itself): what looks for a running herdr finds one.
     let listen = match std::os::unix::net::UnixListener::bind(&socket) {
@@ -212,7 +214,14 @@ pub fn cut_world(waits: &str, settings: Value) -> World {
     w
 }
 /// The working agents started, by program, in order (not the reviewers).
-pub fn starts(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text).filter(|c| c.starts_with("agent start") && !regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(c)).map(|c| c.split(' ').nth(4).unwrap_or("").to_string()).collect() }
+/// The agents the board started, by name: by `agent start`, or in the read-only mount (a command run in the pane, which names the agent in its environment).
+pub fn starts(w: &World) -> Vec<String> {
+    let boxed = regex::Regex::new(r"^pane run \S+ env HERDR_COOKER_AGENT=(\S+) ").unwrap();
+    w.state().arr("calls").iter().map(text).filter_map(|c| {
+        if let Some(m) = boxed.captures(&c) { return Some(m[1].to_string()).filter(|n| !n.ends_with("-r")); }
+        (c.starts_with("agent start") && !regex::Regex::new(r"^agent start \S+-r ").unwrap().is_match(&c)).then(|| c.split(' ').nth(4).unwrap_or("").to_string())
+    }).collect()
+}
 /// Every call gh was asked, one per line.
 pub fn gh_log(w: &World) -> String { w.gh.log.borrow().iter().map(|l| format!("{l}\n")).collect() }
 pub fn calls(w: &World) -> Vec<String> { w.state().arr("calls").iter().map(text).collect() }

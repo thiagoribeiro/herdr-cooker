@@ -30,6 +30,8 @@
 //!   integration  herdr's own integration for it, and whether herdr sees its state only through it
 //!   login        its own command that says whether it is signed in, and how to sign in   none: not asked
 //!   cannot       roles it cannot do, and why                                    none
+//!   tools        how it is told to deny a class of its tools (policy roles)     none: a role that denies one cannot run on it
+//!   tools_since  the first version those arguments were proved on               older: a role that denies a class does not run on it
 pub struct Kind {
     pub name: &'static str,
     pub program: &'static str,
@@ -76,6 +78,13 @@ pub struct Kind {
     pub cannot: &'static [(&'static str, &'static str)],
     /// What was tried, on which version (docs/agents.md).
     pub checked: &'static str,
+    /// How it is told to deny a class of its tools (a workflow policy's `tools`): (class, argument, value). An argument that is
+    /// `tools::KEEP` lists the tools of the classes kept (all the others are gone); any other is a flag of its own. A class with no
+    /// entry cannot be denied on this program, and a role that needs it does not run on it (tools.rs).
+    pub tools: &'static [(&'static str, &'static str, &'static str)],
+    /// The first version the arguments above were proved on (the opt-in `real_programs_` run); an older one is not started with a role
+    /// that denies a class, nor one whose version cannot be read ("" where there is no entry).
+    pub tools_since: &'static str,
 }
 /// A headless one-shot: `args`, then the model, then the instructions (`system`, else written above the prompt),
 /// then `prompt` (`{}` the prompt; none: it goes in on stdin).
@@ -135,7 +144,7 @@ pub const NO_MODELS: Models = Models { list: &[], read: Read::None, server: &[],
 pub const BASE: Kind = Kind {
     name: "", program: "", aliases: &[], min_version: "0", efforts: &[], efforts_read: EffortsRead::Help, access_full: &[], access_ask: Some(&[]), access_auto: None, fast: false, tokens: false,
     interrupt: "esc", rules_file: None, since: &[], reads_turn: false, lead: &[], model: &[], models: NO_MODELS, effort: &[], effort_note: "",
-    resume: &[], session: &[], fresh: &[], standing: &[], headless: None, integration: "", needs_integration: false, login: None, cannot: &[], checked: "",
+    resume: &[], session: &[], fresh: &[], standing: &[], headless: None, integration: "", needs_integration: false, login: None, cannot: &[], checked: "", tools: &[], tools_since: "",
 };
 mod herdr;
 mod own;

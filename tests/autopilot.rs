@@ -252,7 +252,6 @@ fn every_coordinators_rules_say_what_a_wake_is_and_hold_every_exception_for_one(
 #[test]
 fn end_to_end_a_task_it_adds_is_planned_reviewed_twice_and_merges_by_itself_with_no_yes_of_yours() {
     let w = pilot_world_with(json!({ "review.when": "repos", "merge.by": "itself", "worker.agent": "codex" }));
-    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") };
     w.patch(|s| s["pids"] = json!(true));
     ok(&["set", "plan.approve", "reviewer", "--repo", "proj"]);
     let work = |n: i64| json!({ "files": { "f.txt": format!("{n}\n") }, "commit": format!("v{n}"), "note": format!("Did v{n}.") });

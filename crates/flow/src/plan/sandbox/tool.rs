@@ -4,6 +4,7 @@
 //! permitted"). What each needs to be usable, and what the board says where it is not. macOS allows no sandbox inside
 //! another, so a program that sandboxes its own commands with `sandbox-exec` (Codex; Claude Code when its sandbox is on)
 //! has that sandbox turned off for the plan step: the board's own is the guard.
+use super::Fence;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -17,16 +18,22 @@ impl Tool {
     pub fn native() -> Tool { if cfg!(target_os = "macos") { Tool::SandboxExec } else { Tool::Bwrap } }
     /// How a write in the guarded folders is answered.
     pub fn denied(self) -> &'static str { match self { Tool::Bwrap => "Read-only file system", Tool::SandboxExec => "Operation not permitted" } }
-    /// The words before the program: it runs where none of `guard` can be written.
-    pub fn wrap(self, guard: &[PathBuf]) -> Vec<String> {
+    /// The words before the program: it runs where none of `f.guard` can be written, except `f.open` (folders inside a guarded one), where
+    /// each file of `f.hide` reads as empty, and where no folder of `f.pin` can be renamed or moved (it is a mount of its own: a guarded
+    /// folder could else be taken away by renaming what holds it, and another put in its place).
+    pub fn wrap(self, f: &Fence) -> Vec<String> {
         match self {
             Tool::Bwrap => {
                 let mut v: Vec<String> = ["bwrap", "--dev-bind", "/", "/"].map(String::from).to_vec();
-                for g in guard { let g = g.display().to_string(); v.extend(["--ro-bind".into(), g.clone(), g]); }
+                for p in &f.pin { let p = p.display().to_string(); v.extend(["--bind".into(), p.clone(), p]); }
+                for g in &f.guard { let g = g.display().to_string(); v.extend(["--ro-bind".into(), g.clone(), g]); }
+                for o in &f.open { let o = o.display().to_string(); v.extend(["--bind".into(), o.clone(), o]); } // after its guard: mounted over it
+                for h in &f.hide { v.extend(["--ro-bind".into(), "/dev/null".into(), h.display().to_string()]); }
+                for b in &f.blank { v.extend(["--tmpfs".into(), b.display().to_string()]); }
                 v.extend(["--die-with-parent".into(), "--".into()]);
                 v
             }
-            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(guard)],
+            Tool::SandboxExec => vec!["sandbox-exec".into(), "-p".into(), profile(f)],
         }
     }
     /// None when a mount can be made here now; else why not, in a few words.
@@ -35,7 +42,7 @@ impl Tool {
         let mut c = Command::new(self.name());
         match self {
             Tool::Bwrap => c.args(["--dev-bind", "/", "/", "--ro-bind", &d, &d, "--", "true"]),
-            Tool::SandboxExec => c.args(["-p", &profile(&[probe.to_path_buf()]), "true"]),
+            Tool::SandboxExec => c.args(["-p", &profile(&Fence::guarding(vec![probe.to_path_buf()])), "true"]),
         };
         match c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output() {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(format!("{} is not installed", self.name())),
@@ -93,14 +100,26 @@ fn sandbox_off(given: &str) -> String {
     if wrote.is_ok() { file.display().to_string() } else { out }
 }
 /// A Seatbelt profile that allows everything but a write under the guarded folders, each by its real path (macOS
-/// checks the resolved one: `/var/…` is `/private/var/…`). With nothing to guard it guards nothing.
-pub fn profile(guard: &[PathBuf]) -> String {
-    let mut real: Vec<String> = vec![];
-    for g in guard {
-        let r = std::fs::canonicalize(g).unwrap_or_else(|_| g.clone()).display().to_string();
-        if !r.is_empty() && !real.contains(&r) { real.push(r); }
-    }
-    if real.is_empty() { return "(version 1)(allow default)".into(); }
-    let paths: Vec<String> = real.iter().map(|p| format!("(subpath \"{}\")", p.replace('\\', "\\\\").replace('"', "\\\""))).collect();
-    format!("(version 1)(allow default)(deny file-write* {})", paths.join(" "))
+/// checks the resolved one: `/var/…` is `/private/var/…`); the rule that allows `open` comes after, and the last rule wins. With
+/// nothing to guard it guards nothing.
+pub fn profile(f: &Fence) -> String {
+    let real = |list: &[PathBuf]| -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for g in list {
+            let r = std::fs::canonicalize(g).unwrap_or_else(|_| g.clone()).display().to_string();
+            if !r.is_empty() && !out.contains(&r) { out.push(r); }
+        }
+        out.iter().map(|p| format!("(subpath \"{}\")", p.replace('\\', "\\\\").replace('"', "\\\""))).collect()
+    };
+    let (deny, allow) = (real(&f.guard), real(&f.open));
+    let literal = |list: &[PathBuf]| real(list).iter().map(|s| s.replacen("subpath", "literal", 1)).collect::<Vec<_>>();
+    let (secret, pinned, blank) = (literal(&f.hide), literal(&f.pin), real(&f.blank));
+    // A socket is reached by a connection, not by reading it: both are refused (the Seatbelt twin of the bwrap mount; not run on macOS).
+    let mut hidden = String::new();
+    if !secret.is_empty() { hidden.push_str(&format!("(deny file-read* {})(deny network-outbound (remote unix-socket {}))", secret.join(" "), secret.join(" ").replace("(literal", "(path-literal"))); }
+    if !blank.is_empty() { hidden.push_str(&format!("(deny file-read* {0})(deny network-outbound (remote unix-socket {0}))", blank.join(" "))); }
+    let kept = if pinned.is_empty() { String::new() } else { format!("(deny file-write-unlink {})", pinned.join(" ")) };
+    if deny.is_empty() { return format!("(version 1)(allow default){hidden}{kept}"); }
+    let reopen = if allow.is_empty() { String::new() } else { format!("(allow file-write* {})", allow.join(" ")) };
+    format!("(version 1)(allow default)(deny file-write* {}){reopen}{hidden}{kept}", deny.join(" "))
 }

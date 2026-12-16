@@ -86,7 +86,6 @@ fn real_programs_a_link_in_a_temporary_folder_s_place_is_never_followed() {
 #[test]
 fn the_build_an_approved_plan_starts_waits_for_room_on_a_nearly_full_disk() {
     let w = world_with(Opts { repo: true, settings: json!({ "plan.approve": "you", "worker.agent": "codex" }), ..Default::default() });
-    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") };
     w.patch(|s| s["pids"] = json!(true));
     w.script(json!({ "worker": [{ "plan": "# Plan\n\n1. Add f.txt.\n", "note": "The plan is written." }, { "status": "working" }] }));
     let id = w.add("Planned");

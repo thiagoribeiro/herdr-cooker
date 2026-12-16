@@ -13,9 +13,11 @@ fn existing(owner: &str) -> bool {
 }
 pub fn task(t: &Task, role: &str) -> Res<()> {
     let repo = t.so("repo").unwrap_or_else(|| t.s("id").split('/').next().unwrap_or(""));
-    if !super::config::enabled(repo) && !super::exists() { return Ok(()); }
+    let tie = crate::policy::spend::tie(t); // a step's row is tied to its run, and the run's cap holds with no human budget set
+    let run_cap = tie.as_ref().is_some_and(|t| t.cap.is_some());
+    if !super::config::enabled(repo) && !super::exists() && !run_cap { return Ok(()); }
     let kind = if role == "reviewer" { t.at("link").at("reviewer").so("kind").map(String::from).unwrap_or_else(|| crate::store::settings::values::agent_of(&crate::store::settings::lookup::setting_text("reviewer.agent", Some(t))).kind) } else { t.so("agent").map(String::from).unwrap_or_else(|| crate::store::settings::values::agent_of(&crate::store::settings::lookup::setting_text("worker.agent", Some(t))).kind) };
-    if super::config::enabled(repo) && !crate::limits::spent::can_count(&kind) { crate::fail!("Shared budgets cannot measure {kind}; choose a supported program or change the budget explicitly"); }
+    if (super::config::enabled(repo) || run_cap) && !crate::limits::spent::can_count(&kind) { crate::fail!("Shared budgets cannot measure {kind}; choose a supported program or change the budget explicitly"); }
     let counted = crate::limits::spent::count(t.s("id"), role, 2000).unwrap_or_else(|| t.clone());
     let fresh = !t.b("startedAgentAt") && t.i("reviewRound") == 0 && !t.at("spent").at("files").is_object();
     let owner = owner(t);
@@ -23,7 +25,7 @@ pub fn task(t: &Task, role: &str) -> Res<()> {
     let total = total(&counted).or_else(|| fresh.then_some(0)).filter(|_| t.s("stage") != "stopped" || super::runtime::ended_evidence(&counted) || reconciled.is_some())
         .or_else(|| reconciled.as_ref().and_then(|o| o.at("last").as_u64()));
     if total.is_none() && existing(&owner) { return Ok(()); } // its reserved call may not have written usage yet
-    super::acquire_measured(&owner, repo, role, total, counted.at("spent").at("files"))?;
+    super::acquire_tied(&owner, repo, role, total, counted.at("spent").at("files"), tie.as_ref())?;
     Ok(())
 }
 pub fn coordinator(co: &Co) -> Res<()> {

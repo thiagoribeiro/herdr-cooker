@@ -152,6 +152,8 @@ impl Herdr {
         }
         Ok(())
     }
+    /// Names the agent in a pane: a program the board started itself (`pane run`, in a mount) has none, and the board finds its agent by its name.
+    pub fn agent_rename(&self, pane: &str, name: &str) -> HRes<Value> { self.call(args(&["agent", "rename", pane, name])) }
     pub fn agent_start(&self, name: &str, kind: &str, pane: &str, extra: &[String], timeout_ms: u64) -> HRes<Value> {
         self.integration_ready(kind)?;
         let mut a = args(&["agent", "start", name, "--kind", kind, "--pane", pane, "--timeout", &timeout_ms.to_string()]);

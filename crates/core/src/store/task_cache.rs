@@ -3,7 +3,7 @@
 //! write changes (ours rename a new file over it). A file changed lately is also compared by its bytes, as two writes in
 //! the same tick of the file system's clock can leave its times as they were. The tasks are shared, not copied.
 use super::files::*;
-use super::tasks::{as_now, Task};
+use super::tasks::{as_now, rooted, Task};
 use crate::json::*;
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -34,7 +34,7 @@ fn settled(s: &Stamp, now: Duration) -> bool {
 }
 /// Converted once, when parsed: what converts a task reads nothing but the task (but for a task in the shape of the
 /// settings before their move, which reads your old file too; the move writes every such task before it writes that).
-fn parse(bytes: &[u8]) -> Option<Arc<Task>> { match serde_json::from_slice(bytes) { Ok(Value::Object(o)) if o.b("id") => Some(Arc::new(as_now(o))), _ => None } }
+fn parse(bytes: &[u8], id: &str) -> Option<Arc<Task>> { match serde_json::from_slice(bytes) { Ok(Value::Object(o)) if o.b("id") => Some(Arc::new(rooted(as_now(o), id))), _ => None } }
 /// The tasks of `ids` as their files hold them now, those `keep` keeps. A file gone is gone from the cache too.
 pub fn read(ids: &[String], keep: &dyn Fn(&Task) -> bool) -> Vec<Arc<Task>> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -61,7 +61,7 @@ pub fn read(ids: &[String], keep: &dyn Fn(&Task) -> bool) -> Vec<Arc<Task>> {
     }
     let read_one = |(id, st, bytes): &(String, Stamp, Option<Vec<u8>>)| -> (String, Seen) {
         let bytes = bytes.clone().or_else(|| std::fs::read(file_of(id)).ok()).unwrap_or_default();
-        let task = parse(&bytes);
+        let task = parse(&bytes, &id);
         if task.is_none() && serde_json::from_slice::<Value>(&bytes).is_err() { super::durable::keep_evidence(&file_of(id), &bytes); } // a task file that is not JSON is not lost
         (id.clone(), Seen { stamp: *st, task, bytes: if settled(st, now) { None } else { Some(bytes) } })
     };

@@ -9,6 +9,8 @@ pub mod ids;
 pub mod launch;
 pub mod manifest;
 pub mod mark;
+pub mod policy;
 pub mod record;
 pub mod safe_open;
+pub mod seal;
 pub mod status;

@@ -108,7 +108,6 @@ fn a_restart_that_cannot_resume_gets_the_brief_and_without_notes_the_rules_name_
 #[test]
 fn a_plan_sent_back_with_your_words_puts_them_in_the_brief_once_in_your_own_words() {
     let w = world_with(Opts { repo: true, settings: json!({ "plan.approve": "you" }), ..Default::default() });
-    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") };
     w.patch(|s| s["pids"] = json!(true));
     w.script(json!({ "worker": [{ "plan": "# Plan\n\n1. Add f.txt.\n", "note": "The plan is written." }, { "status": "working" }] }));
     let id = w.add("Work");

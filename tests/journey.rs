@@ -12,7 +12,6 @@ fn stage_and_group(id: &str) -> (String, String) { (task(id).t("stage"), sw::sho
 #[test]
 fn a_claude_task_goes_from_its_plan_to_its_merge_as_one_card_and_the_journal_says_each_step() {
     let w = world_with(Opts { repo: true, settings: json!({ "plan.approve": "you" }), repo_settings: Some(json!({ "check.command": "test -f f.txt" })), ..Default::default() });
-    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") };
     w.patch(|s| s["pids"] = json!(true));
     w.script(json!({ "worker": [{ "plan": "# Plan\n\n1. Add f.txt.\n", "note": "Planned." }, { "files": { "f.txt": "v1\n" }, "commit": "v1", "note": "Added f.txt." }],
         "reviewer": [{ "verdict": { "meets": true, "text": "Works.", "findings": [] } }] }));
