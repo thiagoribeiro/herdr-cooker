@@ -16,7 +16,7 @@ const KINDS: [&str; 13] = ["agent.started", "agent.turn_ended", "human.intervene
     "agent.error", "task.error", "agent.fallback", "plan.approved", "human.approved", "decision.requested", "review.completed"];
 
 #[derive(Default)]
-struct Index { read: HashMap<(u64, u64), u64>, tasks: HashMap<String, (VecDeque<Value>, bool)> }
+struct Index { dir: std::path::PathBuf, read: HashMap<(u64, u64), u64>, tasks: HashMap<String, (VecDeque<Value>, bool)> }
 static INDEX: LazyLock<Mutex<Index>> = LazyLock::new(Default::default);
 static BYTES: AtomicU64 = AtomicU64::new(0);
 /// How many bytes of the journal this process has read for timelines (for the tests).
@@ -34,8 +34,10 @@ pub fn of(id: &str) -> Option<(Vec<Value>, bool)> {
 }
 fn refresh(ix: &mut Index) {
     let files: Vec<_> = super::files().into_iter().filter_map(|f| std::fs::metadata(&f).ok().map(|m| (f, (m.dev(), m.ino()), m.len()))).collect();
-    // A file shorter than what was read of it was begun again (the journal deleted): everything is read anew.
-    if files.iter().any(|(_, k, len)| ix.read.get(k).is_some_and(|r| r > len)) { *ix = Index::default(); }
+    // The journal deleted (none of the files read is there any more, or one is shorter than what was read of it), or
+    // another board's journal: all is read anew.
+    let gone = !ix.read.is_empty() && !files.iter().any(|(_, k, _)| ix.read.contains_key(k));
+    if gone || ix.dir != super::dir() || files.iter().any(|(_, k, len)| ix.read.get(k).is_some_and(|r| r > len)) { *ix = Index { dir: super::dir(), ..Default::default() }; }
     let first = ix.read.is_empty();
     let mut budget = FIRST_LOAD;
     // On the first load the newest files come first in the budget; the rest are taken as read.

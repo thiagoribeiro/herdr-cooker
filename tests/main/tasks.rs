@@ -30,6 +30,8 @@ macro_rules! tasks {
         mod install;
         mod journal;
         mod journal_context;
+        mod journal_events;
+        mod journal_timeline;
         mod journey;
         mod keeper_update;
         mod keys_list;
