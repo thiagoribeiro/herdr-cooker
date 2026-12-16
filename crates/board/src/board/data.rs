@@ -198,7 +198,7 @@ fn timeline(t: &Obj) -> Value {
 /// The task's live summary (digest/live.rs): its words, when it was made, and why the last try failed when that try
 /// is newer than it (the summary is then stale).
 fn live_summary(t: &Obj) -> Value {
-    let (l, a) = (t.at("live"), t.at("liveAttempt"));
+    let (l, a) = (t.at("liveSummary"), t.at("liveAttempt"));
     let error = if a.b("error") && a.i("at") >= l.i("at") { a.at("error").clone() } else { Value::Null };
     json!({ "summary": l.at("body").at("summary"), "at": l.at("at"), "error": error })
 }

@@ -35,7 +35,7 @@ fn what_a_person_follows_is_an_event_without_words_and_only_it_moves_the_live_su
     let r0 = rev(&id);
     // Tokens, flaps and the live summary's own writes: no new summary is due.
     patch(&id, |t| { t.put("spent", json!({ "byRole": { "worker": { "input": 5, "requests": 1 } } })); t.put("msg", "x"); }).unwrap();
-    patch(&id, |t| { t.put("live", json!({ "at": 1, "rev": 9, "body": { "summary": "s" } })); t.put("liveAttempt", json!({ "at": 1 })); t.put("liveUsage", json!({ "input_tokens": 40, "output_tokens": 8, "calls": 1 })); }).unwrap();
+    patch(&id, |t| { t.put("liveSummary", json!({ "at": 1, "rev": 9, "body": { "summary": "s" } })); t.put("liveAttempt", json!({ "at": 1 })); t.put("liveUsage", json!({ "input_tokens": 40, "output_tokens": 8, "calls": 1 })); }).unwrap();
     assert_eq!(rev(&id), r0);
     // A turn you typed, a turn handled with its commits, a check's end, a review: each moves it once.
     patch(&id, |t| t.put("typedIn", json!({ "n": 1, "batch": [{ "by": "you", "at": 77 }], "turn": "m1" }))).unwrap();

@@ -26,7 +26,7 @@ fn under_way(t: &Obj) -> bool {
 }
 /// Is a live summary due for this task now: something significant happened since the last one, and its wait is over.
 pub fn due(t: &Obj, now: i64) -> bool {
-    every().is_some() && under_way(t) && t.at("liveRev").i("n") != t.at("live").i("rev") && now >= t.at("liveAttempt").i("retryAt")
+    every().is_some() && setting_text("summary.agent", None) != "none" && under_way(t) && t.at("liveRev").i("n") != t.at("liveSummary").i("rev") && now >= t.at("liveAttempt").i("retryAt")
 }
 /// What is new since the cursor `from`, oldest first, and the cursor after it. Each source is read from where the
 /// last summary left it: said-by from its byte offset, the agent's steps after (`at`, how many with that `at`), the
@@ -83,12 +83,12 @@ pub fn tick_with(tasks: &[Obj], run: Run) {
         }) else { return };
         let Some(task) = claimed else { continue };
         let (key, rev) = (task.at("liveAttempt").t("key"), task.at("liveAttempt").i("rev"));
-        let (items, next) = news(&task, task.at("live").at("from"));
-        let before = task.at("live").at("body").t("summary");
+        let (items, next) = news(&task, task.at("liveSummary").at("from"));
+        let before = task.at("liveSummary").at("body").t("summary");
         let store = move |body: Option<String>, reason: &str| match body {
             Some(text) => { let _ = update(&id, |t| {
                 if t.at("liveAttempt").i("at") != now { return Ok(Change::Keep); }
-                t.put("live", json!({ "key": format!("{:016x}", fnv(text.as_bytes())), "at": crate::clock::now(), "rev": rev, "from": next, "body": { "summary": text } }));
+                t.put("liveSummary", json!({ "key": format!("{:016x}", fnv(text.as_bytes())), "at": crate::clock::now(), "rev": rev, "from": next, "body": { "summary": text } }));
                 let a = t.obj_mut("liveAttempt"); a.put("attempts", 0); a.put("finishedAt", crate::clock::now()); a.del("error");
                 Ok(Change::Write)
             }); }
