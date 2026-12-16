@@ -60,7 +60,7 @@ fn a_thread_race_for_the_last_balance_has_one_winner() {
 #[test]
 fn what_is_unknown_stays_unknown_and_a_run_out_of_tokens_starts_nothing_more() {
     let w = run_world();
-    let (u1, u2, u3) = (unit(&w, "u1"), unit(&w, "u2"), unit(&w, "u3"));
+    let u1 = unit(&w, "u1");
     let h = policy(1000);
     let repo = repo_name(&w);
     let tie = |n: &str| Tie { run: "r1".into(), at: format!("{n}/0-1"), cap: Some(1000) };
@@ -77,5 +77,4 @@ fn what_is_unknown_stays_unknown_and_a_run_out_of_tokens_starts_nothing_more() {
     assert!(spend::check("r1", Some(1000)).unwrap_err().contains("used up"));
     assert!(sw::step::start::start(&w.root, &a.at(), "go").unwrap_err().msg.contains("token cap"));
     assert_eq!(spend::check("r1", None), Ok(()), "no cap, nothing to say");
-    let _ = (u2, u3);
 }

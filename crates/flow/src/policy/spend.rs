@@ -4,7 +4,6 @@
 //! call in flight can pass the cap by up to one `budget.reserve`: there is no hard cap. Tokens only, never a price.
 use super::of_row;
 use crate::budget::ledger::Tie;
-use crate::exec::record::Step;
 use crate::json::*;
 
 /// What ties this step's row to its run and the run's cap (None for a row that is no step's).
@@ -31,5 +30,3 @@ pub fn used(run: &str) -> Option<u64> {
     let owners: Vec<&Value> = state.at("owners").as_object()?.values().filter(|o| o.at("tie").s("run") == run).collect();
     (!owners.iter().any(|o| o.b("uncertain"))).then(|| owners.iter().map(|o| o.at("last").as_u64().unwrap_or(0)).sum())
 }
-/// The cap of this step's run, if its policy sets one.
-pub fn cap_of(s: &Step) -> Option<u64> { super::of_step(s).ok()?.0.max_tokens }

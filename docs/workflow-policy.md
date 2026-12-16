@@ -45,7 +45,7 @@ its policy for life. The human's settings are never written; what a policy asks 
   was, a manual commit or a replaced output closes it, with the reason, and nothing is claimed. A failed writing attempt that left the unit changed blocks its own retry until it is put back.
 
 ## What follows an attempt (`agent decide`)
-`herdr-cooker agent decide --run R --step S [--iteration N] [--attempt N] [--apply] [--redo STEP]` prints one JSON object (`decision`, `why`, `applied`, `next`); exit 0 proceed, 20 retry,
+`herdr-cooker agent decide --run R --step S [--iteration N] [--attempt N] [--apply] [--redo STEP]` prints one JSON object (`decision`, `why`, `applied`, `next`, `run_tokens`: the run's observed tokens, `null` while one is unknown); exit 0 proceed, 20 retry,
 21 fallback, 22 fix, 42 a person, 46 stop, 2 refused. **Only `--apply` makes an attempt or a round**, and the same call again finds it: an engine's own retry (a Dagu retry, `restart`) is no
 attempt and cannot pass a limit.
 

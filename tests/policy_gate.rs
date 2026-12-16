@@ -3,7 +3,7 @@
 use crate::common;
 use common::step::*;
 use common::*;
-use serde_json::{json, Value};
+use serde_json::json;
 use sw::exec::record::{Spec, Step};
 use sw::exec::status::Status;
 use sw::json::*;
@@ -161,5 +161,4 @@ fn a_manual_commit_after_the_approval_is_seen_as_a_change_of_the_unit() {
     git(std::path::Path::new(&u.worktree), &["commit", "-q", "--allow-empty", "-m", "by hand"]);
     let b = next_of(&u, &h, &a);
     assert!(refused_start(&w, &b).contains("HEAD moved"), "{}", refused_start(&w, &b));
-    let _: Value = json!(null);
 }

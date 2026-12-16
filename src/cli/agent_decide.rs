@@ -11,7 +11,7 @@ fn code(d: &Decision) -> i32 { match d { Decision::Proceed => 0, Decision::Retry
 fn run(a: &Args) -> Res<(Value, i32)> {
     let s = crate::exec::record::must(&step_ref(a)?)?;
     let (d, next) = if a.flags.b("apply") { apply(&s, a.flags.so("redo"))? } else { (decide(&s), None) };
-    let out = json!({ "schema_version": 1, "run_id": s.run_id, "step_id": s.step_id, "iteration": s.iteration, "attempt": s.attempt, "decision": d.name(), "why": d.why(), "applied": next.is_some(),
+    let out = json!({ "schema_version": 1, "run_id": s.run_id, "step_id": s.step_id, "iteration": s.iteration, "attempt": s.attempt, "decision": d.name(), "why": d.why(), "applied": next.is_some(), "run_tokens": crate::policy::spend::used(&s.run_id),
         "next": next.map(|n| json!({ "step_id": n.key.step, "iteration": n.key.iteration, "attempt": n.attempt })) });
     Ok((out, code(&d)))
 }

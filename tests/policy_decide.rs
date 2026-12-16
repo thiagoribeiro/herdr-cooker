@@ -7,7 +7,6 @@ use common::*;
 use serde_json::{json, Value};
 use sw::json::*;
 use sw::exec::finish::{finish, End};
-use sw::exec::ids::Ref;
 use sw::exec::launch::claim_launch;
 use sw::exec::record::{Spec, Step};
 use sw::exec::seal;
@@ -110,7 +109,8 @@ fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_it
     assert_eq!((next.step_id.as_str(), next.iteration, next.spec.inputs.iter().map(|e| e.name.as_str()).collect::<Vec<_>>()), ("work", 1, vec!["review.md"]));
     assert_eq!(apply(&check, Some("work")).unwrap().1.map(|r| r.key.iteration), Some(1), "asked again, the same round");
     // The round starts on the review, though the review itself is not an approval: its outputs verify.
-    let (_, t) = (0, { w.script(json!({ "worker": [answers(&next, "approved", &[("work.md", "v2\n")])] })); settle(&start(&w, &next.at())) });
+    w.script(json!({ "worker": [answers(&next, "approved", &[("work.md", "v2\n")])] }));
+    let t = settle(&start(&w, &next.at()));
     assert_eq!(now(&next.at()).status, Status::Completed, "{}", t.s("msg"));
     // Under a policy with no round to spare, the same push-back stops.
     let u2 = unit(&w, "u2");
@@ -124,7 +124,7 @@ fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_it
 #[test]
 fn the_command_says_what_follows_in_its_exit_code_and_makes_nothing_without_apply() {
     let (_w, u, h) = setup();
-    let a = failed(&planned_under(&h, "a", spec_of(&u, "work", &[])), Some(ProofKind::NeverStarted));
+    failed(&planned_under(&h, "a", spec_of(&u, "work", &[])), Some(ProofKind::NeverStarted));
     let run = |extra: &[&str]| {
         let mut v = vec!["agent", "decide", "--run", "r1", "--step", "a"]; v.extend(extra);
         sw::cli::agent_decide::main(&sw::cli::flags::parse(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>()))
@@ -136,5 +136,4 @@ fn the_command_says_what_follows_in_its_exit_code_and_makes_nothing_without_appl
     assert_eq!(run(&["--attempt", "1", "--apply"]), 20);
     assert_eq!(sw::exec::begin::steps_of("r1").unwrap().len(), 2, "an engine asking for the same attempt again adds none");
     assert_eq!(run(&["--step", "missing"]), 2);
-    let _ = a;
 }
