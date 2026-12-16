@@ -39,12 +39,8 @@ pub(crate) fn run_helper(cmd: OneShot, extra_env: &[(&str, &str)], done: impl Fn
     user_env();
     let executable = crate::agents::kinds::all().find(|a| crate::agents::kinds::program(a.name) == cmd.command)
         .map(|a| crate::agents::installed::executable(a.name)).unwrap_or_else(|| std::path::PathBuf::from(&cmd.command));
-    let mut c = match crate::plan::sandbox::confined(&executable, &cmd.args) {
-        Err(e) => return done(1, String::new(), e),
-        Ok(Some((first, words))) => { let mut c = Command::new(first); c.args(words).env(crate::plan::sandbox::inside::MARK, "1"); c }
-        Ok(None) => { let mut c = Command::new(executable); c.args(&cmd.args); c }
-    };
-    c.current_dir(data_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut c = Command::new(executable);
+    c.args(&cmd.args).current_dir(data_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let path = format!("{}:{}", shim().parent().map(|p| p.display().to_string()).unwrap_or_default(), std::env::var("PATH").unwrap_or_default());
     c.env("PATH", path).env("HERDR_COOKER_NO_KEEPER", "1");
     for k in ["HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_WORKSPACE_ID", "HERDR_PLUGIN_ID", "HERDR_PLUGIN_CONTEXT_JSON", "HERDR_PLUGIN_EVENT", "HERDR_PLUGIN_EVENT_JSON", "HERDR_PLUGIN_ENTRYPOINT_ID"] { c.env_remove(k); }

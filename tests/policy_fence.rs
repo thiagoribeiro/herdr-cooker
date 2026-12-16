@@ -13,14 +13,19 @@ use sw::exec::status::Status;
 use sw::json::*;
 use sw::plan::sandbox::Tool;
 
-fn spec_of(u: &Unit, role: &str, writes: bool) -> Spec { Spec { role: role.into(), unit: u.clone(), writes, params: json!({}), inputs: vec![], outputs: vec!["out.md".into()] } }
-fn policy(protected: &[&str]) -> String {
+pub fn spec_of(u: &Unit, role: &str, writes: bool) -> Spec { Spec { role: role.into(), unit: u.clone(), writes, params: json!({}), inputs: vec![], outputs: vec!["out.md".into()] } }
+pub fn policy(protected: &[&str]) -> String {
     authorized(json!({ "schema_version": 1, "protected": protected, "roles": {
         "reader": { "writes": false, "outputs": ["out.md"], "tools": { "shell": false, "web": false, "mcp": false } },
         "writer": { "writes": true, "outputs": ["out.md"] }, "plain": { "writes": true, "outputs": ["out.md"] } } }))
 }
 /// The row of a claimed step, as `start` makes it.
-fn row(w: &World, s: &sw::exec::record::Step) -> sw::store::tasks::Task { let c = claim_launch(&s.at()).unwrap(); sw::step::start::make_row(&w.root, s, &c, "go").unwrap() }
+pub fn row(w: &World, s: &sw::exec::record::Step) -> sw::store::tasks::Task { let c = claim_launch(&s.at()).unwrap(); sw::step::start::make_row(&w.root, s, &c, "go").unwrap() }
+/// The fence of a step of a fictitious policy: the only agent the board puts in a mount.
+pub fn step_fence(w: &World) -> sw::plan::sandbox::Fence {
+    let s = planned_under(&policy(&[]), "r", spec_of(&unit(w, "u1"), "plain", true));
+    sw::plan::sandbox::fence(&row(w, &s)).unwrap()
+}
 /// Runs `script` in the mount of this fence, in `tree`: did it succeed?
 fn in_mount(f: &sw::plan::sandbox::Fence, tree: &Path, script: &str) -> bool {
     let words = Tool::Bwrap.wrap(&f);
@@ -126,59 +131,26 @@ fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_an
     assert!(sw::agents::tools::deny_args("codex", &["shell"]).unwrap_err().contains("no way to deny `shell`"));
     assert!(sw::agents::tools::deny_args("nonesuch", &["edit"]).is_err());
     assert_eq!(sw::agents::tools::deny_args("claude", &[]).unwrap(), Vec::<String>::new());
-    // A task nobody put in a workflow: no flags, no argv kept; only the board's records are out of its reach now that a policy is authorized.
+    // A task nobody put in a workflow: no flags, no argv kept, and no mount: it is as it always was.
     let m = task(&w.add("By hand"));
-    let f = sw::plan::sandbox::fence(&m).unwrap();
-    assert!(f.guard.len() == 3 && f.guard.iter().any(|g| g.ends_with("budget-ledger.json")) && f.hide[0].ends_with("policy/.key"), "the authorizations, the runs' records and the ledger read-only, the key unread: nothing of its worktree: {:?}", f.guard);
-    assert!(sw::policy::launch::tools(&m, "claude").unwrap().is_empty() && !m.b("boxed"));
+    assert!(sw::plan::sandbox::fence(&m).is_none() && sw::policy::launch::tools(&m, "claude").unwrap().is_empty() && !m.b("boxed"));
 }
 #[test]
-fn a_task_nobody_put_in_a_workflow_is_left_alone_until_a_policy_is_authorized_and_then_runs_where_the_key_is_unread() {
+fn a_task_nobody_put_in_a_workflow_runs_as_it_always_did_with_a_policy_authorized_and_where_no_mount_can_be_made() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let before = w.add("Before");
-    assert!(sw::plan::sandbox::fence(&task(&before)).is_none() && !sw::plan::sandbox::boxed(&task(&before)), "no policy: as it always was");
     delegate(&before); settle(&before);
-    assert_eq!(starts(&w).len(), 1, "{:?}", calls(&w));
-    assert!(!calls(&w).iter().any(|c| c.contains("bwrap")), "{:?}", calls(&w));
     policy(&[]);
-    let by_hand = w.add("By hand");
-    delegate(&by_hand); settle(&by_hand);
-    let boxed: Vec<String> = calls(&w).into_iter().filter(|c| c.starts_with("pane run") && c.contains("bwrap")).collect();
-    assert_eq!(boxed.len(), 1, "{boxed:?}");
-    let key = sw::exec::policy::dir().join(".key").canonicalize().unwrap().display().to_string();
-    assert!(boxed[0].contains(&format!("--ro-bind /dev/null {key}")) && boxed[0].contains(&format!("--ro-bind {0} {0}", sw::exec::policy::dir().canonicalize().unwrap().display())), "{}", boxed[0]);
-    // Nowhere to make the mount: it does not start, and says why (rather than start where the key could be read).
-    drop(_e);
-    let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
-    let later = w.add("Later");
-    let _ = sw::actions::start::delegate(&later, vec![]);
-    let t = settle(&later);
-    assert!(t.s("msg").contains("needs the OS mount"), "{} / {}", t.s("stage"), t.s("msg"));
-    assert_eq!(starts(&w).len(), 2, "only the two before; nothing started in the open");
-}
-#[test]
-fn real_programs_a_manual_agent_cannot_read_the_key_nor_write_a_record_of_the_board() {
-    let w = world();
-    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    let h = policy(&[]);
-    let (dir, root) = (sw::exec::policy::dir(), sw::exec::ids::root());
-    std::fs::create_dir_all(root.join("r1")).unwrap(); // a run exists
-    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
-    let words = Tool::Bwrap.wrap(&f);
-    let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap();
-    let key = std::fs::read_to_string(dir.join(".key")).unwrap();
-    assert!(!key.trim().is_empty());
-    let seen = run(&format!("cat {}/.key", dir.display()));
-    assert!(seen.stdout.is_empty() && !seen.status.success(), "the key cannot be read in the mount: {:?}", String::from_utf8_lossy(&seen.stdout));
-    assert!(!String::from_utf8_lossy(&run(&format!("cat {}/*.json", dir.display())).stdout).contains(&key));
-    for (what, script) in [("a record", format!("echo '{{}}' > {}/{}.json", dir.display(), "0".repeat(64))), ("its removal", format!("rm {}/{}.json", dir.display(), h.strip_prefix("sha256:").unwrap())), ("the key", format!("echo x > {}/.key", dir.display())), ("a run's record", format!("echo x > {}/r1/step.json", root.display()))] {
-        assert!(!run(&script).status.success(), "{what} must be refused");
+    for mount in ["bwrap", "none"] { // a machine with no mount keeps its manual tasks too
+        let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", mount)]);
+        let by_hand = w.add("By hand");
+        assert!(sw::plan::sandbox::fence(&task(&by_hand)).is_none() && !sw::plan::sandbox::boxed(&task(&by_hand)));
+        delegate(&by_hand); let t = settle(&by_hand);
+        assert!(!t.s("msg").contains("OS mount"), "{}", t.s("msg"));
     }
-    assert_eq!(std::fs::read_to_string(dir.join(".key")).unwrap(), key);
-    // The rest of the machine is as it was: a manual task still writes where it did.
-    assert!(run(&format!("echo x > {}/free.txt", w.base.display())).status.success());
+    assert_eq!(starts(&w).len(), 3, "{:?}", calls(&w));
+    assert!(!calls(&w).iter().any(|c| c.contains("bwrap")), "nothing of a manual task is boxed: {:?}", calls(&w));
+    assert!(calls(&w).iter().all(|c| !c.starts_with("agent rename")));
 }
 #[test]
 fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_missing_or_not_a_version() {
@@ -198,40 +170,24 @@ fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_m
     assert_eq!(settle_row(&start(&w, &s.at())).s("stage"), "working");
 }
 #[test]
-fn the_ordinary_reviewer_of_a_task_and_the_boards_helper_calls_run_in_the_mount_once_a_policy_is_authorized_and_not_before() {
+fn the_ordinary_reviewer_of_a_task_and_the_boards_helper_calls_run_as_they_always_did_with_a_policy_authorized() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.rounds": 0 }), ..Default::default() });
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    let pass = json!({ "verdict": { "meets": true, "findings": [], "text": "Fine." } });
-    let script = |f: &str| json!({ "worker": [{ "files": { f: "v1\n" }, "commit": "v1", "note": "Did v1." }], "reviewer": [pass.clone()] });
-    let reviewer_start = |w: &World| -> Vec<String> { calls(w).into_iter().filter(|c| c.contains("-r ") && (c.starts_with("agent start") || c.starts_with("pane run"))).collect() };
-    // No policy: the reviewer starts as it always did, and a helper runs as it did.
-    assert!(sw::plan::sandbox::confined(Path::new("claude"), &[]).unwrap().is_none());
-    w.script(script("a.txt"));
-    let id = w.add("Before");
-    delegate(&id); assert_eq!(settle(&id).s("stage"), "approval");
-    assert!(reviewer_start(&w).iter().all(|c| c.starts_with("agent start") && !c.contains("bwrap")), "{:?}", reviewer_start(&w));
-    // A policy is authorized: the worker AND its reviewer start in the mount, the key unread; so does a helper call.
     policy(&[]);
-    w.script(script("b.txt"));
+    let pass = json!({ "verdict": { "meets": true, "findings": [], "text": "Fine." } });
+    w.script(json!({ "worker": [{ "files": { "a.txt": "v1\n" }, "commit": "v1", "note": "Did v1." }], "reviewer": [pass] }));
     let id = w.add("After");
     delegate(&id); assert_eq!(settle(&id).s("stage"), "approval");
-    let after: Vec<String> = reviewer_start(&w).into_iter().filter(|c| c.starts_with("pane run")).collect();
-    assert_eq!(after.len(), 1, "{:?}", reviewer_start(&w));
-    assert!(after[0].contains("bwrap") && after[0].contains("--ro-bind /dev/null"), "{}", after[0]);
-    let (first, words) = sw::plan::sandbox::confined(Path::new("claude"), &["-p".into(), "x".into()]).unwrap().unwrap();
-    assert_eq!((first.to_string_lossy().as_ref(), &words[words.len() - 3..]), ("bwrap", &["claude".to_string(), "-p".into(), "x".into()][..]));
-    drop(_e);
-    let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
-    assert!(sw::plan::sandbox::confined(Path::new("claude"), &[]).unwrap_err().contains("needs the OS mount"), "no mount, no helper call");
+    let reviewer: Vec<String> = calls(&w).into_iter().filter(|c| c.contains("-r ") && (c.starts_with("agent start") || c.starts_with("pane run"))).collect();
+    assert!(!reviewer.is_empty() && reviewer.iter().all(|c| c.starts_with("agent start") && !c.contains("bwrap")), "{reviewer:?}");
 }
 #[test]
 fn real_programs_an_agent_cannot_take_the_data_folder_away_to_put_its_own_where_it_was() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    policy(&[]);
+    let f = step_fence(&w);
     let data = sw::store::files::data_dir().canonicalize().unwrap();
-    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
     let words = Tool::Bwrap.wrap(&f);
     let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap().status.success();
     let d = data.display().to_string();

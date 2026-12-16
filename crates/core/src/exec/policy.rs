@@ -123,7 +123,7 @@ pub fn get(hash: &str) -> Res<Authorized> {
     let policy: Policy = serde_json::from_value(o.at("policy").clone()).map_err(|e| crate::err::Error::refused(format!("policy {hash} cannot be read: {e}")))?;
     if policy.hash() != hash { crate::refuse!("policy {hash} does not hold what its name says: it is not used"); }
     let key = key(false)?;
-    if key.as_deref() == Some("") { crate::refuse!("policy {hash}: the authorizations' key is not readable here (a program the board started runs without it): only the human's own commands use policies"); }
+    if key.as_deref() == Some("") { crate::refuse!("policy {hash}: the authorizations' key is not readable here (a step's agent runs without it): only the human's own commands use policies"); }
     let sealed = key.map(|k| seal(&k, hash, o.i("authorized_at"), o.i("revoked_at")));
     if sealed.as_deref() != Some(o.s("seal")) { crate::refuse!("policy {hash} was not authorized by the human's command (its record is not sealed, or was changed): it is not used"); }
     Ok(Authorized { policy, hash: hash.to_string(), revoked: o.i("revoked_at") > 0 })

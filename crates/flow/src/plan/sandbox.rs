@@ -46,31 +46,15 @@ pub struct Fence { pub guard: Vec<PathBuf>, pub open: Vec<PathBuf>, pub hide: Ve
 impl Fence { pub fn guarding(guard: Vec<PathBuf>) -> Fence { Fence { guard, open: vec![], hide: vec![], pin: vec![], blank: vec![] } } }
 /// The folder that may not change: the task's own worktree, or the checkout it works in. None for a folder no repo.
 pub fn guarded(t: &Obj) -> Option<PathBuf> { let dir = cwd_of(t); (dir.exists() && is_repo(&dir)).then_some(dir) }
-/// Where this task's program runs fenced, if it does: a step's role, or the open plan's worktree, and, once the human has authorized a
-/// policy, every agent the board starts: the board's records (and the key) are not its to write or read, so no agent is the human.
+/// Where this task's program runs fenced, if it does: a step's role (policy/fence.rs), or the open plan's worktree. Every other agent (a task
+/// by hand, its reviewer, a coordinator, a helper call) runs as it always did: it is the human's own hands, and nothing here changes it.
 pub fn fence(t: &Obj) -> Option<Fence> {
     if crate::step::mark::is(t) { return Some(crate::policy::fence::of(t)); }
-    let records = crate::policy::fence::records_of_policies();
-    let plan = open(t).then(|| guarded(t)).flatten().map(|tree| {
+    open(t).then(|| guarded(t)).flatten().map(|tree| {
         let mut guard = vec![tree.clone()];
         guard.extend(git_dir_of(&tree)); // a worktree's git folder is elsewhere; a checkout's is inside it
         Fence::guarding(guard)
-    });
-    match (plan, records) {
-        (Some(mut p), Some(r)) => { p.guard.extend(r.guard); p.hide.extend(r.hide); p.pin.extend(r.pin); p.blank.extend(r.blank); Some(p) }
-        (p, r) => p.or(r),
-    }
-}
-/// A program the board runs for itself (a headless helper), in the mount once a policy is authorized: the words to start instead, None
-/// where it runs as it always did. Where the mount cannot be made it does not run.
-pub fn confined(program: &std::path::Path, args: &[String]) -> Result<Option<(PathBuf, Vec<String>)>, String> {
-    let Some(fence) = crate::policy::fence::records_of_policies() else { return Ok(None) };
-    let Some(tool) = tool() else { return Err(crate::policy::fence::no_mount("(a helper)")) };
-    let mut words = tool.wrap(&fence);
-    let first = PathBuf::from(words.remove(0));
-    words.push(program.display().to_string());
-    words.extend(args.iter().cloned());
-    Ok(Some((first, words)))
+    })
 }
 /// Does this task's program run in such a mount?
 pub fn boxed(t: &Obj) -> bool { fence(t).is_some() && sandbox_ok() }

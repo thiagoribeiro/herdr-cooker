@@ -8,18 +8,16 @@ use std::path::Path;
 use std::process::Command;
 use sw::json::*;
 use sw::plan::sandbox::Tool;
+use super::policy_fence::{policy, spec_of, step_fence};
 
-/// A policy authorized: from now on the mount holds for every agent the board starts.
-fn policy(_: &[&str]) -> String { authorized(json!({ "schema_version": 1, "roles": { "plain": { "writes": true, "outputs": ["out.md"] } } })) }
 #[test]
 fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_the_users_session_to_run_something_outside_it() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    policy(&[]);
     let ledger = sw::store::files::data_dir().join("budget-ledger.json");
     std::fs::write(&ledger, "{\"owners\":{}}").unwrap();
-    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let f = step_fence(&w);
     let words = Tool::Bwrap.wrap(&f);
     let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap().status.success();
     for (what, script) in [("an edit of the ledger", format!("echo '{{\"edited\":1}}' > {}", ledger.display())), ("its removal", format!("rm {}", ledger.display()))] { assert!(!run(&script), "{what} must be refused"); }
@@ -30,19 +28,21 @@ fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_th
     else { eprintln!("systemd-run --user does not answer here: that part skipped"); }
 }
 #[test]
-fn an_agent_started_in_the_mount_is_named_to_herdr_so_that_the_board_finds_it_and_herdrs_control_sockets_are_not_in_its_mount() {
+fn a_step_agent_started_in_the_mount_is_named_to_herdr_so_that_the_board_finds_it_and_herdrs_control_sockets_are_not_in_its_mount() {
     let w = world();
     let cfg = w.base.join("cfg"); std::fs::create_dir_all(cfg.join("herdr")).unwrap();
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap"), ("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &w.base.join("elsewhere.sock").display().to_string())]);
-    policy(&[]);
-    let t = w.add("By hand");
-    delegate(&t); settle(&t);
-    // `pane run` makes the agent; herdr names it only when it is told to: the row's own name is what the board looks for.
-    let id = task(&t).s("id").to_string();
-    assert!(calls(&w).iter().any(|c| c.starts_with("agent rename ") && c.ends_with(&format!("sw-{}", id.replace('/', "-")))), "{:?}", calls(&w));
-    let f = sw::plan::sandbox::fence(&task(&t)).unwrap();
+    let u = unit(&w, "u1");
+    let s = planned_under(&policy(&[]), "r", spec_of(&u, "plain", true));
+    claude_is("2.1.348");
+    w.script(json!({ "worker": [{ "status": "working" }] }));
+    let id = start(&w, &s.at());
+    let t = settle_row(&id);
+    // `pane run` makes the agent; herdr names it only when it is told to, and the board looks for the row's own name.
+    assert!(calls(&w).iter().any(|c| c.starts_with("agent rename ") && c.contains(" sw-")), "{:?}", calls(&w));
+    assert!(w.pane_of(&t).at("agent").s("name").starts_with("sw-"), "{}", w.pane_of(&t));
+    let f = sw::plan::sandbox::fence(&t).unwrap();
     assert!(f.blank.iter().any(|b| b.ends_with("cfg/herdr")), "herdr's folder: its sockets, and those of the sessions made later, are out of reach: {:?}", f.blank);
-    assert!(f.hide.iter().any(|h| h.ends_with("elsewhere.sock")) || !w.base.join("elsewhere.sock").exists(), "a socket the program was told of, where it is: {:?}", f.hide);
 }
 #[test]
 fn real_programs_an_agent_in_the_mount_cannot_connect_to_herdr_and_so_cannot_start_a_pane_outside_it() {
@@ -56,8 +56,7 @@ fn real_programs_an_agent_in_the_mount_cannot_connect_to_herdr_and_so_cannot_sta
     let _alive: Vec<UnixListener> = paths.iter().map(|p| UnixListener::bind(p).unwrap()).collect();
     let control = UnixListener::bind(plain.join("other.sock")).unwrap();
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap"), ("XDG_CONFIG_HOME", &cfg.display().to_string()), ("HERDR_SOCKET_PATH", &paths[2].display().to_string())]);
-    policy(&[]);
-    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let f = step_fence(&w);
     let words = Tool::Bwrap.wrap(&f);
     let connect = "import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect(sys.argv[1])";
     let outside = |p: &Path| Command::new("python3").args(["-c", connect]).arg(p).status().map(|s| s.success()).unwrap_or(false);
@@ -73,8 +72,7 @@ fn a_ledger_that_did_not_exist_is_held_empty_for_the_mount_and_the_board_still_w
     let file = sw::store::files::data_dir().join("budget-ledger.json");
     assert!(!file.exists() && !sw::budget::exists());
     let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
-    policy(&[]);
-    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let f = step_fence(&w);
     assert!(file.exists() && f.guard.iter().any(|g| g.ends_with("budget-ledger.json")), "a file is there to hold read-only before anything is written: {:?}", f.guard);
     assert!(!sw::budget::exists(), "an empty file is no ledger: nothing is tracked by it");
     sw::budget::acquire("task:a", "r", "agent", Some(0)).unwrap();

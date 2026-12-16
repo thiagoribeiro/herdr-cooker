@@ -13,11 +13,11 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
     match a.pos.get(1).map(String::as_str).unwrap_or("list") {
         "authorize" => {
             let file = arg("a file")?;
-            // The key stays out of every agent the board starts only in the OS mount: where none can be made, no policy is authorized.
-            if !crate::plan::sandbox::sandbox_ok() { crate::refuse!("No policy is authorized here: from the first one on, every agent the board starts runs where the authorizations' key is unread and the board's records are read-only, and no such mount can be made here (bubblewrap on Linux, `sandbox-exec` on macOS). Install it, or do without policies."); }
+            // The key stays out of a step's agent only in the OS mount: where none can be made, no policy is authorized.
+            if !crate::plan::sandbox::sandbox_ok() { crate::refuse!("No policy is authorized here: a step's agent runs where the authorizations' key is unread and the board's records are read-only, and no such mount can be made here (bubblewrap on Linux, `sandbox-exec` on macOS). Install it, or do without policies."); }
             let text = std::fs::read_to_string(&file).map_err(|e| crate::err::Error::refused(format!("{file}: {e}")))?;
             let hash = policy::authorize(&text, |agent| checked(&[("worker.agent".to_string(), json!(agent))], &Scope::you()).map(|_| ()))?;
-            Ok((json!({ "hash": hash }), format!("Authorized: {hash}\nA run names it by this hash (`refs.policy_hash`); a policy with other content is another hash and is not authorized.\nFrom now on every agent the board starts runs with the key unread and the records read-only; an agent already running was started without it: restart it.")))
+            Ok((json!({ "hash": hash }), format!("Authorized: {hash}\nA run names it by this hash (`refs.policy_hash`); a policy with other content is another hash and is not authorized.\nA step of a run under it runs with the key unread and the records read-only (a task by hand, a reviewer or a coordinator is not fenced: docs/workflow-policy.md says what that holds against).")))
         }
         "revoke" => { let h = arg("a hash")?; policy::revoke(&h)?; Ok((json!({ "hash": h, "revoked": true }), format!("Revoked: {h}. Nothing new starts under it; what runs goes on."))) }
         "show" => { let h = arg("a hash")?; let p = policy::get(&h)?; Ok((serde_json::to_value(&p.policy)?, serde_json::to_string_pretty(&p.policy)?)) }
