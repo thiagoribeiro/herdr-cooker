@@ -49,7 +49,7 @@ pub fn guarded(t: &Obj) -> Option<PathBuf> { let dir = cwd_of(t); (dir.exists() 
 /// Where this task's program runs fenced, if it does: a step's role, or the open plan's worktree, and, once the human has authorized a
 /// policy, every agent the board starts: the board's records (and the key) are not its to write or read, so no agent is the human.
 pub fn fence(t: &Obj) -> Option<Fence> {
-    if crate::step::mark::is(t) { return crate::policy::fence::of(t); }
+    if crate::step::mark::is(t) { return Some(crate::policy::fence::of(t)); }
     let records = crate::policy::fence::records_of_policies();
     let plan = open(t).then(|| guarded(t)).flatten().map(|tree| {
         let mut guard = vec![tree.clone()];
@@ -78,11 +78,11 @@ pub fn boxed(t: &Obj) -> bool { fence(t).is_some() && sandbox_ok() }
 /// (`writer` or `reviewer`).
 pub fn no_mount(id: &str, who: &str) -> String { tool().unwrap_or(Tool::native()).no_mount(id, who) }
 /// The command that starts a program there. The name it would have had from `agent start` rides along.
-pub fn boxed_command(t: &Obj, name: &str, kind: &str, args: &[String]) -> String {
+pub fn boxed_command(t: &Obj, name: &str, kind: &str, args: &[String]) -> String { command_in(&fence(t).unwrap_or(Fence::guarding(vec![])), name, kind, args) }
+fn command_in(fence: &Fence, name: &str, kind: &str, args: &[String]) -> String {
     let tool = tool().unwrap_or(Tool::native());
-    let fence = fence(t).unwrap_or(Fence::guarding(vec![]));
     let mut all: Vec<String> = vec!["env".into(), format!("HERDR_COOKER_AGENT={name}"), format!("{}=1", inside::MARK)];
-    all.extend(tool.wrap(&fence));
+    all.extend(tool.wrap(fence));
     all.push(crate::agents::kinds::program(kind).into());
     all.extend(tool.unnested(kind, args));
     all.iter().map(|s| q(s)).collect::<Vec<_>>().join(" ")
@@ -92,10 +92,11 @@ fn herr(code: &str, msg: String) -> HerdrError { HerdrError { code: code.into(),
 /// Answers and fails as `agent start` does: a program whose start-up dialog is in the way is "agent_not_ready". `who`:
 /// the plan's `writer` or its `reviewer`, named where it cannot start.
 pub fn start_program(api: &Herdr, t: &Obj, name: &str, kind: &str, pane: &str, args: &[String], who: &str) -> Result<(), HerdrError> {
-    if fence(t).is_some() && !sandbox_ok() { return Err(herr("failed", if open(t) { no_mount(t.s("id"), who) } else { crate::policy::fence::no_mount(t.s("id")) })); } // never a fenced program in a repo without it
-    if !boxed(t) { return api.agent_start(name, kind, pane, args, 60000).map(|_| ()); }
+    let fence = fence(t);
+    if fence.is_some() && !sandbox_ok() { return Err(herr("failed", if open(t) { no_mount(t.s("id"), who) } else { crate::policy::fence::no_mount(t.s("id")) })); } // never a fenced program in a repo without it
+    let Some(fence) = fence else { return api.agent_start(name, kind, pane, args, 60000).map(|_| ()) };
     api.integration_ready(kind)?;
-    api.pane_run(pane, &boxed_command(t, name, kind, args))?;
+    api.pane_run(pane, &command_in(&fence, name, kind, args))?;
     let step = std::env::var("HERDR_COOKER_READY_STEP_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(250u64);
     let until = crate::clock::now() + 60000;
     loop {

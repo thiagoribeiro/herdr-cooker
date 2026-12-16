@@ -11,7 +11,7 @@ use sw::policy::gate;
 
 fn policy(protected: &[&str]) -> String {
     authorized(json!({ "schema_version": 1, "protected": protected, "max_retries": 1, "max_rounds": 2, "roles": {
-        "impl": { "writes": true, "outputs": ["out.md"] }, "next": { "writes": true, "inputs": ["out.md"], "outputs": ["done.md"] }, "review": { "writes": false, "outputs": ["review.md"] } } }))
+        "impl": { "writes": true, "outputs": ["out.md"] }, "next": { "writes": true, "inputs": ["out.md"], "outputs": ["done.md"] }, "last": { "writes": true, "inputs": ["done.md"], "outputs": ["fin.md"] }, "review": { "writes": false, "outputs": ["review.md"] } } }))
 }
 fn spec_of(u: &sw::exec::record::Unit, role: &str, writes: bool, inputs: Vec<sw::exec::record::Entry>, outputs: &[&str]) -> Spec {
     Spec { role: role.into(), unit: u.clone(), writes, params: json!({}), inputs, outputs: outputs.iter().map(|s| s.to_string()).collect() }
@@ -165,4 +165,22 @@ fn a_manual_commit_after_the_approval_is_seen_as_a_change_of_the_unit() {
     assert!(matches!(sw::policy::decide::decide(&a), sw::policy::decide::Decision::Human(_)));
     let b = next_of(&u, &h, &a);
     assert!(refused_start(&w, &b).contains("unit changed since step a"), "{}", refused_start(&w, &b));
+}
+#[test]
+fn a_chain_of_approved_steps_on_one_unit_is_read_once_by_the_gate_not_once_per_step() {
+    let (w, _e, u, h, a) = approved();
+    let b = next_of(&u, &h, &a);
+    let (b, t) = run(&w, &b, "approved", &[("done.md", "# done\n")], &[]);
+    assert_eq!(b.status, Status::Completed, "{}", t.s("msg"));
+    let c = planned_under(&h, "c", spec_of(&u, "last", true, b.outputs.clone(), &["fin.md"]));
+    let (c, t) = run(&w, &c, "approved", &[("fin.md", "# fin\n")], &[]);
+    assert_eq!(c.status, Status::Completed, "{}", t.s("msg"));
+    let before = sw::exec::seal::taken();
+    assert!(gate::check(&c).is_ok());
+    assert_eq!(sw::exec::seal::taken() - before, 1, "c, b and a stand on one unit: it is hashed once");
+    // And to start a step that takes the last output: its producers and the step itself, one reading.
+    let d = planned_under(&h, "d", spec_of(&u, "last", true, b.outputs.clone(), &["fin.md"]));
+    let before = sw::exec::seal::taken();
+    assert!(gate::ready(&d, &sw::exec::policy::get(&h).unwrap().policy).is_ok());
+    assert_eq!(sw::exec::seal::taken() - before, 1);
 }

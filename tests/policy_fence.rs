@@ -129,7 +129,7 @@ fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_an
     // A task nobody put in a workflow: no flags, no argv kept; only the board's records are out of its reach now that a policy is authorized.
     let m = task(&w.add("By hand"));
     let f = sw::plan::sandbox::fence(&m).unwrap();
-    assert_eq!((f.guard.len(), f.hide.len()), (2, 1), "the authorizations and the runs' records read-only, the key unread: nothing of its worktree");
+    assert!(f.guard.len() == 2 && f.hide[0].ends_with("policy/.key"), "the authorizations and the runs' records read-only, the key unread: nothing of its worktree: {:?}", f.guard);
     assert!(sw::policy::launch::tools(&m, "claude").unwrap().is_empty() && !m.b("boxed"));
 }
 #[test]
@@ -260,4 +260,22 @@ fn a_key_that_cannot_be_read_says_so_and_is_never_taken_for_a_forged_record() {
     assert!(e.contains("not readable here"), "{e}");
     assert!(sw::exec::policy::get(&h).is_ok());
     drop(w);
+}
+#[test]
+fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_the_users_session_to_run_something_outside_it() {
+    let w = world();
+    if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
+    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
+    policy(&[]);
+    let ledger = sw::store::files::data_dir().join("budget-ledger.json");
+    std::fs::write(&ledger, "{\"owners\":{}}").unwrap();
+    let f = sw::plan::sandbox::fence(&task(&w.add("By hand"))).unwrap();
+    let words = Tool::Bwrap.wrap(&f);
+    let run = |script: &str| Command::new(&words[0]).args(&words[1..]).args(["sh", "-c", script]).output().unwrap().status.success();
+    for (what, script) in [("an edit of the ledger", format!("echo '{{\"edited\":1}}' > {}", ledger.display())), ("its removal", format!("rm {}", ledger.display()))] { assert!(!run(&script), "{what} must be refused"); }
+    assert_eq!(std::fs::read_to_string(&ledger).unwrap(), "{\"owners\":{}}");
+    // The user's own session: where it answers outside, it does not inside (a transient service is a command run outside the mount).
+    let control = Command::new("systemd-run").args(["--user", "--pipe", "--quiet", "true"]).output();
+    if control.map(|c| c.status.success()).unwrap_or(false) { assert!(!run("systemd-run --user --pipe --quiet true"), "systemd-run --user reached the user's manager from the mount"); }
+    else { eprintln!("systemd-run --user does not answer here: that part skipped"); }
 }

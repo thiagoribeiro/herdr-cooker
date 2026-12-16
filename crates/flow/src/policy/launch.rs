@@ -45,7 +45,7 @@ pub fn prepare(repo: &Path, s: &Step) -> Res<()> {
     let name = crate::store::repos::repo_of(repo)?.0;
     deny(role, &kind_of(role, s.attempt, &name))?;
     let tree = Path::new(&s.spec.unit.worktree);
-    if fence::for_role(s, &p, role, tree).is_some() && !crate::plan::sandbox::sandbox_ok() { return Err(Error::refused(fence::no_mount(&format!("{}/{}", s.run_id, s.step_id)))); }
+    if !crate::plan::sandbox::sandbox_ok() { return Err(Error::refused(fence::no_mount(&format!("{}/{}", s.run_id, s.step_id)))); }
     let now = crate::policy::gate::ready(s, &p).map_err(Error::refused)?;
     spend::check(&s.run_id, p.max_tokens).map_err(Error::refused)?;
     seal::baseline(&s.at(), || Ok(now))?;

@@ -68,8 +68,12 @@ pub fn protected_of(root: &Path, protected: &[String]) -> Res<BTreeMap<String, S
     }
     Ok(prot)
 }
+static TAKEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// How many fingerprints of a worktree this process has taken (what a gate costs is that many readings of every file; the tests count them).
+pub fn taken() -> usize { TAKEN.load(std::sync::atomic::Ordering::Relaxed) }
 /// The fingerprint of the worktree now.
 pub fn take(root: &Path, protected: &[String], run: &str) -> Res<Print> {
+    TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tree = of_value(&serde_json::to_value(tree_of(root, &own(run))?)?);
     Ok(Print { head: git_out(root, &["rev-parse", "HEAD"])?, tree, protected: protected_of(root, protected)? })
 }
