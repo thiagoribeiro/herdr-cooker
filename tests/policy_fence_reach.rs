@@ -14,7 +14,6 @@ use super::policy_fence::{policy, row, step_fence};
 fn real_programs_an_agent_in_the_mount_cannot_clear_the_budget_ledger_nor_ask_the_users_session_to_run_something_outside_it() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let ledger = sw::store::files::data_dir().join("budget-ledger.json");
     std::fs::write(&ledger, "{\"owners\":{}}").unwrap();
     let f = step_fence(&w);
@@ -70,7 +69,6 @@ fn real_programs_an_agent_in_the_mount_cannot_connect_to_herdr_and_so_cannot_sta
 fn a_ledger_that_does_not_exist_yet_is_out_of_the_mounts_reach_when_the_board_writes_it_later() {
     let w = world_with(Opts { repo: true, settings: json!({ "budget.tokens": "1k" }), ..Default::default() });
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let file = sw::store::files::data_dir().join("budget-ledger.json");
     assert!(!file.exists());
     let words = Tool::Bwrap.wrap(&step_fence(&w));
@@ -85,7 +83,6 @@ fn a_ledger_that_does_not_exist_yet_is_out_of_the_mounts_reach_when_the_board_wr
 fn real_programs_a_step_agent_cannot_make_a_task_nor_queue_a_job_the_keeper_would_start_outside_the_mount() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let s = planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]));
     let t = row(&w, &s);
     let f = sw::plan::sandbox::fence(&t).unwrap();
@@ -125,4 +122,16 @@ fn a_step_row_stays_a_step_row_whatever_its_agent_writes_in_its_own_row_file() {
     assert!(!again.at("step").is_object(), "the row's own mark is gone");
     assert!(sw::step::mark::is(&again) && sw::step::mark::of(&again).unwrap().at == s.at(), "the board's own index still says which attempt it is");
     assert!(sw::plan::sandbox::fence(&again).is_some(), "so it is still started in the mount");
+}
+#[test]
+fn a_row_whose_index_was_not_written_gets_it_when_the_launch_is_asked_again() {
+    let w = world();
+    let s = planned_under(&policy(&[]), "r", spec_of(&unit(&w, "u1"), "plain", true, vec![], &["out.md"]));
+    let c = sw::exec::launch::claim_launch(&s.at()).unwrap();
+    let t = sw::step::start::make_row(&w.root, &s, &c, "go").unwrap();
+    let index = sw::exec::ids::root().join("@rows").join(t.s("id").replace('/', "%2F"));
+    std::fs::remove_file(&index).unwrap(); // a write that failed, or was cut off
+    let again = sw::step::start::make_row(&w.root, &s, &c, "go").unwrap();
+    assert_eq!(again.s("id"), t.s("id"), "no second row");
+    assert!(index.exists(), "the retry makes it");
 }

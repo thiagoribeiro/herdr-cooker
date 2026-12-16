@@ -28,7 +28,8 @@ pub fn prepared(repo: &Path, u: &Unit) -> Res<()> {
 }
 /// The row of a launch, made with its mark in the same write (or the one made already: asking again makes no second).
 pub fn make_row(repo: &Path, s: &Step, c: &Claim, prompt: &str) -> Res<Task> {
-    if let Some(t) = mark::row_of(&c.at) { return Ok(t); }
+    // A row made before is found by its own mark (its agent has not started: the row is queued only after this returns), and its index is made now if a write failed or was cut off.
+    if let Some(t) = mark::row_of(&c.at) { mark::record(t.s("id"), &c.at, &c.token)?; return Ok(t); }
     let mut extra = Obj::new();
     extra.put("step", mark::json(&c.at, &c.token)); extra.put("worktree", s.spec.unit.worktree.clone()); extra.put("branch", s.spec.unit.branch.clone());
     let t = create_with(repo, &format!("{}/{} #{}-{}", s.run_id, s.step_id, s.iteration, s.attempt), prompt, None, extra)?;

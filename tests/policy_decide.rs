@@ -87,7 +87,6 @@ fn the_next_agent_is_used_only_when_the_program_refused_its_model_and_the_policy
 #[test]
 fn a_push_back_starts_another_round_of_a_step_with_the_review_as_input_inside_its_limit() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = unit(&w, "u1");
     put(&u, "a.txt", "a\n"); commit(&u, "base");
     let h = policy(json!({}));

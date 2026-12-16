@@ -52,7 +52,6 @@ fn tree(w: &World, id: &str) -> sw::exec::record::Unit { let u = unit(w, id); pu
 #[test]
 fn a_result_that_is_not_valid_holds_its_step_and_an_input_of_the_name_it_should_have_made_has_no_producer() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = tree(&w, "u1");
     let h = policy(&["tests"]);
     let a = planned_under(&h, "a", spec_of(&u, "impl", true, vec![], &["out.md"]));
@@ -68,7 +67,6 @@ fn a_result_that_is_not_valid_holds_its_step_and_an_input_of_the_name_it_should_
 #[test]
 fn a_protected_test_edited_by_the_agent_holds_the_step_though_its_result_is_fine_and_the_successor_does_not_start() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let (u, u2) = (tree(&w, "u1"), tree(&w, "u2"));
     let h = policy(&["tests"]);
     let c = planned_under(&h, "c", spec_of(&u, "impl", true, vec![], &["out.md"]));
@@ -82,7 +80,6 @@ fn a_protected_test_edited_by_the_agent_holds_the_step_though_its_result_is_fine
 #[test]
 fn a_step_that_commits_moves_head_and_is_held() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = tree(&w, "u1");
     let e = planned_under(&policy(&[]), "e", spec_of(&u, "impl", true, vec![], &["out.md"]));
     w.script(json!({ "worker": [answers(&e, "approved", &[("out.md", "x")])] }));
@@ -95,7 +92,6 @@ fn a_step_that_commits_moves_head_and_is_held() {
 #[test]
 fn a_role_that_does_not_write_leaves_the_unit_as_it_found_it_or_its_step_is_held() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = unit(&w, "u1");
     put(&u, "src/a.txt", "one\n"); commit(&u, "base");
     let h = policy(&[]);
@@ -121,7 +117,6 @@ fn a_unit_edited_after_the_approval_closes_the_gate_for_the_successor_and_opens_
 #[test]
 fn a_second_edit_of_a_file_already_dirty_has_the_same_status_and_is_another_unit_for_the_gate() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = tree(&w, "u1");
     let h = policy(&[]);
     let src = std::path::Path::new(&u.worktree).join("src/a.txt");

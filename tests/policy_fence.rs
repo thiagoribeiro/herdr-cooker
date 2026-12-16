@@ -35,7 +35,6 @@ fn in_mount(f: &sw::plan::sandbox::Fence, tree: &Path, script: &str) -> bool {
 fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writer_cannot_write_its_protected_paths() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let (ur, uw) = (unit(&w, "ur"), unit(&w, "uw"));
     for u in [&ur, &uw] { put(u, "src/a.txt", "a\n"); put(u, "tests/t.txt", "t\n"); commit(u, "base"); }
     let h = policy(&["tests"]);
@@ -83,14 +82,12 @@ fn real_programs_a_reader_cannot_write_the_unit_nor_either_git_folder_and_a_writ
 #[test]
 fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_mount_where_none_can_be_made_does_not_start() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let (ul, un) = (unit(&w, "ul"), unit(&w, "un"));
     put(&ul, "real/t.txt", "t\n"); std::os::unix::fs::symlink("real", Path::new(&ul.worktree).join("tests")).unwrap(); commit(&ul, "base");
     let s = planned_under(&policy(&["tests"]), "l", spec_of(&ul, "writer", true, vec![], &["out.md"]));
     let f = sw::plan::sandbox::fence(&row(&w, &s)).unwrap();
     assert!(f.guard.iter().any(|g| g == &Path::new(&ul.worktree).canonicalize().unwrap()), "a link along the path: the whole worktree is guarded");
     // No mount: nothing is claimed, said in words.
-    drop(_e);
     let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
     put(&un, "tests/t.txt", "t\n"); commit(&un, "base");
     let h = policy(&["tests"]);
@@ -108,7 +105,6 @@ fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_
 #[test]
 fn a_step_starts_in_its_mount_with_its_tools_denied_by_the_programs_own_flags_and_a_manual_task_is_left_alone() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = unit(&w, "u1");
     put(&u, "src/a.txt", "a\n"); commit(&u, "base");
     let s = planned_under(&policy(&[]), "r", spec_of(&u, "reader", false, vec![], &["out.md"]));
@@ -154,7 +150,6 @@ fn a_task_nobody_put_in_a_workflow_runs_as_it_always_did_with_a_policy_authorize
 #[test]
 fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_missing_or_not_a_version() {
     let w = world();
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let u = unit(&w, "u1");
     put(&u, "src/a.txt", "a\n"); commit(&u, "base");
     let s = planned_under(&policy(&[]), "r", spec_of(&u, "reader", false, vec![], &["out.md"]));
@@ -171,7 +166,6 @@ fn a_role_that_denies_a_class_is_not_started_on_a_program_whose_version_is_old_m
 #[test]
 fn the_ordinary_reviewer_of_a_task_and_the_boards_helper_calls_run_as_they_always_did_with_a_policy_authorized() {
     let w = world_with(Opts { repo: true, settings: json!({ "review.rounds": 0 }), ..Default::default() });
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     policy(&[]);
     let pass = json!({ "verdict": { "meets": true, "findings": [], "text": "Fine." } });
     w.script(json!({ "worker": [{ "files": { "a.txt": "v1\n" }, "commit": "v1", "note": "Did v1." }], "reviewer": [pass] }));
@@ -184,7 +178,6 @@ fn the_ordinary_reviewer_of_a_task_and_the_boards_helper_calls_run_as_they_alway
 fn real_programs_an_agent_cannot_take_the_data_folder_away_to_put_its_own_where_it_was() {
     let w = world();
     if let Some(why) = Tool::Bwrap.why_not(&w.base) { eprintln!("skipped: {why}"); return; }
-    let _e = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "bwrap")]);
     let f = step_fence(&w);
     let data = sw::store::files::data_dir().canonicalize().unwrap();
     let words = Tool::Bwrap.wrap(&f);

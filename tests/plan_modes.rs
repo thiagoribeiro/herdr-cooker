@@ -10,7 +10,6 @@ use sw::plan as P;
 const PLAN: &str = "# Plan\n\n1. Add f.txt with one line.\n2. Run the check.\n";
 fn plan_world(settings: Value) -> World {
     let w = world_with(Opts { repo: true, settings, ..Default::default() });
-    unsafe { std::env::set_var("HERDR_COOKER_SANDBOX", "bwrap") };
     w.patch(|s| s["pids"] = json!(true));
     w
 }
