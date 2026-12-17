@@ -24,7 +24,7 @@ The board counts input, output **and cache reads and writes** of every request, 
 
 ## The person's part
 Authorizing a policy (`herdr-cooker policy authorize FILE`), starting a run, `decide approve|fix|push-back|reject`, committing the base and `workflow trust` are the person's commands; an agent
-that drives this recipe asks and waits for each. `checks.json` is the project's: the example's `build`, `lint` and `tests` are Go's.
+that drives this recipe asks and waits for each. Once run one is verified, committing `acceptance/` moves the unit's `HEAD`, so `workflow status` of that run then reads `unknown` with `approval_error: … HEAD moved`: expected, the run is over and its record (`approval-0.json`) is what was approved. `checks.json` is the project's: the example's `build`, `lint` and `tests` are Go's.
 
 ## Comparing with a manual session
 The same intent, the same base commit and the same model family in each arm, in worktrees made for the trial (nothing pushed or merged):
