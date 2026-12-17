@@ -85,31 +85,25 @@ fn real_programs_test_code_cannot_write_what_the_gate_reads_nor_the_boards_files
 fn a_supervisor_that_died_leaves_a_claim_nobody_runs_again_and_a_person_allows_the_next_attempt() {
     let f = started_checks(json!({}), r#"{"tests":["sh","-c","exit 0"]}"#);
     after_implement(&f);
-    // the claim of attempt 1 with no receipt and its holder gone, no token anywhere: the attempt is lost, replayed as a failure
-    effect::once("r1", "check-tests-0-1", &json!({ "token": "no-process-has-this", "argv": "x" }), || effect::Eff::Unsure("crashed".into()), |_| effect::Recon::NotHappened).unwrap();
-    effect::disown("r1", "check-tests-0-1").unwrap();
-    let procfs = f.w.base.join("proc");
-    let probe = |path: &std::path::Path| {
-        sw::leftovers::procs::TEST_PROC_ROOT.with(|root| {
-            root.replace(Some(path.to_path_buf()));
-            let result = one(&f);
-            root.replace(None);
-            result
-        })
-    };
-    let unknown = probe(&procfs);
-    assert!(matches!(&unknown, Ran::Unknown(why) if why.contains("incomplete /proc census")), "{unknown:?}");
-    assert!(check::allow_next(&f.st(), "tests", 0).is_err(), "an incomplete census cannot authorize a retry");
-    std::fs::create_dir(&procfs).unwrap();
-    let r = probe(&procfs);
-    assert!(matches!(&r, Ran::Failed(why) if why.starts_with("lost:")), "{r:?}");
+    // A damaged claim is unresolved. It cannot open another attempt until there is a lost receipt.
+    let key = "check-tests-0-1";
+    effect::once("r1", key, &json!({}), || effect::Eff::Unsure("crashed".into()), |_| unreachable!()).unwrap();
+    let unknown = one(&f);
+    assert!(matches!(&unknown, Ran::Unknown(why) if why.contains("no process token")), "{unknown:?}");
+    assert!(check::allow_next(&f.st(), "tests", 0).is_err());
+
+    // Supply the receipt a complete census would write. Replaying it runs nothing.
+    effect::once("r1", key, &json!({}), || unreachable!(),
+        |_| effect::Recon::Happened(json!({ "status": "lost", "why": "supervisor gone" }))).unwrap();
+    let r = one(&f);
+    assert_eq!(r, Ran::Failed("lost: supervisor gone".into()));
     assert_eq!(r.code(), 1);
     assert_eq!(one(&f), r, "replay returns the lost receipt");
     assert_eq!(check::attempt("r1", "tests", 0).unwrap(), 1, "replay did not open another attempt");
     let st = f.st();
     assert_eq!(check::allow_next(&st, "tests", 0).unwrap(), 2);
     assert_eq!(check::attempt("r1", "tests", 0).unwrap(), 2);
-    assert!(check::allow_next(&st, "tests", 0).is_err(), "another retry needs an attempt 2 result");
+    assert_eq!(check::allow_next(&st, "tests", 0).unwrap(), 2, "an unused reservation keeps its attempt");
 }
 #[test]
 fn a_check_waits_for_what_it_depends_on_and_stops_for_a_run_asked_to_stop() {

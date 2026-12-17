@@ -74,7 +74,7 @@ pub fn retry(eng: &dyn Engine, run: &str, name: &str) -> Res<Value> {
                 st => crate::refuse!("step {name} is {st:?}: a new attempt needs it failed or waiting for a person"),
             }
         }
-        Kind::Check => format!("{round}-{}", check::allow_next(&st, name, round).or_else(|_| check::attempt(run, name, round))?),
+        Kind::Check => format!("{round}-{}", check::allow_next(&st, name, round)?),
         _ => format!("{round}-0"),
     };
     retry_effect(eng, &st, name, &tag, from)?;

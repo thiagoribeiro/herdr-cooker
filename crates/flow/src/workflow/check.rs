@@ -114,7 +114,12 @@ fn leftover(token: &str, link: &Path) -> Result<(), String> {
     }
     Ok(())
 }
-fn lost(why: &str) -> Value { json!({ "schema_version": 1, "status": "lost", "outcome": "inconclusive", "why": why }) }
+fn reconcile_loss(proof: Result<(), String>, why: &str) -> Recon {
+    match proof {
+        Ok(()) => Recon::Happened(json!({ "schema_version": 1, "status": "lost", "outcome": "inconclusive", "why": why })),
+        Err(gap) => Recon::Unknown(gap),
+    }
+}
 /// Runs (or finds) the check `name` of the round the run is in.
 pub fn run(st: &Start, name: &str, round: u32, argv: &[String], asked: &dyn Fn() -> bool) -> Res<Ran> {
     let run = st.run.as_str();
@@ -159,7 +164,7 @@ pub fn run(st: &Start, name: &str, round: u32, argv: &[String], asked: &dyn Fn()
         let _ = std::fs::write(base.with_extension("out"), &so).and_then(|_| std::fs::write(base.with_extension("err"), &se));
         let rep = json!({ "schema_version": 1, "check": name, "round": round, "attempt": n, "argv": argv, "exit": status.code(), "status": st_, "outcome": out_, "why": why, "stdout": { "sha": so_h, "size": so.len() }, "stderr": { "sha": se_h, "size": se.len() }, "tree_before": of_value(&json!(before)), "tree_after": of_value(&json!(after)), "started": started, "ended": crate::clock::now() });
         match std::fs::write(base.with_extension("report.json"), serde_json::to_vec_pretty(&rep).unwrap_or_default()) { Ok(_) => Eff::Done(rep), Err(e) => Eff::Unsure(e.to_string()) }
-    }, |d| match leftover(d.s("token"), &base.with_extension("link.json")) { Ok(()) => Recon::Happened(lost("its supervisor was lost and nothing of it is left")), Err(w) => Recon::Unknown(w) })?;
+    }, |d| reconcile_loss(leftover(d.s("token"), &base.with_extension("link.json")), "its supervisor was lost and nothing of it is left"))?;
     Ok(match out { Out::Done(v) => ran(&v), Out::Busy => Ran::Unknown("another process is running this check".into()), Out::NotDone(m) => Ran::Failed(m), Out::Unknown(m) => Ran::Unknown(m) })
 }
 /// A person allows the next attempt of a check whose last one failed technically or was lost (not one that found the tests failing:
@@ -168,8 +173,17 @@ pub fn allow_next(st: &Start, name: &str, round: u32) -> Res<u32> {
     let run = st.run.as_str();
     let p = policy::get(&st.policy_hash)?.launchable()?;
     let n = attempt(run, name, round)?;
-    match result(run, name, round, n)? { Some(v) if matches!(v.s("status"), "failed" | "lost") => {} Some(v) => crate::refuse!("check {name} is {} / {}: that is not a technical failure", v.s("status"), v.s("outcome")), None => crate::refuse!("check {name} has no result: nothing to try again") }
-    if n > p.max_retries { crate::refuse!("{n} attempts are used (max_retries {})", p.max_retries); }
+    let result_now = result(run, name, round, n)?;
+    // A failed engine call can leave an authorized attempt whose wrapper has not claimed it yet.
+    let reserved = n > 1 && result_now.is_none() && super::effect::state(run, &key(name, round, n))?.is_none();
+    let (failed, receipt) = if reserved { (n - 1, result(run, name, round, n - 1)?) } else { (n, result_now) };
+    match receipt {
+        Some(v) if matches!(v.s("status"), "failed" | "lost") => {}
+        Some(v) => crate::refuse!("check {name} is {} / {}: that is not a technical failure", v.s("status"), v.s("outcome")),
+        None => crate::refuse!("check {name} has no result: nothing to try again"),
+    }
+    if failed > p.max_retries { crate::refuse!("{failed} attempts are used (max_retries {})", p.max_retries); }
+    if reserved { return Ok(n); }
     let f = stem(run, name, round, n + 1)?.with_extension("allowed");
     std::fs::create_dir_all(dir(run)?)?;
     crate::store::files::write_first(&f, b"{}", None)?;
@@ -187,7 +201,7 @@ pub fn reap(run: &str) -> Res<Vec<String>> {
         let Some((state, detail)) = super::effect::state(run, &key)? else { continue };
         if state == "done" { continue; }
         let link = stem(run, name, round, n)?.with_extension("link.json");
-        match once(run, &key, &detail, || Eff::NotDone("not ours to run".into()), |_| match leftover(detail.s("token"), &link) { Ok(()) => Recon::Happened(lost("the run was stopped and nothing of it is left")), Err(w) => Recon::Unknown(w) })? {
+        match once(run, &key, &detail, || Eff::NotDone("not ours to run".into()), |_| reconcile_loss(leftover(detail.s("token"), &link), "the run was stopped and nothing of it is left"))? {
             Out::Unknown(w) => open.push(format!("check {name}: {w}")), Out::Busy => open.push(format!("check {name} is still running its supervisor")), _ => {}
         }
     }
@@ -204,4 +218,16 @@ pub fn wrapper(run: &str, name: &str, asked: &dyn Fn() -> bool) -> Res<Ran> {
     if receipt(run, &key(name, round, attempt(run, name, round)?))?.is_none() { super::step::ready(&st, &dag, name, round)?; }
     let argv = super::catalog::checks_of(&st.read("checks.json")?)?.into_iter().find(|c| c.0 == name).map(|c| c.1).ok_or_else(|| crate::err::Error::refused(format!("checks.json has no `{name}`")))?;
     self::run(&st, name, round, &argv, asked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_census_cannot_record_a_lost_check() {
+        assert!(matches!(reconcile_loss(Err("unreadable environment".into()), "lost"), Recon::Unknown(_)));
+        let Recon::Happened(receipt) = reconcile_loss(Ok(()), "lost") else { panic!("complete proof must finish the check") };
+        assert!(matches!(ran(&receipt), Ran::Failed(why) if why.starts_with("lost:")));
+    }
 }

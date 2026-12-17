@@ -84,6 +84,45 @@ fn a_failed_step_is_tried_again_by_a_person_once_per_attempt_and_inside_max_retr
     assert!(control::retry(&*f.eng, "r1", "implement").is_err(), "nothing is tried under a revoked policy");
 }
 #[test]
+fn check_retry_refuses_missing_results_and_requests_for_changes_before_calling_the_engine() {
+    let f = started(json!({}));
+    f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
+    f.eng.says("r1", "failed", &[("tests", "failed")]);
+    let retry = || control::retry(&*f.eng, "r1", "tests");
+    assert!(retry().unwrap_err().msg.contains("no result"));
+    f.checked("tests", false);
+    assert!(retry().unwrap_err().msg.contains("not a technical failure"));
+    assert_eq!(f.eng.count("retry:tests"), 0);
+    assert_eq!(sw::workflow::check::attempt("r1", "tests", 0).unwrap(), 1);
+}
+
+#[test]
+fn check_retry_resumes_its_reservation_and_refuses_an_active_check_or_an_exhausted_limit() {
+    let f = started(json!({ "max_retries": 1 }));
+    f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
+    f.eng.says("r1", "failed", &[("tests", "failed")]);
+    effect::once("r1", "check-tests-0-1", &json!({}), || effect::Eff::Done(json!({ "status": "failed" })), |_| unreachable!()).unwrap();
+    let retry = || control::retry(&*f.eng, "r1", "tests");
+    *f.eng.refuse.borrow_mut() = Some("Dagu refusal".into());
+    assert!(retry().unwrap_err().msg.contains("Dagu refusal"));
+    assert_eq!(sw::workflow::check::attempt("r1", "tests", 0).unwrap(), 2);
+
+    *f.eng.refuse.borrow_mut() = None;
+    retry().unwrap();
+    assert_eq!(f.eng.count("retry:tests"), 1);
+    f.eng.says("r1", "failed", &[("tests", "failed")]);
+
+    let key = "check-tests-0-2";
+    effect::once("r1", key, &json!({}), || effect::Eff::Unsure("check started".into()), |_| unreachable!()).unwrap();
+    assert!(retry().unwrap_err().msg.contains("no result"));
+    effect::once("r1", key, &json!({}), || unreachable!(),
+        |_| effect::Recon::Happened(json!({ "status": "failed" }))).unwrap();
+    assert!(retry().unwrap_err().msg.contains("max_retries"));
+    assert_eq!(f.eng.count("retry:tests"), 1);
+    assert_eq!(sw::workflow::check::attempt("r1", "tests", 0).unwrap(), 2);
+}
+
+#[test]
 fn a_call_to_the_engine_whose_outcome_is_not_known_is_not_repeated_until_a_person_settles_it() {
     let f = started(json!({}));
     f.eng.says("r1", "running", &[]);
