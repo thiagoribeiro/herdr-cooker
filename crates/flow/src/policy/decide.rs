@@ -9,7 +9,7 @@ use crate::exec::begin::{begin_step, latest, next_attempt};
 use crate::exec::ids::{Key, Ref};
 use crate::exec::manifest::verify_all;
 use crate::exec::policy::{Policy, Role};
-use crate::exec::record::Step;
+use crate::exec::record::{Entry, Step};
 use crate::exec::seal;
 use crate::exec::status::{Outcome, ProofKind, Status};
 use crate::json::*;
@@ -22,6 +22,11 @@ impl Decision {
     pub fn why(&self) -> Option<&str> { match self { Decision::Human(w) | Decision::Stop(w) | Decision::Fallback(w) => Some(w), _ => None } }
 }
 use Decision::*;
+/// Another round after this step's: inside `max_rounds`, and the run has tokens.
+pub fn room(s: &Step, p: &Policy) -> Result<(), Decision> {
+    if s.iteration >= p.max_rounds { return Err(Stop(format!("{} round(s) are used (max_rounds {})", s.iteration + 1, p.max_rounds))); }
+    match funded(s, p, Fix) { Fix => Ok(()), d => Err(d) }
+}
 /// A new launch needs tokens left in the run (the ledger's own reservation is the atomic part; this says why in words).
 fn funded(s: &Step, p: &Policy, d: Decision) -> Decision { match spend::check(&s.run_id, p.max_tokens) { Ok(()) => d, Err(w) => Stop(w) } }
 fn technical(s: &Step, p: &Policy, role: &Role) -> Decision {
@@ -46,8 +51,7 @@ pub fn decide(s: &Step) -> Decision {
         (Status::Completed, Some(Outcome::Approved)) => gate::check(s).map_or_else(|w| Human(format!("its gate is closed: {w}")), |_| Proceed),
         (Status::Completed, Some(Outcome::ChangesRequired)) => {
             if let Err(e) = verify_all(s) { return Human(format!("its outputs do not verify: {}", e.msg)); }
-            if s.iteration >= p.max_rounds { return Stop(format!("{} round(s) are used (max_rounds {})", s.iteration + 1, p.max_rounds)); }
-            funded(s, &p, Fix)
+            match room(s, &p) { Ok(()) => Fix, Err(d) => d }
         }
         (Status::Completed, _) => Human("inconclusive: a person decides".into()),
         (Status::Failed | Status::TimedOut, _) => technical(s, &p, &role),
@@ -59,18 +63,30 @@ pub fn decide(s: &Step) -> Decision {
 /// the run) with this step's outputs as inputs. The same call again finds what it made.
 pub fn apply(s: &Step, redo: Option<&str>) -> Res<(Decision, Option<Ref>)> {
     let d = decide(s);
+    // nothing is made under a policy the human revoked (a launch would refuse it later: the record must not be written first)
+    if matches!(d, Retry | Fallback(_) | Fix) { super::authorized(s)?.launchable()?; }
     let at = match &d {
         Retry | Fallback(_) => Some(next_attempt(&s.at())?.at()),
         Fix => {
             let Some(name) = redo else { crate::refuse!("a fix starts another round of a step: say which one (--redo STEP)") };
-            let old = latest(&Key::new(&s.run_id, name, s.iteration)?)?.ok_or_else(|| crate::err::Error::refused(format!("no step {name} in round {}", s.iteration)))?;
-            let mut spec = old.spec;
-            for e in &s.outputs { if !spec.inputs.iter().any(|i| i.name == e.name) { spec.inputs.push(e.clone()); } }
-            let (p, _) = of_step(s)?;
-            p.check_spec(&spec)?;
-            Some(begin_step(&Key::new(&s.run_id, name, s.iteration + 1)?, spec)?.at())
+            Some(next_round(s, name, &s.outputs, None)?)
         }
         _ => None,
     };
     Ok((d, at))
+}
+/// The next iteration of step `name` in the round of `s`, asked again with `extra` (what this round hands the next: the outputs of the
+/// step that asked for changes, a person's feedback, a check's report; an input of the same name is replaced). The contract's own
+/// `begin_step` is the compare-and-set: the same call finds the round it made. `pushback`: the count of a human's push-backs the engine is at in the new round. Refused past `max_rounds` or without tokens.
+pub fn next_round(s: &Step, name: &str, extra: &[Entry], pushback: Option<u64>) -> Res<Ref> {
+    let now = Key::new(&s.run_id, name, s.iteration + 1)?;
+    if let Some(made) = latest(&now)? { return Ok(made.at()); }
+    let p = super::authorized(s)?.launchable()?;
+    if let Err(d) = room(s, &p) { crate::refuse!("no other round: {}", d.why().unwrap_or("not allowed")); }
+    let old = latest(&Key::new(&s.run_id, name, s.iteration)?)?.ok_or_else(|| crate::err::Error::refused(format!("no step {name} in round {}", s.iteration)))?;
+    let mut spec = old.spec;
+    for e in extra { spec.inputs.retain(|i| i.name != e.name); spec.inputs.push(e.clone()); }
+    if let Some(n) = pushback { spec.params = json!({ "pushback": n }); } // the engine's own count of a human's push-backs, kept in the round's identity
+    p.check_spec(&spec)?;
+    Ok(begin_step(&now, spec)?.at())
 }

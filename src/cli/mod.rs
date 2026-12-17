@@ -13,6 +13,7 @@ pub mod mandate;
 pub mod policy;
 pub mod pins;
 pub mod tasks;
+pub mod workflow;
 
 use crate::err::Res;
 use crate::json::*;
@@ -110,6 +111,7 @@ fn run(cmd: &str, a: &Args) -> Res<i32> {
         "doctor" => { if a.flags.b("refresh") { crate::agents::installed::refresh()?; } return Ok(crate::doctor::doctor_main()); }
         "version" => { println!("{} {} ({})", crate::brand::said_name(), crate::store::files::VERSION, crate::store::files::bin().display()); return Ok(0); }
         "agent" => return Ok(agent::main(a)),
+        "workflow" if workflow::wrapped(a) => return Ok(workflow::wrapper(a)),
         "docs" => {
             let mut v: Vec<String> = ["check", "guard"].iter().filter(|k| a.flags.b(k)).map(|k| format!("--{k}")).collect();
             if a.flags.has("where") { v.push("--where".into()); let w = a.flags.at("where"); v.push(if w.is_string() { crate::json::text(w) } else { a.pos.get(1).cloned().unwrap_or_default() }); }

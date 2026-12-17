@@ -29,6 +29,11 @@ pub struct Unit { pub id: String, pub branch: String, pub worktree: String }
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry { pub name: String, pub sha: String, pub size: u64 }
+impl Entry {
+    pub fn from_bytes(name: impl Into<String>, bytes: &[u8]) -> Self {
+        Self { name: name.into(), sha: super::hash::of_bytes(bytes), size: bytes.len() as u64 }
+    }
+}
 /// What a step is asked to do: every field is part of its identity.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -71,6 +71,7 @@ pub fn begin_step(key: &Key, mut spec: Spec) -> Res<Step> {
             if old.identity_hash != identity_hash { crate::refuse!("{}/{} (iteration {}) already exists with other inputs: ask with the same ones, or a new step id or iteration", key.run, key.step, key.iteration); }
             return Ok(old);
         }
+        if super::cancel::run_cancelled(&key.run) { crate::refuse!("run {} was asked to stop: {} is not made", key.run, key.step); }
         if let Some(o) = steps_of(&key.run)?.iter().find(|o| o.spec.unit.clashes(&spec.unit)) {
             crate::refuse!("unit {} clashes with unit {} ({}/{}: branch {}, worktree {}): one worktree, one unit", spec.unit.id, o.spec.unit.id, o.run_id, o.step_id, o.spec.unit.branch, o.spec.unit.worktree);
         }
@@ -86,6 +87,7 @@ pub fn next_attempt(r: &Ref) -> Res<Step> {
     with_lock(&r.lock(), || {
         let last = record::must(r)?;
         if let Some(next) = record::step(&r.key.at(r.attempt + 1))? { return Ok(next); }
+        if super::cancel::run_cancelled(&r.key.run) { crate::refuse!("run {} was asked to stop: no new attempt of {}", r.key.run, r.key.step); }
         if let Some(l) = latest(&r.key)? { if l.attempt != r.attempt { crate::refuse!("attempt {} is not the latest ({})", r.attempt, l.attempt); } }
         if !matches!(last.status, Status::Failed | Status::TimedOut) { crate::refuse!("attempt {} is {:?}: only a failed or timed out attempt is tried again", last.attempt, last.status); }
         if !last.free() { crate::refuse!("attempt {} has no proof that its work stopped (or a cancel is still open): a new one could run beside it", last.attempt); }

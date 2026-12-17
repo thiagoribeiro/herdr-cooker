@@ -1,0 +1,21 @@
+name: tdd
+steps:
+  - name: implement
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" implement --role implement'
+  - name: tests
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" tests'
+    depends: [implement]
+  - name: review
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" review --role review'
+    depends: [tests]
+  - name: human
+    id: human
+    action: human.task
+    depends: [review]
+    with:
+      prompt: "Approve?"
+      push_back:
+        rewind_to: implement
+  - name: verify
+    command: '"$COOKER_BIN" workflow verify "$COOKER_RUN" verify'
+    depends: [human]

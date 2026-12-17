@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "implement": {
+      "writes": true,
+      "inputs": ["intent.md", "feedback.md", "review.md", "tests-report.json"],
+      "outputs": ["impl.md"],
+      "agents": ["claude/opus"]
+    },
+    "review": {
+      "writes": false,
+      "inputs": ["intent.md", "impl.md", "tests-report.json"],
+      "outputs": ["review.md"],
+      "agents": ["claude/haiku"]
+    }
+  },
+  "max_retries": 1,
+  "max_rounds": 2
+}

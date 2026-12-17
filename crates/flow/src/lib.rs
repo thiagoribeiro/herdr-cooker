@@ -44,6 +44,7 @@ pub mod task_status;
 pub mod take_over;
 pub mod turn;
 pub mod watcher;
+pub mod workflow;
 
 /// What the board's screen has that the flow uses too: the keys (a message names a key) and the theme (the review
 /// page's colours). sw-board's `board` module passes them on, so they are `crate::board::keys` everywhere.

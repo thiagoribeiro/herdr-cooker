@@ -84,13 +84,20 @@ fn a_protected_path_behind_a_link_fences_the_whole_tree_and_a_step_that_needs_a_
     let w = world();
     let (ul, un) = (unit(&w, "ul"), unit(&w, "un"));
     put(&ul, "real/t.txt", "t\n"); std::os::unix::fs::symlink("real", Path::new(&ul.worktree).join("tests")).unwrap(); commit(&ul, "base");
-    let s = planned_under(&policy(&["tests"]), "l", spec_of(&ul, "writer", true, vec![], &["out.md"]));
+    let h = policy(&["tests"]);
+    let s = planned_under(&h, "l", spec_of(&ul, "writer", true, vec![], &["out.md"]));
     let f = sw::plan::sandbox::fence(&row(&w, &s)).unwrap();
-    assert!(f.guard.iter().any(|g| g == &Path::new(&ul.worktree).canonicalize().unwrap()), "a link along the path: the whole worktree is guarded");
+    let tree = Path::new(&ul.worktree).canonicalize().unwrap();
+    let authorized = sw::exec::policy::get(&h).unwrap().policy;
+    let check = sw::policy::fence::check(&authorized, &tree);
+    for path in [&tree, &sw::plan::lock::git_dir_of(&tree).unwrap(), &sw::step::start::common_dir(&tree).unwrap()] {
+        assert!(f.guard.contains(path) && check.guard.contains(path), "both fallbacks protect {}", path.display());
+    }
+    assert!(check.pids);
+
     // No mount: nothing is claimed, said in words.
     let _none = scoped_env(&w, &[("HERDR_COOKER_SANDBOX", "none")]);
     put(&un, "tests/t.txt", "t\n"); commit(&un, "base");
-    let h = policy(&["tests"]);
     let s = planned_under(&h, "n", spec_of(&un, "writer", true, vec![], &["out.md"]));
     let e = sw::step::start::start(&w.root, &s.at(), "go").unwrap_err().msg;
     assert!(e.contains("needs the OS mount") && e.contains("nothing was started"), "{e}");

@@ -31,6 +31,7 @@ fn try_claim(r: &Ref) -> Res<Result<Claim, Step>> {
         let s = record::must(r)?;
         if s.status != Status::Planned { return Ok(Err(s)); }
         if s.cancel != Cancel::None { crate::refuse!("{}/{} has a cancel open and is not launched", r.key.run, r.key.step); }
+        if super::cancel::run_cancelled(&r.key.run) { crate::refuse!("run {} was asked to stop: {} is not launched", r.key.run, r.key.step); }
         if s.spec.writes {
             if let Some(o) = steps_of(&r.key.run)?.iter().find(|o| o.at() != s.at() && o.spec.writes && o.spec.unit.id == s.spec.unit.id && o.status != Status::Planned && !o.free()) {
                 crate::refuse!("unit {} is held by {}/{} ({:?}): there is no proof that its work stopped", s.spec.unit.id, o.step_id, o.attempt, o.status);
@@ -53,6 +54,7 @@ pub fn claim_launch(r: &Ref) -> Res<Claim> {
 pub fn may_start(r: &Ref, claim: &str) -> Res<()> {
     let s = record::must(r)?;
     if s.claim.as_deref() != Some(claim) { crate::refuse!("{}/{} is not launched by this row any more", r.key.run, r.key.step); }
+    if super::cancel::run_cancelled(&r.key.run) { crate::refuse!("run {} was asked to stop: nothing is started for {}", r.key.run, r.key.step); }
     if s.cancel != Cancel::None || s.status.terminal() { crate::refuse!("{}/{} is {:?} (cancel {:?}): nothing is started for it", r.key.run, r.key.step, s.status, s.cancel); }
     Ok(())
 }
