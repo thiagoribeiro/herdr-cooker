@@ -1,6 +1,7 @@
 //! The persistent contract of an execution: a run, its steps and their attempts as records on disk, with an operational
 //! status apart from the semantic outcome, intent written before any effect, proofs that work has stopped, and manifests
 //! of hashed artifacts. No engine and no agent launch here: `launch` is handed the effect. The rules: docs/execution-contract.md.
+pub mod at_base;
 pub mod begin;
 pub mod cancel;
 pub mod finish;

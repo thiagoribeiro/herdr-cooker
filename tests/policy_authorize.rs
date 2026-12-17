@@ -53,6 +53,7 @@ fn a_policy_that_cannot_be_enforced_or_that_reaches_beyond_a_role_is_refused_whe
         r#"{"schema_version":1,"roles":{"a/b":{"writes":true}}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected":["../x"]}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected":["/etc"]}"#,
+        r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected_base":true}"#,                        // a base to hold nothing to
     ] { assert!(Policy::parse(bad).is_err(), "{bad}"); }
     // What is kept is what its name says: a file changed by hand is not used.
     let w = world();
@@ -179,4 +180,12 @@ fn a_program_not_proved_for_its_tool_arguments_does_not_run_a_role_that_denies_a
     said(json!({ "v": "", "at": at, "found": false }));
     assert!(sw::policy::launch::tools(&sw::store::tasks::get(&w.add("By hand")).unwrap(), "claude").unwrap().is_empty());
     drop(w);
+}
+#[test]
+fn a_policy_without_protected_base_keeps_the_hash_it_had_before_the_field_existed() {
+    let p = Policy::parse(r#"{"schema_version":1,"roles":{"a":{"writes":true}},"max_retries":1}"#).unwrap();
+    assert!(serde_json::to_value(&p).unwrap().get("protected_base").is_none(), "false is left out of the canonical form");
+    assert_eq!(p.hash(), "sha256:315522cbc4fb5faf9e94cf749c5c6d69ffb796882ed14a3ac8b741785f23f3df", "the hash a binary without the field gave it (an authorization made then still holds)");
+    let on = Policy::parse(r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected":["t"],"protected_base":true}"#).unwrap();
+    assert!(serde_json::to_value(&on).unwrap()["protected_base"].as_bool().unwrap());
 }

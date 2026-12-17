@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "spec": { "writes": false, "inputs": ["intent.md", "feedback.md", "red-report.json"], "outputs": ["spec.md"], "agents": ["claude/sonnet"] },
+    "tests": { "writes": true, "inputs": ["intent.md", "spec.md", "feedback.md", "red-report.json"], "outputs": ["tests.md"], "agents": ["claude/opus"] }
+  },
+  "max_retries": 1,
+  "max_rounds": 2,
+  "max_tokens": 2500000
+}

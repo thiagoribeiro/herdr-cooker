@@ -13,7 +13,7 @@ use crate::exec::record::{Entry, Step};
 use crate::exec::seal::{self, Approval, Print};
 use crate::exec::status::{Outcome, Status};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 const DEEP: u32 = 64;
@@ -68,12 +68,20 @@ impl Look {
     /// The unit as it is now, if it is as the last approval of the unit left it (or nothing was approved yet).
     fn unit_state(&self, s: &Step, p: &Policy) -> Result<Print, String> {
         if let Some(known) = self.units.borrow().get(&s.spec.unit.id) { return known.clone(); }
-        let now = seal::take(Path::new(&s.spec.unit.worktree), &p.protected, &s.run_id).map_err(message);
+        let tree = Path::new(&s.spec.unit.worktree);
+        let now = seal::take(tree, &p.protected, &s.run_id).map_err(message).and_then(|n| on_base(&s.run_id, p, tree, &n.protected).map(|_| n));
         let last = self.all.iter().filter(|o| o.spec.unit.id == s.spec.unit.id && o.status == Status::Completed).filter_map(|o| seal::approval_of(&o.at()).ok().flatten().map(|a| (o, a))).max_by_key(|(_, a)| a.at);
         let done = now.and_then(|now| match last { Some((o, a)) => seal::changed(&a.print, &now).map_or(Ok(now), |why| Err(format!("the unit changed since step {} was approved: {why}", o.step_id))), None => Ok(now) });
         self.units.borrow_mut().insert(s.spec.unit.id.clone(), done.clone());
         done
     }
+}
+/// A policy that says `protected_base` wants the protected files to be exactly the run's base commit's, whenever the unit is looked at
+/// (a step starts, a gate is read, a check runs): editing one and putting it back is harmless, an edit that stays is refused.
+pub fn on_base(run: &str, p: &Policy, tree: &Path, held: &BTreeMap<String, String>) -> Result<(), String> {
+    if !p.protected_base { return Ok(()); }
+    let commit = crate::exec::record::run(run).map_err(message)?.ok_or_else(|| format!("run {run} has no record"))?.refs.base_commit;
+    crate::exec::at_base::differs(tree, &p.protected, held, &commit).map_err(message)?.map_or(Ok(()), Err)
 }
 /// Is this step's approval still what it was? Its barrier, its record, its inputs' producers and the unit (tree, `HEAD`, protected files), read again.
 pub fn check(s: &Step) -> Result<Approval, String> { Look::of(&s.run_id)?.check_in(s, 0) }

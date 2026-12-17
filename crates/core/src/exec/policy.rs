@@ -14,6 +14,7 @@ use std::path::{Component, Path, PathBuf};
 
 pub const SCHEMA: u64 = 1;
 fn yes() -> bool { true }
+fn is_false(b: &bool) -> bool { !*b }
 /// The classes of tools a role may use; a class left `true` is not restricted.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,6 +43,10 @@ pub struct Policy {
     pub roles: BTreeMap<String, Role>,
     /// Paths of the unit's worktree no step may change (acceptance criteria and their tests): they exist, inside the tree.
     #[serde(default)] pub protected: Vec<String>,
+    /// The protected paths must be exactly what the run's base commit holds, at every step's start and at every gate (`exec/at_base.rs`):
+    /// for a run whose acceptance criteria and tests are committed before it starts.
+    /// Left out of the canonical form when false: a policy authorized before this field existed keeps its hash.
+    #[serde(default, skip_serializing_if = "is_false")] pub protected_base: bool,
     #[serde(default)] pub max_retries: u32,
     #[serde(default)] pub max_rounds: u32,
     #[serde(default)] pub max_tokens: Option<u64>,
@@ -69,6 +74,7 @@ impl Policy {
             if r.agents.iter().any(|a| a.trim().is_empty()) { crate::refuse!("role {name}: an agent is `program` or `program/model`"); }
         }
         for p in &p.protected { tree_path(p)?; }
+        if p.protected_base && p.protected.is_empty() { crate::refuse!("`protected_base` needs `protected` paths"); }
         Ok(p)
     }
     pub fn hash(&self) -> String { of_value(&serde_json::to_value(self).expect("a policy is JSON")) }
