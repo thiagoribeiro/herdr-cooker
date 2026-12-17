@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.2.0 (2026-12-17)
+
+- release.sh: ignore local tags not on origin (#58).
+- README with a voice, the board's picture, and a website (#59).
+- Fix locale-dependent Git error handling (#60).
+- Remove runtime environment mutation (#61).
+- Make process identity and signals safe (#62).
+- Harden state and JSONL recovery (#63).
+- Make test runs hermetic and measure cost (#64).
+- W1: contrato persistente de execução (#65).
+- W2: executar etapas sem fluxo de entrega (#66).
+- Acionar coordenador para decisões de tarefas delegadas (#67).
+- W3: CLI, retomada e cancelamento de etapas (#68).
+- Evolution phase 2: live summary and direct-session sync (#69).
+- Acionar coordenador para decisões de tarefas delegadas (#70).
+- W4: políticas, gates e orçamento de workflows (#71).
+- W5: adaptador Dagu e workflow mínimo (#72).
+- W6: workflows visíveis e controláveis no board (#73).
+- W7: TDD independente e avaliação real (#74).
+- Corrigir decisão presa após reinício do coordenador (#75).
+
 ## 2.1.0 (2026-12-06)
 
 - E1 (P0): measure context composed per category (#48).

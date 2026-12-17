@@ -1,6 +1,6 @@
 id = "herdr-cooker"
 name = "Herdr Cooker"
-version = "2.1.0"
+version = "2.2.0"
 # The oldest herdr this plugin was actually verified on.
 min_herdr_version = "0.9.3"
 description = "Efficiency-first orchestration plugin for Herdr: each task runs in its own worktree on the work board, a second agent reviews it, and you decide what merges. Let your agents cook."
