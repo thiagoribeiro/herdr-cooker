@@ -116,7 +116,7 @@
                 herdr-cooker archive proj/5
    ctrl+p       pin this task: a mark on its row, and under Pinned
                 herdr-cooker pin proj/5
- ↓ 42 more
+ ↓ 43 more
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Add a task

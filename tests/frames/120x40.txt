@@ -156,7 +156,7 @@
    alt+k        scroll the chat's message up
    alt+j        scroll the chat's message down
    alt+p        show the side panel: this task, beside the list
- ↓ 29 more
+ ↓ 30 more
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Add a task

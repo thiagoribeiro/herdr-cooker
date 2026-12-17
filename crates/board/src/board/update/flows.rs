@@ -1,4 +1,4 @@
-//! The workflows screen's keys (alt+w): where its cursor stands (the row that starts a workflow, a run, a step of the opened run) and what
+//! The workflows screen's keys (alt+e): where its cursor stands (the row that starts a workflow, a run, a step of the opened run) and what
 //! each key does there. It reads what the loader read (`Data.flows`, the projection of `workflow::runs`), decides nothing about a run
 //! itself, and every action asks first, bound to the object it was shown (run, step, round, attempt and what was shown of the
 //! evidence): the job gives the library that object back and the library refuses when it is not what is there now.
@@ -78,6 +78,16 @@ pub fn key(s: &mut State, p: &Press, fx: &mut Vec<Effect>) -> bool {
         _ => s.flash(format!("Not on this screen: {} goes back to the board.", key_name("workflows")), Ink::Muted),
     }
     true
+}
+/// A tap on the page: the line (run, step) it stands on, or on the start row the workflow and policy it picked (their places in the lists).
+pub fn point(s: &mut State, at: Line, wf: Option<usize>, pol: Option<usize>) {
+    let n = s.data.flow_choices.as_array().map_or(0, Vec::len);
+    if !lines(s).contains(&at) { return; }
+    let Some(f) = s.flows.as_mut() else { return };
+    if f.run != at.0 || f.step != at.1 { f.back = 0; }
+    (f.run, f.step) = at;
+    if let Some(w) = wf.filter(|w| *w < n) { if f.wf != w { f.pol = None; } f.wf = w; }
+    if pol.is_some() { f.pol = pol; }
 }
 fn attempts_n(s: &State) -> usize { let f = s.flows.as_ref().unwrap(); run(s).map_or(0, |r| r.arr("attempts").iter().filter(|a| f.step.is_empty() || a.s("step") == f.step).count()) }
 /// On the start row: the next or previous workflow, or (`policy`) the next policy that fits it.

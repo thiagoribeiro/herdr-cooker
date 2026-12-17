@@ -5,7 +5,7 @@
 use crate::board::keys::key_name;
 use crate::board::state::State;
 use crate::board::theme::Theme;
-use crate::board::update::flows::{attempt, lines, picked, run, session, step};
+use crate::board::update::flows::{attempt, lines, picked, run, session, step, Line};
 use crate::json::*;
 use crate::shown::ink::{Ink, Inked};
 
@@ -103,23 +103,27 @@ fn attempt_lines(s: &State, a: &Value, width: usize) -> Vec<Inked> {
     }
     out
 }
-pub fn flows_full(s: &State, t: &Theme, width: usize, h: usize) -> Vec<Inked> {
-    let all = lines(s);
-    let here = s.flows.as_ref().map(|f| (f.run.clone(), f.step.clone())).unwrap_or_default();
-    let mut body: Vec<Inked> = vec![];
-    let mut sel = 0;
-    for l in &all {
-        let on = *l == here;
-        if on { sel = body.len(); }
-        let line = if l.0.is_empty() { start_row(s) } else {
+/// The screen as it is said, for the terminal and the web page alike: each line of the list (the start row, a run, a step) as drawn, the
+/// note an empty list carries, and the detail under them. The caller marks the selected line.
+pub fn parts(s: &State, width: usize) -> (Vec<(Line, Inked)>, Vec<Inked>) {
+    let open = s.flows.as_ref().map_or("", |f| f.run.as_str());
+    let body = lines(s).into_iter().map(|l| {
+        let drawn = if l.0.is_empty() { start_row(s) } else {
             let r = s.data.flows.iter().find(|r| r.s("run") == l.0).cloned().unwrap_or_default();
-            if l.1.is_empty() { run_row(&r, l.0 == here.0) } else { step_row(&r, r.arr("steps").iter().find(|x| x.s("step") == l.1).unwrap_or(&Value::Null)) }
+            if l.1.is_empty() { run_row(&r, l.0 == open) } else { step_row(&r, r.arr("steps").iter().find(|x| x.s("step") == l.1).unwrap_or(&Value::Null)) }
         };
-        body.push(row(t, line, on, width));
-    }
-    let more = if s.data.flows.is_empty() { vec![Inked::plain("   ").add(Inked::of("No run yet: start one above, or `herdr-cooker workflow start`.", Ink::Muted))] } else { vec![] };
-    body.splice(1..1, more);
-    let det = detail(s, width);
+        (l, drawn)
+    }).collect();
+    (body, detail(s, width))
+}
+/// What an empty list says under the start row.
+pub fn empty_note() -> Inked { Inked::plain("   ").add(Inked::of("No run yet: start one above, or `herdr-cooker workflow start`.", Ink::Muted)) }
+pub fn flows_full(s: &State, t: &Theme, width: usize, h: usize) -> Vec<Inked> {
+    let here = s.flows.as_ref().map(|f| (f.run.clone(), f.step.clone())).unwrap_or_default();
+    let (lines, det) = parts(s, width);
+    let mut sel = 0;
+    let mut body: Vec<Inked> = lines.into_iter().enumerate().map(|(n, (l, line))| { let on = l == here; if on { sel = n; } row(t, line, on, width) }).collect();
+    if s.data.flows.is_empty() { body.insert(1, empty_note()); }
     let det = if det.len() + 4 > h { det.into_iter().take(h.saturating_sub(4)).collect() } else { det };
     let room = h.saturating_sub(det.len() + 2).max(1);
     let top = (sel + 1).saturating_sub(room);

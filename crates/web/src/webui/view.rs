@@ -87,6 +87,11 @@ pub fn pick(c: &mut Client, id: &str, open: bool) {
     c.s.panel_top = 0;
     super::web::reload(c);
 }
+/// Tapping a line of the workflows screen, or picking on its start row (`wf`, `pol`: places in the lists it shows).
+pub fn flow_pick(c: &mut Client, a: &Value) {
+    let at = |k: &str| a.get(k).and_then(|x| x.as_u64()).map(|n| n as usize);
+    crate::board::update::flows::point(&mut c.s, (a.t("run"), a.t("step")), at("wf"), at("pol"));
+}
 /// Tapping a heading folds it, or unfolds it, and selects it.
 pub fn fold(c: &mut Client, id: &str) {
     if !c.s.rows.iter().any(|r| matches!(r, crate::board::state::Row::Head { id: h, .. } if h == id && !h.is_empty())) { return; }

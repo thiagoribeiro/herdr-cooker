@@ -1,0 +1,25 @@
+a Rgb(205, 214, 244)
+b Rgb(166, 173, 200)
+c Rgb(126, 131, 155)
+d Rgb(166, 227, 161)
+e Rgb(137, 180, 250) on Rgb(49, 50, 68)
+f Rgb(205, 214, 244) on Rgb(49, 50, 68)
+g Rgb(166, 227, 161) on Rgb(49, 50, 68)
+h Rgb(126, 131, 155) on Rgb(49, 50, 68)
+--
+abbbbbbbbbbbbbbbbbbccccccccccccccccccaaa
+aaaaaaaaaaaaaaaaadddddddddcccccccccccccc
+effffffffffffffffggggggggghhhhhhhhhhhhhh
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaa
+aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaa
+aaabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaa
+aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
+aaabbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaa
+aaacccccccccccccccccccccccccccccccccccca
+aaacccccccccccccccccccccccccaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaccccccccccccccccccccccccccccccccccccc
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aabbccccccccbbbbbbcccccccccccbbbcccccaaa

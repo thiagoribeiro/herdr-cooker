@@ -6,13 +6,14 @@
 import { h, icon, get, post } from "./dom.js";
 import { listEl } from "./list.js";
 import { panelEl, settingsEl } from "./panel.js";
+import { flowsEl } from "./flows.js";
 import { chatEl } from "./chat.js";
 import { askEl, menuEl, pickerEl, toast, trapEscape } from "./sheets.js";
 import { goTo } from "./talk.js";
 
 let root = null, timer = null, closing = null, snap = null, mark = "", busy = false;
 let menuOpen = false, picking = false, finding = false, seenMsg = -1, seenGo = null, chat = null, untrap = null, wentTo = 0;
-const drawn = { list: "", panel: "", settings: "", ask: "", menu: "", chips: "", shows: "", pick: "" };
+const drawn = { list: "", panel: "", settings: "", flows: "", ask: "", menu: "", chips: "", shows: "", pick: "" };
 const part = (name) => root.querySelector(`.sw-${name}`);
 
 export const isOpen = () => !!root;
@@ -90,6 +91,11 @@ function draw() {
   // All settings stands under the task in a place of its own, drawn again only when a setting changed: what you
   // are typing into one of its boxes is not taken away by the task's status moving on.
   once("settings", snap.settings, () => { const host = part("task-host"), top = host.scrollTop, went = snap.settings?.show || 0, el = settingsEl(snap, { onSet: (id, name, value) => call("set", { id, name, value }) }); part("settings-host").replaceChildren(...(el ? [el] : [])); host.scrollTop = top; if (el && went > wentTo) el.scrollIntoView({ block: "start" }); wentTo = went; });
+  // The workflows screen stands in the place of the list and the task; asking about what it does is the board's question, as everywhere.
+  root.classList.toggle("has-flows", !!snap.flows);
+  once("flows", [snap.flows, snap.actions, snap.send, snap.role], () => part("flows-host").replaceChildren(...(snap.flows ? [flowsEl(snap, { canDrive: snap.role === "drive", onPress: press,
+    onTap: (run, step) => call("flowpick", { run, step }), onPick: (p) => call("flowpick", { run: "", step: "", ...p }),
+    onSend: async (text) => { const out = await call("send", { text, delegate: false }); return !out.ok || !out.kept; } })] : [])));
   once("ask", snap.ask, () => part("ask-host").replaceChildren(...[askEl(snap.ask, press)].filter(Boolean)));
   once("menu", menuOpen ? [snap.menu, snap.list.selected] : null, () => part("menu-host").replaceChildren(...(menuOpen ? [menuEl(snap, { onPress: press, onClose: () => { menuOpen = false; draw(); }, onFind: () => { finding = true; draw(); part("find").focus(); } })] : [])));
   once("pick", picking ? [snap.flags.scope] : null, () => { if (picking) pickerEl(snap.flags.scope, { onPick: scopeTo, onClose: () => { picking = false; draw(); } }).then((el) => { if (picking && root) part("pick-host").replaceChildren(el); }); else part("pick-host").replaceChildren(); });
@@ -162,7 +168,7 @@ export function openBoard({ onClose }) {
     h("div.sw-chips"),
     h("p.sw-note", { hidden: true, role: "status" }),
     h("div.sw-body", h("div.sw-list-host"), h("div.sw-task-host", h("div.sw-panel-host"), h("div.sw-settings-host"))),
-    h("div.sw-toast-host", { "aria-live": "polite" }),
+    h("div.sw-flows-host"), h("div.sw-toast-host", { "aria-live": "polite" }),
     chat.el,
     h("div.sw-ask-host"), h("div.sw-menu-host"), h("div.sw-pick-host"));
   document.body.append(root);
@@ -172,7 +178,7 @@ export function openBoard({ onClose }) {
   // (hidden as its Hide button hides it, while nothing is typed or searched), then the board itself. In the web UI's own
   // chat docked under the board (its box, its menus), Escape is the web UI's.
   untrap = trapEscape(() => {
-    if (snap?.ask) return press("back"); if (menuOpen || picking) { menuOpen = picking = false; return draw(); } if (chat.full()) return chat.full(false);
+    if (snap?.ask || snap?.flows) return press("back"); if (menuOpen || picking) { menuOpen = picking = false; return draw(); } if (chat.full()) return chat.full(false);
     if (snap?.panel) return call("pick", { id: snap.list.selected, open: false });
     if (snap?.chat?.open && snap.chat.text && !finding && !chat.typing()) return press("chatMessage");
     closing?.();

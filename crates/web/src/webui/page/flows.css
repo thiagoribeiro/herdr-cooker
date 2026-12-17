@@ -1,0 +1,17 @@
+/* The workflows screen of the web board: its list of lines, the detail under them, the buttons and the box for the intent. */
+.sw-flows { display: flex; flex-direction: column; gap: var(--space-2, 8px); flex: 1; min-width: 0; padding: var(--space-2, 8px); overflow-y: auto; }
+.sw-flow-start { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.sw-flow-start[hidden] { display: none; }
+.sw-flow-pick { flex: 1 1 14rem; min-height: var(--touch-target, 40px); background: var(--bg-input, #1c1916); color: var(--sw-text); border: var(--hairline, 1px) solid var(--sw-line); border-radius: var(--radius-md, 8px); font: inherit; }
+.sw-flow-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.sw-flow-row { padding: var(--space-2, 8px) var(--space-3, 12px); min-height: var(--touch-target, 40px); display: flex; align-items: center; white-space: pre-wrap; cursor: pointer; border-radius: var(--radius-md, 8px); overflow-wrap: anywhere; }
+.sw-flow-row.is-on { background: var(--sw-lift); }
+.sw-flow-row.is-step { padding-left: var(--space-6, 24px); }
+.sw-flow-empty { padding: var(--space-2, 8px) var(--space-3, 12px); color: var(--sw-dim); list-style: none; }
+.sw-flow-detail { margin: 0; padding: var(--space-2, 8px) var(--space-3, 12px); border-top: var(--hairline, 1px) solid var(--sw-line); white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: var(--fs-sm, 14px); color: var(--sw-text); }
+.sw-flow-act { display: flex; flex-wrap: wrap; gap: var(--space-2, 8px); }
+.sw-flow-send { display: flex; gap: var(--space-2, 8px); align-items: flex-end; }
+.sw-flow-words { flex: 1; min-width: 0; padding: var(--space-2, 8px) var(--space-3, 12px); border: var(--hairline, 1px) solid var(--sw-line); border-radius: var(--radius-md, 8px); background: var(--bg-input, #1c1916); color: var(--sw-text); font: inherit; font-size: var(--fs-input, 16px); resize: vertical; }
+.sw-board.has-flows .sw-body, .sw-board.has-flows .sw-shows, .sw-board.has-flows .sw-chips { display: none; }
+.sw-board.has-flows .sw-flows-host { display: flex; flex: 1; min-height: 0; }
+.sw-flows-host { display: none; }

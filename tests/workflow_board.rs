@@ -1,4 +1,4 @@
-//! The workflows screen of the board (alt+w): the runs a command line started are there when the board is opened again, each state is
+//! The workflows screen of the board (alt+e): the runs a command line started are there when the board is opened again, each state is
 //! said in words (never a success for a doubt), every action asks first about the object it was shown and the library refuses a stale
 //! one where it applies the effect, a run starts from an empty list with the workflow and policy shown, and a step's session and logs
 //! are the ones of the selected attempt, or say why there are none.
@@ -10,7 +10,7 @@ use sw::json::*;
 use sw::workflow::{decide, rounds};
 
 fn at_human(f: &Wf) { f.eng.says("r1", "running", &[]); f.to_human("approved"); f.eng.says("r1", "waiting", &[("human", "waiting")]); }
-fn screen(f: &Wf) -> common::board::Board { let mut b = open(&f.w.root, 40); b.press(&["alt+w"]); b }
+fn screen(f: &Wf) -> common::board::Board { let mut b = open(&f.w.root, 40); b.press(&["alt+e"]); b }
 fn exists(run: &str, file: &str) -> bool { sw::workflow::dir(run).unwrap().join(file).exists() }
 
 #[test]
@@ -167,7 +167,7 @@ fn a_run_is_started_from_an_empty_list_with_the_workflow_and_policy_shown_and_wh
     sw::workflow::dagu::set_fake(Some(eng.clone()));
     let one = policy(json!({}));
     let mut b = open(&w.root, 40);
-    b.press(&["alt+w"]);
+    b.press(&["alt+e"]);
     let t = b.text();
     assert!(t.contains("No run yet") && t.contains("tdd (global)") && t.contains("policy "), "{t}");
     b.press(&["enter"]);
@@ -199,7 +199,7 @@ fn a_policy_is_never_picked_for_the_person_when_several_fit_and_a_repo_workflow_
     let (a, b2) = (policy(json!({ "max_rounds": 2 })), policy(json!({ "max_rounds": 3 })));
     assert_ne!(a, b2);
     let mut b = open(&w.root, 40);
-    b.press(&["alt+w"]);
+    b.press(&["alt+e"]);
     assert!(b.text().contains("pick a policy (2 fit)"), "{}", b.text());
     b.typed("Add a greeting."); b.press(&["enter"]);
     assert!(b.s.ask.is_none() && b.s.msg.contains("Pick the policy"), "{}", b.s.msg);
@@ -234,4 +234,51 @@ fn the_session_of_the_selected_attempt_opens_and_a_step_without_one_says_why() {
     assert!(b.s.msg.contains("no session yet") || b.s.msg.contains("Pick a run"), "{}", b.s.msg);
     let gone = json!({ "session": "nowhere/9" });
     assert!(sw::board::update::flows::session(&b.s, &gone).unwrap_err().contains("not on this board's list"));
+}
+const PAGE: &str = include_str!("../crates/web/src/webui/page/flows.js");
+const BOARD_JS: &str = include_str!("../crates/web/src/webui/page/board.js");
+
+#[test]
+fn the_web_board_shows_the_same_run_with_the_terminals_words_asks_before_acting_and_refuses_a_watcher() {
+    let f = started(json!({}));
+    at_human(&f);
+    let snap = common::board::web(&f.w, "press", json!({ "id": "workflows" }));
+    let words = |v: &serde_json::Value| v.arr("rows").iter().map(|r| r.arr("line").iter().map(|p| p.s("t")).collect::<String>()).collect::<Vec<_>>().join("\n");
+    let rows = words(&snap.at("flows"));
+    assert!(rows.contains("＋ start") && rows.contains("r1") && rows.contains("waiting human"), "{rows}");
+    let snap = common::board::web(&f.w, "flowpick", json!({ "run": "r1", "step": "" }));
+    assert!(snap.at("flows").arr("rows").iter().any(|r| r.b("on") && r.s("run") == "r1"));
+    assert!(snap.arr("actions").iter().any(|a| a.s("id") == "yes"), "{}", snap.at("actions"));
+    // a button asks first; nothing is done until the answer
+    let asked = common::board::web(&f.w, "press", json!({ "id": "yes" }));
+    assert!(asked.at("ask").t("q").contains("Approve r1") && !exists("r1", "approval-0.json"));
+    // a device that only watches can look and cannot answer
+    assert!(common::board::web_as(&f.w, "test", "send", json!({ "text": "yes", "role": "watch" })).unwrap_err().contains("can only watch"));
+    assert!(common::board::web_as(&f.w, "test", "press", json!({ "id": "sayYes", "role": "watch" })).unwrap_err().contains("can only watch"));
+    assert!(!exists("r1", "approval-0.json"));
+    common::board::web(&f.w, "press", json!({ "id": "sayYes" }));
+    assert!(exists("r1", "approval-0.json"));
+}
+#[test]
+fn the_web_board_starts_a_run_from_an_empty_list_the_way_the_terminal_does() {
+    let w = common::world();
+    catalog(DAG);
+    let eng = FakeEngine::new();
+    sw::workflow::dagu::set_fake(Some(eng.clone()));
+    policy(json!({}));
+    let snap = common::board::web(&w, "press", json!({ "id": "workflows" }));
+    let st = snap.at("flows").at("start");
+    assert_eq!((st.arr("workflows").len(), st.arr("policies").len()), (1, 1), "{st}");
+    assert!(!snap.at("flows").at("empty").is_null());
+    let kept = common::board::web(&w, "send", json!({ "text": "Add a greeting." }));
+    assert!(kept.at("ask").t("q").contains("Start tdd as tdd-1?"), "{}", kept.at("ask"));
+    assert_eq!(eng.count("enqueue"), 0);
+    let done = common::board::web(&w, "press", json!({ "id": "sayYes" }));
+    assert_eq!(eng.count("enqueue:tdd-1"), 1);
+    assert!(done.at("flows").arr("rows").iter().any(|r| r.s("run") == "tdd-1"), "{}", done.at("flows"));
+}
+#[test]
+fn the_page_draws_what_the_board_sends_and_every_button_is_the_boards_own_key() {
+    for part in ["f.rows.map", "ink(r.line)", "f.detail.map", "snap.actions", "onPress(b.id)", "onTap(r.run, r.step)", "onSend(text)", "f.start"] { assert!(PAGE.contains(part), "{part}"); }
+    assert!(BOARD_JS.contains(r#"call("flowpick""#) && BOARD_JS.contains(r#"press("back")"#) && BOARD_JS.contains(r#"classList.toggle("has-flows""#));
 }

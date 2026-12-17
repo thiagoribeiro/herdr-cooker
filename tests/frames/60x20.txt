@@ -76,7 +76,7 @@
                 heading, or go into a task's agent
    space        talk to this row's agent, and back to the
                 top row's coordinator
- ↓ 73 more
+ ↓ 75 more
 
 ────────────────────────────────────────────────────────────
 ❯ Add a task

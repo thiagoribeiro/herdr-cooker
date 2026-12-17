@@ -1,0 +1,100 @@
+== the start row
+ Workflows · 2 runs · alt+e goes back
+▌＋ start  tdd (global)  · policy 4f4e36ca14
+ ▸ ! r2  tdd  unknown · round 0
+ ▸ ? r1  tdd  waiting human · round 0
+
+
+
+
+
+
+
+
+
+
+
+
+   tdd: implement → review → human → verify · definition dcc50128e6
+   Type what it should do (its intent) in the box, enter starts it as tdd-1. ←
+   picks the workflow, tab the policy.
+
+────────────────────────────────────────────────────────────────────────────────
+❯ what the workflow should do, or words for a run you send back
+────────────────────────────────────────────────────────────────────────────────
+  ↑↓ move · enter start the workflow you picked · esc back
+== a run
+ Workflows · 2 runs · alt+e goes back
+ ＋ start  tdd (global)  · policy 4f4e36ca14
+ ▸ ! r2  tdd  unknown · round 0
+▌▾ ? r1  tdd  waiting human · round 0
+     implement    approved · attempt 1 · 2m04s · claude/opus
+     review       approved · attempt 1 · 2m04s · claude/haiku
+     human        waiting · waiting for you
+     verify       not begun · waits for human (waiting)
+
+
+   r1 · waiting human · definition dcc50128e6 · policy 4f4e36ca14 · unit
+   cooker/wf-r1
+   Evidence is open: what was reviewed is what is there now.
+   keys: ctrl+l approve · words + enter send back · ctrl+x cancel
+   attempt 1 of implement · round 0 · completed approved
+   model claude/opus · tokens unknown · cost unknown · 2m04s
+   artifacts: implement.md 83681aa5ed
+   session proj/9 · alt+o opens it
+   logs: reading…
+
+────────────────────────────────────────────────────────────────────────────────
+❯ what the workflow should do, or words for a run you send back
+────────────────────────────────────────────────────────────────────────────────
+  ↑↓ move · ctrl+l approve · ctrl+x cancel · alt+o open its session · esc back
+== a step
+ Workflows · 2 runs · alt+e goes back
+ ＋ start  tdd (global)  · policy 4f4e36ca14
+ ▸ ! r2  tdd  unknown · round 0
+ ▾ ? r1  tdd  waiting human · round 0
+     implement    approved · attempt 1 · 2m04s · claude/opus
+▌    review       approved · attempt 1 · 2m04s · claude/haiku
+     human        waiting · waiting for you
+     verify       not begun · waits for human (waiting)
+
+   r1 · waiting human · definition dcc50128e6 · policy 4f4e36ca14 · unit
+   cooker/wf-r1
+   Evidence is open: what was reviewed is what is there now.
+   keys: ctrl+l approve · words + enter send back · ctrl+x cancel
+   review: approved · after implement
+   attempt 1 of review · round 0 · completed approved
+   model claude/haiku · tokens unknown · cost unknown · 2m04s
+   artifacts: review.md 83681aa5ed
+   session proj/9 · alt+o opens it
+   logs: reading…
+
+────────────────────────────────────────────────────────────────────────────────
+❯ what the workflow should do, or words for a run you send back
+────────────────────────────────────────────────────────────────────────────────
+  ↑↓ move · ctrl+l approve · ctrl+x cancel · alt+o open its session · esc back
+== a run that is not known
+ Workflows · 2 runs · alt+e goes back
+ ＋ start  tdd (global)  · policy 4f4e36ca14
+▌▾ ! r2  tdd  unknown · round 0
+ ▸ ? r1  tdd  waiting human · round 0
+
+
+
+
+
+
+
+
+
+
+
+
+   r2 · unknown · definition dcc50128e6 · policy 4f4e36ca14 · unit cooker/wf-r2
+   not known: the engine cannot be asked
+   keys: ctrl+x cancel
+
+────────────────────────────────────────────────────────────────────────────────
+❯ what the workflow should do, or words for a run you send back
+────────────────────────────────────────────────────────────────────────────────
+  ↑↓ move · ctrl+x cancel · esc back

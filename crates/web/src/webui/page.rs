@@ -20,6 +20,8 @@ const FILES: &[(&str, &str)] = &[
     ("dom.js", include_str!("page/dom.js")),
     ("files.css", include_str!("page/files.css")),
     ("files.js", include_str!("page/files.js")),
+    ("flows.css", include_str!("page/flows.css")),
+    ("flows.js", include_str!("page/flows.js")),
     ("hear.js", include_str!("page/hear.js")),
     ("keep.js", include_str!("page/keep.js")),
     ("list.js", include_str!("page/list.js")),
