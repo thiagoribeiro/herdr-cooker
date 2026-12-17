@@ -57,7 +57,8 @@ pub fn apply(co: &Co, tasks: &[Obj], ms: &[Obj], now: i64) -> Res<()> {
     let ctx = Ctx { co, tasks, ms, look, now };
     let mut kick = false;
     change(co, |c| {
-        let before = (c.at("decisions").clone(), c.at("queue").clone());
+        let seen = |c: &Obj| (c.at("decisions").clone(), c.at("queue").clone(), c.at("decision").clone());
+        let before = seen(c);
         let mut list = items(c);
         // A start that failed took nothing in: what waited in it goes back to waiting, a few times and then no more.
         let queued = c.arr("queue").iter().all(|m| m.b("decision")) && !c.arr("queue").is_empty();
@@ -95,7 +96,7 @@ pub fn apply(co: &Co, tasks: &[Obj], ms: &[Obj], now: i64) -> Res<()> {
         }
         c.put("queue", queue);
         save(c, list);
-        (c.at("decisions").clone(), c.at("queue").clone()) != before
+        seen(c) != before
     })?;
     if kick { super::requests::kick(co); }
     Ok(())
