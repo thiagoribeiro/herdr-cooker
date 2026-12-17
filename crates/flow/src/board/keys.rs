@@ -21,7 +21,7 @@ use std::cell::Cell;
 /// The groups, in the order the ? menu and docs/keys.md show them.
 pub const GROUPS: [(&str, &str); 3] = [("plain", "plain keys"), ("ctrl", "ctrl: does something"), ("alt", "alt: only shows or hides")];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum K { Up, Down, Fold, Unfold, Open, PageUp, PageDown, Filter, Pilot, Enter, Newline, Talk, Delegate, Back, Menu, SayYes, SayNo, Yes, SendBack, NextAttempt, NextNeeds, Stop, Archive, Pin, OpenLink, Diff, Settings, PutBack, Undo, Find, Free, Close, Call, ChatMessage, ChatScrollUp, ChatScrollDown, Side, Panel, Cards, ArchiveView, ByRepo, AllDone, Scope }
+pub enum K { Up, Down, Fold, Unfold, Open, PageUp, PageDown, Filter, Pilot, Enter, Newline, Talk, Delegate, Back, Menu, SayYes, SayNo, Yes, SendBack, NextAttempt, NextNeeds, Stop, Archive, Pin, OpenLink, Diff, Settings, PutBack, Undo, Find, Free, Close, Call, ChatMessage, ChatScrollUp, ChatScrollDown, Side, Panel, Cards, ArchiveView, Flows, ByRepo, AllDone, Scope }
 pub struct Key {
     pub id: K, pub name: &'static str, pub keys: &'static [&'static str], pub raw: &'static [&'static str], pub show: Option<&'static str>, pub gap: Option<&'static str>,
     pub group: Option<&'static str>, pub with: Option<&'static str>, pub fixed: bool, pub draft: bool, pub web: Option<&'static str>, pub help: Option<&'static str>,
@@ -104,6 +104,8 @@ pub static KEYS: &[Key] = &[
         doc: Some("the whole task (on an automation's row: the whole automation; on a coordinator's row: the coordinator, with its last wakes while its autopilot is on), full screen, and back to the list") },
     Key { id: K::ArchiveView, name: "archiveView", keys: &["alt+a"], raw: &[], show: None, gap: None, group: Some("alt"), with: None, fixed: false, draft: false, web: Some("Show the archive"), help: None, hint: None, cli: &[("open", "list --archived")],
         doc: Some("the archive, and back to the board") },
+    Key { id: K::Flows, name: "workflows", keys: &["alt+e"], raw: &[], show: None, gap: None, group: Some("alt"), with: None, fixed: false, draft: false, web: Some("Workflows"), help: None, hint: None, cli: &[],
+        doc: Some("the workflows, full screen, and back to the list: a row to start one (its workflow, its authorized policy, and what you type as its intent), then every run with its steps, what blocks them, their attempts, model, tokens, artifacts, logs and session. Inside, {yes} approves a run waiting for you or tries a failed step again, {sendBack} fixes a round that asked for changes, {stop} cancels, {open} goes into the selected attempt's session and {enter} starts the one picked. Each asks first, about the object shown ([workflow-board.md](workflow-board.md))") },
     Key { id: K::ByRepo, name: "byRepo", keys: &["alt+s"], raw: &[], show: None, gap: None, group: Some("alt"), with: None, fixed: false, draft: false, web: Some("Group by repo"), help: None, hint: None, cli: &[],
         doc: Some("how the list is grouped, in turn: by status, by repo (each group under its repo's name; a row's tag never names a repo), by machine (each machine under its own heading, its tasks under it by how much they need you)") },
     Key { id: K::AllDone, name: "allDone", keys: &["alt+d"], raw: &[], show: None, gap: None, group: Some("alt"), with: None, fixed: false, draft: false, web: Some("Show all done"), help: None, hint: None, cli: &[],

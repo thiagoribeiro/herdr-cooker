@@ -36,7 +36,7 @@ fn opened(cwd: &std::path::Path, rows: usize, popup: bool, p: sw::json::Obj) -> 
 }
 impl Board {
     pub fn load(&mut self) {
-        let d = load(&Wants { ids: vec![self.s.sel.clone(), self.s.reply_id.clone()], cwd: self.s.ctx.cwd.clone(), own_pane: String::new(), web: false, coord: sw::board::update::coords::wanted(&self.s), mine: sw::board::update::edit::wanted(&self.s), looks: sw::board::update::coords::looks_wanted(&self.s), skills: sw::board::update::skills::wanted(&self.s) });
+        let d = load(&Wants { ids: sw::board::update::flows::ids(&self.s), flows: self.s.flows.is_some(), cwd: self.s.ctx.cwd.clone(), own_pane: String::new(), web: false, coord: sw::board::update::coords::wanted(&self.s), mine: sw::board::update::edit::wanted(&self.s), looks: sw::board::update::coords::looks_wanted(&self.s), skills: sw::board::update::skills::wanted(&self.s) });
         let fx = update(&mut self.s, Event::Loaded(Box::new(d)));
         self.effects(fx);
     }

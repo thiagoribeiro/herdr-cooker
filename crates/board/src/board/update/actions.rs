@@ -126,7 +126,7 @@ pub fn open_agent(s: &mut State, r: &Obj, fx: &mut Vec<Effect>) {
     match agent_target(s, r) { Ok(id) => go_in(s, r, id, fx), Err(why) => s.flash(why, Ink::Yellow) }
 }
 /// The job that goes into session `id` (agent_target) of the task `r`: here, or on the machine that has it.
-fn go_in(s: &mut State, r: &Obj, id: String, fx: &mut Vec<Effect>) {
+pub(super) fn go_in(s: &mut State, r: &Obj, id: String, fx: &mut Vec<Effect>) {
     if s.ctx.web { return if r.b("host") { super::web::open_agent(s, r, fx) } else { super::web::open_at(s, r, id, fx) }; }
     if r.b("host") {
         // Looked at through herdr's web UI this terminal must not become that agent's: the way back would not get through.

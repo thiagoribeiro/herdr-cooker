@@ -1,0 +1,68 @@
+== the start row
+ Workflows · 2 runs · alt+e goes back
+▌＋ start  tdd (global)  · policy 4f4e3…
+ ▸ ! r2  tdd  unknown · round 0
+ ▸ ? r1  tdd  waiting human · round 0
+
+   tdd: implement → review → human →
+   verify · definition dcc50128e6
+   Type what it should do (its intent)
+   in the box, enter starts it as
+   tdd-1. ← picks the workflow, tab the
+   policy.
+
+────────────────────────────────────────
+❯ what the workflow should do, or words…
+────────────────────────────────────────
+  ↑↓ move · esc back
+== a run
+ Workflows · 2 runs · alt+e goes back
+ ▸ ! r2  tdd  unknown · round 0
+▌▾ ? r1  tdd  waiting human · round 0
+
+   r1 · waiting human · definition
+   dcc50128e6 · policy 4f4e36ca14 ·
+   unit cooker/wf-r1
+   Evidence is open: what was reviewed
+   is what is there now.
+   keys: ctrl+l approve · words + enter
+   send back · ctrl+x cancel
+
+────────────────────────────────────────
+❯ what the workflow should do, or words…
+────────────────────────────────────────
+  ↑↓ move · ctrl+l approve · esc back
+== a step
+ Workflows · 2 runs · alt+e goes back
+     implement    approved · attempt 1 …
+▌    review       approved · attempt 1 …
+
+   r1 · waiting human · definition
+   dcc50128e6 · policy 4f4e36ca14 ·
+   unit cooker/wf-r1
+   Evidence is open: what was reviewed
+   is what is there now.
+   keys: ctrl+l approve · words + enter
+   send back · ctrl+x cancel
+
+────────────────────────────────────────
+❯ what the workflow should do, or words…
+────────────────────────────────────────
+  ↑↓ move · ctrl+l approve · esc back
+== a run that is not known
+ Workflows · 2 runs · alt+e goes back
+ ＋ start  tdd (global)  · policy 4f4e3…
+▌▾ ! r2  tdd  unknown · round 0
+ ▸ ? r1  tdd  waiting human · round 0
+
+   r2 · unknown · definition dcc50128e6
+   · policy 4f4e36ca14 · unit
+   cooker/wf-r2
+   not known: the engine cannot be
+   asked
+   keys: ctrl+x cancel
+
+────────────────────────────────────────
+❯ what the workflow should do, or words…
+────────────────────────────────────────
+  ↑↓ move · ctrl+x cancel · esc back

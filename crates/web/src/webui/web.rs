@@ -78,7 +78,7 @@ pub fn save_prefs(s: &State) {
 }
 /// Everything read again: the tasks, the closer look at the selected one and the one the chat talks to.
 pub fn reload(c: &mut Client) {
-    let wants = Wants { ids: vec![c.s.sel.clone(), c.s.reply_id.clone()], cwd: c.s.ctx.cwd.clone(), own_pane: String::new(), web: true, coord: crate::board::update::coords::wanted(&c.s), mine: None, looks: crate::board::update::coords::looks_wanted(&c.s), skills: String::new() };
+    let wants = Wants { ids: crate::board::update::flows::ids(&c.s), cwd: c.s.ctx.cwd.clone(), own_pane: String::new(), web: true, coord: crate::board::update::coords::wanted(&c.s), mine: None, looks: crate::board::update::coords::looks_wanted(&c.s), skills: String::new(), flows: c.s.flows.is_some() };
     let d = load(&wants);
     let fx = update(&mut c.s, Event::Loaded(Box::new(d)));
     effects(c, fx, false);
@@ -139,7 +139,7 @@ pub fn snapshot(c: &mut Client, have: &str) -> Value {
     // With a task or an automation open: every setting of it, to see and to change.
     let settings = if panel.is_null() || panel.b("coordinator") { Value::Null } else if auto_open { super::model::settings::settings_of(s, a.as_ref().unwrap(), true) } else { r.as_ref().map(|r| super::model::settings::settings_of(s, r, false)).unwrap_or(Value::Null) };
     // `calls`: whether there are voice calls at all (voice.calls); off, the page has no Call button.
-    let mut data = obj(json!({ "list": super::model::list::list_of(s, t), "panel": panel, "settings": settings, "call": call, "calls": crate::voice::calls_on() }));
+    let mut data = obj(json!({ "list": super::model::list::list_of(s, t), "panel": panel, "settings": settings, "call": call, "calls": crate::voice::calls_on(), "flows": super::model::flows::flows_of(s) }));
     for (k, v) in super::model::side::side_of(s, t) { data.insert(k, v); }
     let text = serde_json::to_string(&data).unwrap_or_default();
     let mark: String = crate::store::files::base64url(&sha1_smol::Sha1::from(text.as_bytes()).digest().bytes()).chars().take(16).collect();
@@ -187,6 +187,8 @@ pub fn call_with(client_id: &str, call: &str, args: Value, machine: &str, pcs: O
         "fold" => { super::view::fold(c, args.s("id")); Ok(snapshot(c, "")) }
         // The filter row: a filter shown (its place in it), and the grouping put back to by status (a chip's ×).
         "show" => { super::view::show(c, args.at("n").as_u64().unwrap_or(0) as usize); Ok(snapshot(c, "")) }
+        // The workflows screen: the line it stands on, and the workflow and policy the start row has picked.
+        "flowpick" => { super::view::flow_pick(c, &args); Ok(snapshot(c, "")) }
         "group" => { super::view::by_status(c); Ok(snapshot(c, "")) }
         // The sidebar's Boards section: every machine's board at a glance, and picking one of them.
         "boards" => Ok(super::boards::boards(c)),

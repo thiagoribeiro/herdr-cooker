@@ -75,12 +75,20 @@ pub(super) fn observed(st: &Start, dag: &Dag, engine: &Result<Option<RunView>, S
     } else { None };
     if approval_error.is_some() { state = "unknown"; }
     let view = engine.as_ref().ok().and_then(Option::as_ref);
-    let steps: Vec<Value> = words.into_iter().map(|(name, word)| {
-        let step = view.and_then(|v| v.steps.iter().find(|s| s.name == name));
-        json!({ "step": name, "cooker": word.unwrap_or(""), "engine": step.map(|s| &s.status),
-            "error": step.map(|s| &s.error).filter(|e| !e.is_empty()) })
+    let status_of = |name: &str| view.and_then(|v| v.steps.iter().find(|s| s.name == name)).map_or("", |s| s.status.as_str());
+    let word_of = |name: &str| words.iter().find(|(n, _)| *n == name).and_then(|(_, w)| *w).unwrap_or("");
+    let steps: Vec<Value> = dag.steps.iter().map(|s| {
+        let (w, eng) = (word_of(&s.name), status_of(&s.name));
+        let started = !matches!(w, "" | "not_started" | "planned") || !matches!(eng, "" | "not_started" | "queued");
+        // why a step that has not begun is not running: the first step before it that is not done, or the person it waits for
+        let blocked = if eng == "waiting" { Some("waiting for you".to_string()) } else if started { None } else {
+            s.depends.iter().find(|d| word_of(d) != "approved" && status_of(d) != "succeeded").map(|d| format!("waits for {d} ({})", [word_of(d), status_of(d)].into_iter().find(|x| !x.is_empty()).unwrap_or("not begun")))
+        };
+        let step = view.and_then(|v| v.steps.iter().find(|x| x.name == s.name));
+        json!({ "step": s.name, "cooker": w, "engine": step.map(|x| &x.status), "error": step.map(|x| &x.error).filter(|e| !e.is_empty()), "depends": s.depends, "blocked": blocked })
     }).collect();
-    let attempts: Vec<Value> = steps_of(run)?.iter().map(|s| json!({ "step": s.step_id, "round": s.iteration, "attempt": s.attempt, "status": s.status, "outcome": s.outcome, "cancel": s.cancel, "session": s.session })).collect();
+    let attempts: Vec<Value> = steps_of(run)?.iter().map(|s| json!({ "step": s.step_id, "round": s.iteration, "attempt": s.attempt, "status": s.status, "outcome": s.outcome, "cancel": s.cancel, "session": s.session,
+        "role": s.spec.role, "usage": s.usage, "outputs": s.outputs.iter().map(|e| json!({ "name": e.name, "sha": e.sha })).collect::<Vec<_>>(), "late": s.late.len(), "created_at": s.created_at, "updated_at": s.updated_at })).collect();
     Ok(json!({ "schema_version": 1, "run": run, "workflow": st.workflow, "state": state, "round": round, "engine": view.map(|e| &e.status),
         "engine_error": engine.as_ref().err(), "approval_error": approval_error, "steps": steps, "attempts": attempts }))
 }

@@ -59,7 +59,7 @@ fn takes(cmd: &str, sub: &str) -> Option<Takes> {
         "evaluate" => match sub { "record" => f(&["assessment"]), _ => f(&[]) },
         "agent" => match sub { "run" => f(&["repo", "request", "timeout"]), "decide" => f(&["run", "step", "iteration", "attempt", "apply", "redo"]), _ => f(&["repo", "run", "step", "iteration", "attempt"]) },
         "policy" => f(&[]),
-        "workflow" => f(&["repo", "from", "run", "policy", "intent", "role", "feedback"]),
+        "workflow" => f(&["repo", "from", "run", "policy", "intent", "role", "feedback", "round", "attempt", "seen"]),
         "budget" => match sub { "settle" => f(&["used", "ended"]), _ => f(&[]) },
         "batch" => s(&["request-id", "anyway", "research", "chat", "after", "now"]),
         "report" => f(&["state", "kind", "msg", "title", "progress", "eta", "desc", "repo"]),
