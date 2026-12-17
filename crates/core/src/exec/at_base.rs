@@ -1,5 +1,5 @@
 //! Are a policy's protected paths exactly what a commit holds? `disk` is what `seal::protected_of` read of them (names and modes); the bytes
-//! of every file are hashed again the way git hashes an object (no filter, never `git status` or its stat cache) and set beside the commit's own tree: a file edited, added,
+//! of every file are hashed again the way `git add` would (the repository's own eol and filter rules, so a clean checkout is the same; never `git status` or its stat cache) and set beside the commit's own tree: a file edited, added,
 //! removed or made a link, or a changed exec bit, is a difference. It is the one reference that does not move: the run's base commit.
 use crate::err::Res;
 use crate::store::repos::{git_cmd, git_out};
@@ -27,7 +27,7 @@ fn ids(root: &Path, files: &[&str]) -> Res<Vec<String>> {
     if files.is_empty() { return Ok(vec![]); }
     if files.iter().any(|f| f.contains('\n')) { crate::refuse!("a protected file has a newline in its name"); }
     let mut c = git_cmd();
-    c.args(["hash-object", "--no-filters", "--stdin-paths"]).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(["hash-object", "--stdin-paths"]).current_dir(root).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = c.spawn()?;
     let mut stdin = child.stdin.take().expect("piped");
     let out = std::thread::scope(|s| { s.spawn(move || { let _ = stdin.write_all(files.join("\n").as_bytes()); }); child.wait_with_output() })?;

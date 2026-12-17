@@ -39,8 +39,6 @@ fn both_entries_validate_and_their_policies_fit_and_every_role_input_is_made_by_
         let named: Vec<&str> = e.checks.iter().map(|(c, _)| c.as_str()).collect();
         assert!(named.iter().all(|c| checks.contains(c)) && checks.iter().all(|c| named.contains(c)), "{name}: checks.json and the DAG name the same checks");
     }
-    let red = |d: &str| serde_json::from_str::<Value>(&std::fs::read_to_string(here(&format!("{d}/checks.json"))).unwrap()).unwrap()["red"].clone();
-    assert_eq!(red(SPEC), red(IMPL), "one RED rule: the two entries carry the same argv");
     let caps: Vec<u64> = ["tdd-spec", "tdd-impl"].iter().map(|n| policy(n).max_tokens.unwrap()).collect();
     assert_eq!(caps, [2_500_000, 6_000_000], "the pair's budget is the sum of the two runs' caps: {}", caps.iter().sum::<u64>());
     assert!(policy("tdd-impl").protected_base && !policy("tdd-spec").protected_base, "only the run on the committed base holds its tests to it");
@@ -87,4 +85,19 @@ fn real_programs_red_of_the_implementation_run_reads_head_where_the_tests_are_co
     std::fs::write(d.join("acceptance/run.sh"), "echo ok; exit 0").unwrap();
     assert_eq!(red(IMPL, &d).0, 0, "the base commit is still RED in a later round");
     assert_eq!(std::fs::read_to_string(d.join("acceptance/run.sh")).unwrap(), "echo ok; exit 0", "the check left the tree alone");
+}
+
+#[test]
+fn real_programs_red_of_the_specification_run_judges_the_tests_its_own_run_wrote_not_an_older_base() {
+    let w = world();
+    let d = w.base.join("older");
+    std::fs::create_dir_all(&d).unwrap();
+    git(&d, &["init", "-q", "-b", "main"]);
+    acceptance(&d, "echo '--- FAIL: TestAcceptance_old'; exit 1", "--- FAIL: TestAcceptance");
+    git(&d, &["add", "-A"]); git(&d, &["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "an earlier base"]);
+    // this run's tests, in the tree only: they pass, so there is no RED, whatever HEAD holds
+    acceptance(&d, "echo ok; exit 0", "--- FAIL: TestAcceptance");
+    let (code, said) = red(SPEC, &d);
+    assert_eq!(code, 1, "{said}");
+    assert!(!said.contains("TestAcceptance_old"), "the committed tests were not run: {said}");
 }

@@ -14,7 +14,7 @@ Putting a file back is harmless (it is the base again); an edit that stays is re
 | | `tdd-spec` (run one) | `tdd-impl` (run two, on the committed base) |
 |---|---|---|
 | steps | `spec` (reads) → `tests` (writes `acceptance/`) → `red` (check) → human → verify | `approach` → `red` → `implement` → `build` → `lint` → `tests` → `adversarial` → `review` → human → verify |
-| `red` | one rule, the same argv in both entries: `acceptance/run.sh` fails, **and** its output matches `acceptance/red-expect.txt` (a build error does not) | the same, run on `git archive HEAD` when the tests are committed there: no step may move `HEAD`, so the base is RED in every round whatever the tree holds now |
+| `red` | `acceptance/run.sh` of the tree (the tests this run just wrote) fails, **and** its output matches `acceptance/red-expect.txt` (a build error does not) | the same rule on `git archive HEAD`, the committed base: no step may move `HEAD`, so the base is RED in every round whatever the tree holds now |
 | agents | the example policies give each role its own model; the engine only requires that a reader is never a writer's agent | the same, and the implementer's model is not the test writer's |
 
 Changing the specification or the tests is a decision of a person: commit a new base, `workflow cancel` the run, start another with the new commit. What the old run proved (RED, tests,

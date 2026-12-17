@@ -130,3 +130,15 @@ fn a_retry_is_another_start_and_meets_the_same_reference() {
     put(&u, "tests/t.txt", "weaker\n");
     assert!(refused(&w, &now(&again)).contains(OFF), "attempt 2 is held to the base commit like attempt 1");
 }
+#[test]
+fn a_clean_checkout_under_eol_rules_is_the_base_commit() {
+    let w = world();
+    let u = unit(&w, "u1");
+    put(&u, ".gitattributes", "* text eol=crlf\n"); commit(&u, "attributes");
+    put(&u, "tests/t.txt", "one\r\ntwo\r\n"); commit(&u, "base");
+    let base = head(&u);
+    let prot = p(&["tests"]);
+    assert_eq!(differs(tree(&u), &prot, &base).unwrap(), None, "the disk holds CRLF, the commit LF: git calls that clean");
+    put(&u, "tests/t.txt", "one\r\nweaker\r\n");
+    assert!(differs(tree(&u), &prot, &base).unwrap().is_some(), "an edit is still one");
+}
