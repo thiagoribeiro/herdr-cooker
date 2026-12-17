@@ -142,3 +142,15 @@ fn a_clean_checkout_under_eol_rules_is_the_base_commit() {
     put(&u, "tests/t.txt", "one\r\nweaker\r\n");
     assert!(differs(tree(&u), &prot, &base).unwrap().is_some(), "an edit is still one");
 }
+#[test]
+fn a_blob_committed_with_crlf_is_still_the_base_under_autocrlf() {
+    let w = world();
+    let u = unit(&w, "u1");
+    put(&u, "tests/t.txt", "one\r\ntwo\r\n"); commit(&u, "base");
+    let base = head(&u);
+    git(tree(&u), &["config", "core.autocrlf", "true"]);
+    let prot = p(&["tests"]);
+    assert_eq!(differs(tree(&u), &prot, &base).unwrap(), None, "git status calls this clean");
+    put(&u, "tests/t.txt", "one\r\nweaker\r\n");
+    assert!(differs(tree(&u), &prot, &base).unwrap().is_some());
+}
