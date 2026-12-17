@@ -1,0 +1,21 @@
+name: tdd-spec
+steps:
+  - name: spec
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" spec --role spec'
+  - name: tests
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" tests --role tests'
+    depends: [spec]
+  - name: red
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" red'
+    depends: [tests]
+  - name: human
+    id: human
+    action: human.task
+    depends: [red]
+    with:
+      prompt: "Read acceptance/ in the unit. Approve it as the base, or push back."
+      push_back:
+        rewind_to: spec
+  - name: verify
+    command: '"$COOKER_BIN" workflow verify "$COOKER_RUN" verify'
+    depends: [human]

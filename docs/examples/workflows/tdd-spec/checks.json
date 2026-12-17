@@ -1,0 +1,3 @@
+{
+  "red": ["sh", "-c", "test -f acceptance/run.sh && test -s acceptance/red-expect.txt || { echo 'acceptance/run.sh and acceptance/red-expect.txt are required'; exit 1; }; out=$(sh acceptance/run.sh 2>&1); code=$?; printf '%s\\n' \"$out\"; [ \"$code\" -ne 0 ] || { echo 'RED: the acceptance tests pass with no implementation'; exit 1; }; printf '%s\\n' \"$out\" | grep -Eqf acceptance/red-expect.txt || { echo 'RED: they fail, but not for the reason acceptance/red-expect.txt names'; exit 1; }"]
+}

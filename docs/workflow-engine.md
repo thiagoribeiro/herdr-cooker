@@ -3,7 +3,7 @@
 **A workflow is a small DAG that Dagu 2.29.4 runs as a separate program; the Cooker owns every step, session, attempt, result, policy and
 budget, and says what a run is by reading both.** Code in `crates/flow/src/workflow/` and `src/cli/workflow.rs`. It sits on the
 [execution contract](execution-contract.md), [`agent run`](agent-cli.md) and the [policy layer](workflow-policy.md); it adds no scheduler
-and no language of its own, and delivers nothing (no push, merge or deploy step exists). The board shows and controls runs: [workflow-board.md](workflow-board.md).
+and no language of its own, and delivers nothing (no push, merge or deploy step exists). A TDD recipe with independent, protected tests is in [workflow-tdd.md](workflow-tdd.md). The board shows and controls runs: [workflow-board.md](workflow-board.md).
 
 ## The engine
 - **Pinned**: Dagu 2.29.4, `linux_amd64` only (`workflow/pin.rs` is the one place). Release tarball sha256 `470cb193…fa8a39`, the `dagu`

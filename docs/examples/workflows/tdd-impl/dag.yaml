@@ -1,0 +1,36 @@
+name: tdd-impl
+steps:
+  - name: approach
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" approach --role approach'
+  - name: red
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" red'
+    depends: [approach]
+  - name: implement
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" implement --role implement'
+    depends: [red]
+  - name: build
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" build'
+    depends: [implement]
+  - name: lint
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" lint'
+    depends: [build]
+  - name: tests
+    command: '"$COOKER_BIN" workflow check "$COOKER_RUN" tests'
+    depends: [lint]
+  - name: adversarial
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" adversarial --role adversarial'
+    depends: [tests]
+  - name: review
+    command: '"$COOKER_BIN" workflow step "$COOKER_RUN" review --role review'
+    depends: [adversarial]
+  - name: human
+    id: human
+    action: human.task
+    depends: [review]
+    with:
+      prompt: "Read the diff, the check reports, the attack and the review. Approve, or push back."
+      push_back:
+        rewind_to: approach
+  - name: verify
+    command: '"$COOKER_BIN" workflow verify "$COOKER_RUN" verify'
+    depends: [human]

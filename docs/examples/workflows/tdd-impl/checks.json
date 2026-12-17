@@ -1,0 +1,6 @@
+{
+  "red": ["sh", "-c", "d=$(mktemp -d) && trap 'rm -rf \"$d\"' EXIT && git archive HEAD | tar -x -C \"$d\" && cd \"$d\" && out=$(sh acceptance/run.sh 2>&1); code=$?; printf '%s\\n' \"$out\"; [ \"$code\" -ne 0 ] || { echo 'RED: the acceptance tests pass on the base commit'; exit 1; }; printf '%s\\n' \"$out\" | grep -Eqf acceptance/red-expect.txt || { echo 'RED: they fail on the base commit, but not for the expected reason'; exit 1; }"],
+  "build": ["go", "build", "./..."],
+  "lint": ["sh", "-c", "test -z \"$(gofmt -l .)\" && go vet ./..."],
+  "tests": ["go", "test", "-race", "-count=1", "./..."]
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "roles": {
+    "approach": { "writes": false, "inputs": ["intent.md", "feedback.md", "build-report.json", "lint-report.json", "tests-report.json", "review.md", "attack.md"], "outputs": ["approach.md"], "agents": ["claude/haiku"] },
+    "implement": { "writes": true, "inputs": ["intent.md", "approach.md", "feedback.md", "red-report.json", "build-report.json", "lint-report.json", "tests-report.json", "review.md", "attack.md"], "outputs": ["impl.md"], "agents": ["claude/sonnet"] },
+    "adversarial": { "writes": false, "inputs": ["intent.md", "impl.md", "tests-report.json"], "outputs": ["attack.md"], "agents": ["claude/opus"] },
+    "review": { "writes": false, "inputs": ["intent.md", "impl.md", "attack.md", "build-report.json", "lint-report.json", "tests-report.json"], "outputs": ["review.md"], "agents": ["claude/haiku"] }
+  },
+  "protected": ["acceptance"],
+  "protected_base": true,
+  "max_retries": 1,
+  "max_rounds": 2,
+  "max_tokens": 1200000
+}

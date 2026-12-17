@@ -12,6 +12,7 @@ A policy is one JSON file, hashed (`sha256:…`, canonical). `schema_version` 1,
 |---|---|
 | `roles.<name>` | `writes`; `inputs`, `outputs` (names); `tools`; `timeout_ms`; `max_tokens` (one attempt); `agents` |
 | `protected` | paths of the unit's worktree no step may change (acceptance criteria and their tests); each must exist, inside the tree |
+| `protected_base` | with `protected`: those paths must be exactly what the run's base commit holds (bytes, exec bit, no extra or missing file, ignored or not), at every step's start, gate and workflow check; the run's base commit is the one thing no step can move |
 | `max_retries`, `max_rounds`, `max_tokens` | attempts after the first, push-back rounds, tokens of the whole run |
 
 **Authority is the human's, and what that holds against is stated here, not promised.** `herdr-cooker policy authorize FILE` keeps the policy under its hash
