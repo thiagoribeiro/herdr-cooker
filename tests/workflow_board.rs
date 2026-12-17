@@ -279,6 +279,6 @@ fn the_web_board_starts_a_run_from_an_empty_list_the_way_the_terminal_does() {
 }
 #[test]
 fn the_page_draws_what_the_board_sends_and_every_button_is_the_boards_own_key() {
-    for part in ["f.rows.map", "ink(r.line)", "f.detail.map", "snap.actions", "onPress(b.id)", "onTap(r.run, r.step)", "onSend(text)", "f.start"] { assert!(PAGE.contains(part), "{part}"); }
+    for part in ["f.rows.map", "ink(r.line)", "f.detail.flatMap", "snap.actions", "onPress(b.id)", "onTap(r.run, r.step)", "onSend(text)", "f.start"] { assert!(PAGE.contains(part), "{part}"); }
     assert!(BOARD_JS.contains(r#"call("flowpick""#) && BOARD_JS.contains(r#"press("back")"#) && BOARD_JS.contains(r#"classList.toggle("has-flows""#));
 }

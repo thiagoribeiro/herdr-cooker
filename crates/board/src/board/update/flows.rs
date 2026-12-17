@@ -122,7 +122,7 @@ fn ask_with(s: &mut State, what: &str, name: &str, words: String) {
         "fix" => (format!("Send {id} back for another round?"), "A new round of the first step starts, with what the review or the check said.".to_string(), false),
         "push-back" => (format!("Send {id} back with your words?"), words.clone(), false),
         "reject" => (format!("Reject {id}?"), "The run is stopped and kept as rejected.".to_string(), true),
-        "retry" => (format!("Try {name} of {id} again?"), format!("A new attempt after attempt {attempt}, if the policy allows it ({short})."), false),
+        "retry" => (format!("Try {name} of {id} again?"), if step(s).is_some_and(|x| x.s("cooker") == "needs_you") { format!("The step asked for a person: it is looked at again, as attempt {attempt}, once you settled it ({short}).") } else { format!("A new attempt after attempt {attempt}, if the policy allows it ({short}).") }, false),
         _ => (format!("Cancel {id}?"), "Every step gets a stop and is proved ended; one that is not proved leaves the run needing you.".to_string(), true),
     };
     let job = Job::Flow { run: id, act: what.into(), step: name.into(), round: t.i("round") as u32, attempt: attempt as u32, seen: seen.into(), text: words.clone() };

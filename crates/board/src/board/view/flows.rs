@@ -46,7 +46,7 @@ fn run_row(r: &Value, open: bool) -> Inked {
 fn step_row(r: &Value, st: &Value) -> Inked {
     let word = [st.s("cooker"), st.s("engine")].into_iter().find(|x| !x.is_empty()).unwrap_or("not begun");
     let ink = match word { "approved" | "succeeded" => Ink::Green, "failed" | "unknown" | "inconclusive" => Ink::Red, "running" | "needs_you" | "changes_required" | "waiting" => Ink::Yellow, _ => Ink::Muted };
-    let a = r.arr("attempts").iter().filter(|a| a.s("step") == st.s("step")).max_by_key(|a| (a.i("round"), a.i("attempt")));
+    let a = r.arr("attempts").iter().filter(|a| a.s("step") == st.s("step") && a.i("round") == r.i("round")).max_by_key(|a| a.i("attempt"));
     let mut l = Inked::plain("     ").add(Inked::of(format!("{:<12}", st.s("step")), Ink::Text)).add(Inked::of(format!(" {}", word.replace('_', " ")), ink));
     if let Some(a) = a { l = l.add(Inked::of(format!(" · attempt {}", a.i("attempt")), Ink::Muted)).add(Inked::of(format!(" · {}", dur(a.i("updated_at") - a.i("created_at"))), Ink::Muted)).add(Inked::of(format!(" · {}", a.s("model")), Ink::Muted)); }
     if let Some(b) = st.so("blocked") { l = l.add(Inked::of(format!(" · {b}"), Ink::Yellow)); }
@@ -77,7 +77,7 @@ fn detail(s: &State, width: usize) -> Vec<Inked> {
     if let Some(st) = step(s) {
         say(format!("{}: {}{}{}", st.s("step"), [st.s("cooker"), st.s("engine")].into_iter().find(|x| !x.is_empty()).unwrap_or("not begun"), if st.arr("depends").is_empty() { String::new() } else { format!(" · after {}", st.arr("depends").iter().map(text).collect::<Vec<_>>().join(", ")) }, st.so("blocked").map_or(String::new(), |b| format!(" · {b}"))), Ink::Soft);
         if st.b("retry") { say(format!("{} tries it again as a new attempt (the policy decides if one is allowed)", key_name("yes")), Ink::Muted); }
-        if let Some(e) = st.so("error") { say(format!("engine: {e}"), Ink::Red); }
+        if let Some(e) = st.so("error") { say(format!("engine: {e}"), if st.s("cooker") == "changes_required" { Ink::Muted } else { Ink::Red }); }
     }
     if let Some(a) = attempt(s) { out.extend(attempt_lines(s, a, width)); }
     out
