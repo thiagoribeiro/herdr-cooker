@@ -1,7 +1,6 @@
-//! Are a policy's protected paths exactly what a commit holds? The bytes of every file under them are hashed from the disk (the way
-//! git hashes an object, no filter, never `git status` or its stat cache) and set beside the commit's own tree: a file edited, added,
+//! Are a policy's protected paths exactly what a commit holds? `disk` is what `seal::protected_of` read of them (names and modes); the bytes
+//! of every file are hashed again the way git hashes an object (no filter, never `git status` or its stat cache) and set beside the commit's own tree: a file edited, added,
 //! removed or made a link, or a changed exec bit, is a difference. It is the one reference that does not move: the run's base commit.
-use super::seal::protected_of;
 use crate::err::Res;
 use crate::store::repos::{git_cmd, git_out};
 use std::collections::BTreeMap;
@@ -36,13 +35,13 @@ fn ids(root: &Path, files: &[&str]) -> Res<Vec<String>> {
     Ok(String::from_utf8_lossy(&out.stdout).lines().map(String::from).collect())
 }
 /// Why the protected paths are not what `commit` holds, in a few words; None when they are the same. An error when it cannot be told.
-pub fn differs(root: &Path, protected: &[String], commit: &str) -> Res<Option<String>> {
-    let (disk, base) = (protected_of(root, protected)?, held(root, protected, commit)?);
+pub fn differs(root: &Path, protected: &[String], disk: &BTreeMap<String, String>, commit: &str) -> Res<Option<String>> {
+    let base = held(root, protected, commit)?;
     let files: Vec<&str> = disk.iter().filter(|(_, e)| e.starts_with("file:")).map(|(k, _)| k.as_str()).collect();
     let mut found = ids(root, &files)?.into_iter();
     if found.len() != files.len() { crate::fail!("git hash-object answered for {} of {} protected files", found.len(), files.len()); }
     let mut now: BTreeMap<&str, (String, String)> = BTreeMap::new();
-    for (k, e) in &disk {
+    for (k, e) in disk {
         if let Some(rest) = e.strip_prefix("file:") {
             let mode = u32::from_str_radix(rest.split(':').next().unwrap_or(""), 8).unwrap_or(0);
             now.insert(k, (if mode & 0o100 != 0 { "100755" } else { "100644" }.into(), found.next().unwrap_or_default()));

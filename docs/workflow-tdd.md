@@ -14,7 +14,7 @@ Putting a file back is harmless (it is the base again); an edit that stays is re
 | | `tdd-spec` (run one) | `tdd-impl` (run two, on the committed base) |
 |---|---|---|
 | steps | `spec` (reads) → `tests` (writes `acceptance/`) → `red` (check) → human → verify | `approach` → `red` → `implement` → `build` → `lint` → `tests` → `adversarial` → `review` → human → verify |
-| `red` | the tests fail, **and** the output matches `acceptance/red-expect.txt` (a build error does not) | the same on `git archive HEAD`: the base is RED in every round, whatever the tree holds now |
+| `red` | one rule, the same argv in both entries: `acceptance/run.sh` fails, **and** its output matches `acceptance/red-expect.txt` (a build error does not) | the same, run on `git archive HEAD` when the tests are committed there: no step may move `HEAD`, so the base is RED in every round whatever the tree holds now |
 | agents | the example policies give each role its own model; the engine only requires that a reader is never a writer's agent | the same, and the implementer's model is not the test writer's |
 
 Changing the specification or the tests is a decision of a person: commit a new base, `workflow cancel` the run, start another with the new commit. What the old run proved (RED, tests,
@@ -31,7 +31,7 @@ The same intent, the same base commit and the same model family in each arm, in 
 - **A**: the two runs. **B**: one Claude Code session given the intent (`claude -p`), with the repository's own tests available to it.
 - A battery of acceptance tests written by someone else, kept from both arms, run on each result with the repository's existing tests: functional quality, regressions.
 - Per arm: elapsed time, interventions (each human command or message), sessions, and tokens **by model** with input, output and cache read/write from the agent's own transcripts
-  (the board's ledger counts input and output only). Coordination (the engine, wrappers, checks, a person's waiting) is reported apart from the work of the agents.
+  (the board's ledger sums all four against a cap; the split is kept here so that cache can be read apart from the work). Coordination (the engine, wrappers, checks, a person's waiting) is reported apart from the work of the agents.
 - A subscription is not an API price: the costs of both arms are reported as tokens, and an API estimate, if made, is labelled an estimate beside them. `herdr-cooker evaluate record`
   keeps a trial's assessment ([agent-evaluation.md](agent-evaluation.md)).
 One trial of each arm is an anecdote; a claim about tokens needs the repetitions that page asks for.

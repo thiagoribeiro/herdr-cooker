@@ -6,12 +6,17 @@ use common::step::*;
 use common::*;
 use serde_json::json;
 use std::path::Path;
-use sw::exec::at_base::differs;
+use sw::exec::seal::protected_of;
 use sw::exec::begin::{begin_step, create_run};
 use sw::exec::record::{Refs, Unit};
 use sw::json::Js;
-use sw::policy::gate;
+use sw::exec::finish::{finish, End};
+use sw::exec::launch::claim_launch;
+use sw::exec::seal;
+use sw::exec::status::{Proof, ProofKind, Status};
+use sw::policy::{decide::apply, gate};
 
+fn differs(t: &Path, p: &[String], base: &str) -> sw::err::Res<Option<String>> { sw::exec::at_base::differs(t, p, &protected_of(t, p)?, base) }
 const OFF: &str = "is not what the base commit has";
 fn p(protected: &[&str]) -> Vec<String> { protected.iter().map(|s| s.to_string()).collect() }
 /// A unit with its acceptance test committed (and a `.gitignore` for `*.log`): the base commit.
@@ -109,4 +114,19 @@ fn a_check_refuses_to_run_on_protected_files_that_are_not_the_base() {
     std::fs::write(tree.join("a.txt"), "one\n").unwrap();
     let again = sw::workflow::check::wrapper(&f.run, "tests", &|| false);
     assert!(!matches!(&again, Err(e) if e.msg.ends_with(OFF)), "put back, it is past the reference: {again:?}");
+}
+#[test]
+fn a_retry_is_another_start_and_meets_the_same_reference() {
+    let w = world();
+    let (u, base) = based(&w, "u1");
+    let h = policy(true);
+    let a = step_of("r1", &h, &base, &u, "a", "impl", vec![], "out.md");
+    let r = a.at();
+    seal::baseline(&r, || seal::take(tree(&u), &["tests".to_string()], "r1")).unwrap();
+    claim_launch(&r).unwrap();
+    finish(&r, End { status: Status::Failed, outcome: None, proof: Some(Proof::new(ProofKind::NeverStarted, "test")), usage: None }).unwrap();
+    let again = apply(&now(&r), None).unwrap().1.expect("the retry the policy allows");
+    assert_eq!(again.attempt, 2);
+    put(&u, "tests/t.txt", "weaker\n");
+    assert!(refused(&w, &now(&again)).contains(OFF), "attempt 2 is held to the base commit like attempt 1");
 }

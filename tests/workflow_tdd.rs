@@ -39,6 +39,10 @@ fn both_entries_validate_and_their_policies_fit_and_every_role_input_is_made_by_
         let named: Vec<&str> = e.checks.iter().map(|(c, _)| c.as_str()).collect();
         assert!(named.iter().all(|c| checks.contains(c)) && checks.iter().all(|c| named.contains(c)), "{name}: checks.json and the DAG name the same checks");
     }
+    let red = |d: &str| serde_json::from_str::<Value>(&std::fs::read_to_string(here(&format!("{d}/checks.json"))).unwrap()).unwrap()["red"].clone();
+    assert_eq!(red(SPEC), red(IMPL), "one RED rule: the two entries carry the same argv");
+    let caps: Vec<u64> = ["tdd-spec", "tdd-impl"].iter().map(|n| policy(n).max_tokens.unwrap()).collect();
+    assert_eq!(caps, [2_500_000, 6_000_000], "the pair's budget is the sum of the two runs' caps: {}", caps.iter().sum::<u64>());
     assert!(policy("tdd-impl").protected_base && !policy("tdd-spec").protected_base, "only the run on the committed base holds its tests to it");
 }
 /// The `red` check of a catalog entry, run in `dir` as the supervisor would (argv, no shell of ours): its exit code and words.
@@ -71,7 +75,7 @@ fn real_programs_red_passes_only_a_failure_for_the_reason_the_tests_named() {
     }
 }
 #[test]
-fn real_programs_red_of_the_implementation_run_reads_the_base_commit_not_the_tree() {
+fn real_programs_red_of_the_implementation_run_reads_head_where_the_tests_are_committed_not_the_tree() {
     let w = world();
     let d = w.base.join("repo");
     std::fs::create_dir_all(&d).unwrap();
