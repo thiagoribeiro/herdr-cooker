@@ -43,6 +43,7 @@ pub fn hints(s: &State, r: Option<&Obj>, who: Option<&Who>) -> (Vec<Hint>, Optio
     }
     if s.menu.is_some() { let found = !crate::board::update::menu::words(s).is_empty(); return (vec![plain(arrows, "pick a key"), plain(enter, "press it"), plain(esc, if found { "clear the words" } else { "close the menu" }), plain(String::new(), "type to find")], chat_key); }
     if !crate::board::update::skills::shown(s).is_empty() { return (vec![plain(arrows, "pick a skill"), plain(format!("{tab} {enter}"), "put it in the box"), plain(esc, "close the list")], chat_key); }
+    if s.flows.is_some() { return (flows_hints(s, &arrows, &enter, &esc), chat_key); }
     if let Some(e) = &s.editing {
         return (if !e.typing.is_empty() { vec![plain(enter, "save this value"), plain(esc, "leave it as it is")] } else { vec![plain(pair(K::Up), "move"), plain(enter, "change"), plain(name(K::PutBack), "put back"), plain(esc, if e.whose.mine() { "back to the list" } else { "back to the task" })] }, chat_key);
     }
@@ -183,3 +184,16 @@ fn auto_hints(s: &State, a: &Obj, back: &[Hint], more: &Hint) -> Vec<Hint> {
 }
 /// Space again: back to the top row's coordinator (All machines', or the one machine's).
 fn back_words(s: &State) -> String { crate::board::update::top::top(s).map(|t| format!("back to {}", t.name)).unwrap_or_else(|| "back".into()) }
+/// The workflows screen's: what the keys do on the line it stands on.
+fn flows_hints(s: &State, arrows: &str, enter: &str, esc: &str) -> Vec<Hint> {
+    use crate::board::update::flows::{attempt, run, session, step};
+    let words = |k: K| crate::board::update::flows::words(s, k);
+    let mut v = vec![plain(arrows.into(), "move")];
+    if run(s).is_none() { v.push(plain(enter.into(), "start the workflow you picked")); } else if !s.value().is_empty() { v.push(plain(enter.into(), "send the run back with these words")); }
+    if step(s).is_some_and(|x| x.b("retry")) { v.push(hk(K::Yes, "try this step again")); } else if words(K::Yes).is_some() { v.push(hk(K::Yes, "approve")); }
+    if words(K::SendBack).is_some() { v.push(hk(K::SendBack, "fix")); }
+    if words(K::Stop).is_some() { v.push(hk(K::Stop, "cancel")); }
+    if attempt(s).is_some_and(|a| session(s, a).is_ok()) { v.push(hk(K::Open, "open its session")); }
+    v.push(Hint { stays: true, ..plain(esc.into(), "back") });
+    v
+}

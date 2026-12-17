@@ -23,7 +23,7 @@ pub fn run_name_ok(run: &str) -> Res<()> {
     if (1..=40).contains(&run.len()) && run.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') { Ok(()) } else { crate::refuse!("a workflow run id is 1 to 40 of letters, digits, `_` and `-` (it names a branch)") }
 }
 /// The roles the DAG names are in the policy, and a role that only reads is not the agent of one that writes (an independent review).
-fn fit(e: &Entry, p: &policy::Policy) -> Res<()> {
+pub fn fit(e: &Entry, p: &policy::Policy) -> Res<()> {
     let mut roles = Vec::new();
     for step in &e.dag.steps {
         if let Kind::Agent(name) = &step.kind {

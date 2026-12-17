@@ -6,6 +6,7 @@ use super::effect::{self, Eff, Recon};
 use super::engine::{Engine, RetryError};
 use super::project::{load, project};
 use super::snap::Start;
+use super::target::Target;
 use super::yaml::Kind;
 use super::{check, rounds};
 use crate::err::Res;
@@ -49,7 +50,7 @@ fn retry_effect(eng: &dyn Engine, st: &Start, step: &str, tag: &str, from: &str)
         |_| Recon::Unknown("it is not known whether the engine took this retry".into()))?.done()
 }
 /// A new attempt of a failed step or check (policy first), then the engine runs it again.
-pub fn retry(eng: &dyn Engine, run: &str, name: &str) -> Res<Value> {
+pub fn retry(eng: &dyn Engine, run: &str, name: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     if crate::exec::cancel::run_cancelled(run) { crate::refuse!("run {run} was asked to stop: nothing is tried again"); }
     let view = super::project::observe(&st, eng);
@@ -58,6 +59,7 @@ pub fn retry(eng: &dyn Engine, run: &str, name: &str) -> Res<Value> {
     let Some(step) = dag.step(name) else { crate::refuse!("the workflow has no step `{name}`") };
     let round = rounds::current(run, dag.root())?;
     crate::exec::policy::get(&st.policy_hash)?.launchable()?;
+    if let Some(p) = pin { if p.step != name { crate::refuse!("this was asked about step {}, not {name}: nothing was done", p.step); } p.check(&st, &dag)?; } // before any attempt is made
     let mut from = "";
     let tag = match &step.kind {
         Kind::Agent(_) => {

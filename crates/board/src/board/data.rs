@@ -60,6 +60,8 @@ pub struct Data {
     pub mine: Option<(String, Value)>,
     /// The skills the text box offers while a draft could start one (skills.rs): whose (`Wants::skills`), and the list.
     pub skills: Option<(String, Vec<crate::agents::skills::Skill>)>,
+    /// The workflows screen's: the newest runs as `workflow::runs::view` shows them, and what could be started (empty while the screen is shut).
+    pub flows: Vec<Value>, pub flow_choices: Value,
     pub loaded: bool,
     /// Which read this is (`reads_started`), counted from the program's start.
     pub seq: u64,
@@ -67,7 +69,7 @@ pub struct Data {
 /// What the board wants a closer look at. `mine`: your settings (`Some("")`) or your entry for a repo, for the
 /// settings page. `skills`: whose skills the text box offers ("" none: update/skills.rs).
 #[derive(Clone, Debug, Default)]
-pub struct Wants { pub ids: Vec<String>, pub cwd: String, pub own_pane: String, pub web: bool, pub coord: String, pub mine: Option<String>, pub looks: Vec<String>, pub skills: String }
+pub struct Wants { pub ids: Vec<String>, pub cwd: String, pub own_pane: String, pub web: bool, pub coord: String, pub mine: Option<String>, pub looks: Vec<String>, pub skills: String, pub flows: bool }
 
 /// The repo the board is in, worked out once for each folder: a busy lock keeps what was known.
 pub fn repo_here(cwd: &str) -> (String, String) {
@@ -106,6 +108,7 @@ pub fn load(wants: &Wants) -> Data {
     let looks = looks(&socket, &wants.looks);
     // A project's whose repo folder is gone has no row: as a repo's heading, it would lead nowhere.
     let coords = crate::coordinator::state::all(&socket).into_iter().filter(|c| !c.is_top() && c.repo().is_none_or(|r| roots.get(r).is_some_and(|f| std::path::Path::new(f).is_dir()) && !archived.iter().any(|a| a == r))).map(|c| c.to()).collect();
+    let (flows, flow_choices) = if wants.flows { crate::workflow::runs::read(std::path::Path::new(&here.1)) } else { (vec![], Value::Null) };
     let skills = crate::board::skills::read(&wants.skills, &socket, &coord, sub.as_ref());
     Data {
         items, autos, jobs, coord, coord_screen, sub, looks, coords, can_dispatch: crate::coordinator::who::ready(&socket), keys: repo_keys(), repos: roots.keys().cloned().collect(), roots, lately, archived, pins: crate::store::pins::pins(),
@@ -113,7 +116,7 @@ pub fn load(wants: &Wants) -> Data {
         repo: here.0, repo_root: here.1, host: crate::remote::check::hostname(),
         // herdr's approve action and a line left by the board key are for a board in a terminal, never the web board.
         approve: if wants.web { String::new() } else { crate::actions::finish_line::take_approve(&socket, &wants.own_pane) }, heard: if wants.web { None } else { crate::board::run::say::heard(&wants.own_pane, &socket) }, call: crate::voice::call::get(), call_ended: crate::voice::call::last().filter(|c| c.s("state") == "ended").map(|c| (c.t("id"), c.t("why"))),
-        mine: wants.mine.as_ref().map(|r| (r.clone(), mine(r))), skills, pilots: crate::autopilot::far::sent(&socket, now), loaded: true, seq,
+        mine: wants.mine.as_ref().map(|r| (r.clone(), mine(r))), skills, flows, flow_choices, pilots: crate::autopilot::far::sent(&socket, now), loaded: true, seq,
     }
 }
 /// How this machine's coordinators of these levels stand ("*": every one that was ever talked to, and the machine's).

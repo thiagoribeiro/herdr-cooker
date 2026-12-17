@@ -60,6 +60,11 @@ pub enum Job {
     WebUiLink, WebUiDecline,
     /// A voice call for whoever the chat talks to (calls/ring.rs), hanging it up, and who it talks to now.
     CallRing { owner: String, target: crate::voice::call::Target, session: String }, CallEnd, CallTarget { target: crate::voice::call::Target },
+    /// The workflows screen's: an action on a run, bound to the object the person was asked about (`step` "" is the round's first); words
+    /// that were typed for it, kept when the answer is no, and a workflow started by what was typed.
+    Flow { run: String, act: String, step: String, round: u32, attempt: u32, seen: String, text: String },
+    FlowStart { name: String, from: String, repo: String, policy: String, definition: String, run: String, intent: String },
+    FlowKeep { text: String },
     Nothing,
 }
 impl Job {
@@ -242,6 +247,9 @@ fn run_one(job: Job) -> Done {
             },
             Job::CallEnd => { crate::voice::call::end("hung up on the terminal board"); Done::say("Hung up.", Ink::Muted) }
             Job::CallTarget { target } => { crate::voice::call::set_target(&target); Done::default() }
+            Job::Flow { run, act, step, round, attempt, seen, text } => super::job_flow::act(&run, &act, &step, round, attempt, &seen, &text)?,
+            Job::FlowStart { name, from, repo, policy, definition, run, intent } => super::job_flow::start(&name, &from, &repo, &policy, &definition, &run, &intent)?,
+            Job::FlowKeep { text } => Done::default().and(Then::Unsent { text, to: String::new() }),
             Job::Nothing => Done::default(),
         })
     })();

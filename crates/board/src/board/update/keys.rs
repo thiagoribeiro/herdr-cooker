@@ -47,6 +47,7 @@ fn press(s: &mut State, p: &Press, fx: &mut Vec<Effect>) {
     if s.menu.is_some() { return super::menu::key(s, p, fx); }
     if s.editing.is_some() && super::edit::key(s, p, fx) { return; } // the settings page takes its own keys
     if s.auto().is_some() && super::autos::key(s, p, fx) { return; } // and so does an automation's row
+    if s.flows.is_some() && super::flows::key(s, p, fx) { return; } // and the workflows screen
     s.stick.clear();
     if super::skills::key(s, p) { return; } // the skill list over the text box takes its keys first
     let text = s.value().trim().to_string();
@@ -60,6 +61,7 @@ fn press(s: &mut State, p: &Press, fx: &mut Vec<Effect>) {
             if !text.is_empty() { s.draft_away = Some(Away { text: s.value(), to: if s.reply { r.as_ref().map(|r| r.t("id")).or_else(|| super::coords::talking(s).map(|_| s.sel.clone())).unwrap_or_default() } else { String::new() }, cwd: s.ctx.cwd.clone(), warned: false }); s.flash(format!("Put away. {} brings it back.", key_name("undo")), Ink::Muted); }
             s.input.set_text("");
         }
+        else if s.flows.is_some() { return super::flows::close(s); }
         else if s.full { return act::fold_panel(s); }
         else if !s.filter.is_empty() { s.filter.clear(); }
         else if s.archive_view { return act::toggle_archive(s); }
@@ -154,6 +156,7 @@ pub fn run_as(s: &mut State, k: K, p: &Press, r: Option<&Obj>, fx: &mut Vec<Effe
         K::Panel => if s.full { act::fold_panel(s) } else { act::open_panel(s) },
         K::Cards => super::shows::cards(s, fx),
         K::ArchiveView => act::toggle_archive(s),
+        K::Flows => if s.flows.is_some() { super::flows::close(s) } else { super::flows::open(s, fx) },
         // By status, by repo, by machine, and round again.
         K::ByRepo => { (s.by_repo, s.by_machine) = (!s.by_repo && !s.by_machine, s.by_repo); fx.push(Effect::Save); relist(s); }
         K::AllDone => { s.all_done = !s.all_done; relist(s); }

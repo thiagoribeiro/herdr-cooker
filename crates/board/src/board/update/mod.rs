@@ -102,6 +102,7 @@ pub mod diff;
 pub mod done;
 pub mod edit;
 pub mod edit_coord;
+pub mod flows;
 pub mod fold_heights;
 pub mod keys;
 pub mod landing;

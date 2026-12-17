@@ -71,6 +71,7 @@ macro_rules! review {
         mod take_over;
         mod take_over_board;
         mod take_over_more;
+        mod workflow_board;
         mod workflow_catalog;
         mod workflow_checks;
         mod workflow_control;

@@ -59,7 +59,7 @@ fn the_cancel_command_still_blocks_launches_when_the_dagu_binary_is_missing() {
 fn a_failed_step_is_tried_again_by_a_person_once_per_attempt_and_inside_max_retries() {
     let f = started(json!({ "max_retries": 1 }));
     f.eng.says("r1", "running", &[]);
-    assert!(control::retry(&*f.eng, "r1", "implement").is_err(), "a running run is not retried");
+    assert!(control::retry(&*f.eng, "r1", "implement", None).is_err(), "a running run is not retried");
     // the step failed with proof it never started
     let s = f.made("implement", "implement");
     sw::exec::seal::baseline(&s.at(), || sw::exec::seal::take(std::path::Path::new(&s.spec.unit.worktree), &[], "r1")).unwrap();
@@ -71,24 +71,24 @@ fn a_failed_step_is_tried_again_by_a_person_once_per_attempt_and_inside_max_retr
     let (_, reserved) = sw::policy::decide::apply(&sw::exec::record::must(&s.at()).unwrap(), None).unwrap();
     assert_eq!(reserved.unwrap().attempt, 2, "simulate a crash after reserving the next attempt");
     *f.eng.refuse.borrow_mut() = Some("retry rejected".into());
-    assert!(control::retry(&*f.eng, "r1", "implement").unwrap_err().msg.contains("retry rejected"));
+    assert!(control::retry(&*f.eng, "r1", "implement", None).unwrap_err().msg.contains("retry rejected"));
     *f.eng.refuse.borrow_mut() = None;
-    control::retry(&*f.eng, "r1", "implement").unwrap();
+    control::retry(&*f.eng, "r1", "implement", None).unwrap();
     assert_eq!(f.eng.count("retry:implement"), 1);
     assert_eq!(sw::exec::begin::steps_of("r1").unwrap().iter().filter(|s| s.step_id == "implement").count(), 2, "attempt 2 was made");
     f.eng.says("r1", "failed", &[("implement", "failed")]);
     // the same ask for the same attempt asks the engine nothing again
-    control::retry(&*f.eng, "r1", "implement").unwrap();
+    control::retry(&*f.eng, "r1", "implement", None).unwrap();
     assert_eq!(f.eng.count("retry:implement"), 1);
     sw::exec::policy::revoke(&f.policy).unwrap();
-    assert!(control::retry(&*f.eng, "r1", "implement").is_err(), "nothing is tried under a revoked policy");
+    assert!(control::retry(&*f.eng, "r1", "implement", None).is_err(), "nothing is tried under a revoked policy");
 }
 #[test]
 fn check_retry_refuses_missing_results_and_requests_for_changes_before_calling_the_engine() {
     let f = started(json!({}));
     f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
     f.eng.says("r1", "failed", &[("tests", "failed")]);
-    let retry = || control::retry(&*f.eng, "r1", "tests");
+    let retry = || control::retry(&*f.eng, "r1", "tests", None);
     assert!(retry().unwrap_err().msg.contains("no result"));
     f.checked("tests", false);
     assert!(retry().unwrap_err().msg.contains("not a technical failure"));
@@ -102,7 +102,7 @@ fn check_retry_resumes_its_reservation_and_refuses_an_active_check_or_an_exhaust
     f.agent("implement", "implement", "approved", &[("impl.md", "done\n")]);
     f.eng.says("r1", "failed", &[("tests", "failed")]);
     effect::once("r1", "check-tests-0-1", &json!({}), || effect::Eff::Done(json!({ "status": "failed" })), |_| unreachable!()).unwrap();
-    let retry = || control::retry(&*f.eng, "r1", "tests");
+    let retry = || control::retry(&*f.eng, "r1", "tests", None);
     *f.eng.refuse.borrow_mut() = Some("Dagu refusal".into());
     assert!(retry().unwrap_err().msg.contains("Dagu refusal"));
     assert_eq!(sw::workflow::check::attempt("r1", "tests", 0).unwrap(), 2);
@@ -170,16 +170,16 @@ fn a_completed_wrapper_cannot_skip_an_uncertain_replay_and_replay_advances_only_
     f.eng.says("r1", "failed", &[("implement", "failed")]);
     let key = "retry-implement-0-1-r0";
     effect::once("r1", key, &json!({ "from": "" }), || effect::Eff::Unsure("cut".into()), |_| effect::Recon::NotHappened).unwrap();
-    assert!(control::retry(&*f.eng, "r1", "implement").unwrap_err().msg.contains("not known"));
+    assert!(control::retry(&*f.eng, "r1", "implement", None).unwrap_err().msg.contains("not known"));
     assert_eq!(f.eng.count("retry:implement"), 0);
     assert!(effect::state("r1", "retry-implement-0-1-r1").unwrap().is_none());
     control::settle("r1", key, false).unwrap();
-    control::retry(&*f.eng, "r1", "implement").unwrap();
+    control::retry(&*f.eng, "r1", "implement", None).unwrap();
     f.eng.says("r1", "failed", &[("implement", "failed")]);
-    control::retry(&*f.eng, "r1", "implement").unwrap();
+    control::retry(&*f.eng, "r1", "implement", None).unwrap();
     assert_eq!(f.eng.count("retry:implement"), 1, "the same engine attempt returns its receipt");
     f.eng.runs.borrow_mut().get_mut("r1").unwrap().steps[0].stdout = "second-engine-attempt.out".into();
-    control::retry(&*f.eng, "r1", "implement").unwrap();
+    control::retry(&*f.eng, "r1", "implement", None).unwrap();
     assert_eq!(f.eng.count("retry:implement"), 2, "new engine evidence permits another replay");
 }
 #[test]
