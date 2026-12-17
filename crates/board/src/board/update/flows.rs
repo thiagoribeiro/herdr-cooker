@@ -149,7 +149,7 @@ fn enter(s: &mut State) -> bool {
     let Some(policy) = pol.map(String::from) else { nothing(s, format!("Pick the policy to start {name} under: {} moves through the ones authorized for it ({}).", key_name("filter"), if w.arr("policies").is_empty() { "none fits: `herdr-cooker policy authorize FILE`".to_string() } else { format!("{} fit", w.arr("policies").len()) })); return true };
     if words.is_empty() { nothing(s, format!("Type what {name} should do (its intent), then {}.", key_name("enter"))); return true; }
     let first = words.lines().next().unwrap_or("").chars().take(60).collect::<String>();
-    let job = Job::FlowStart { name: name.clone(), from, repo: s.data.repo_root.clone(), policy: policy.clone(), definition: def.clone(), run: run.clone(), intent: words.clone() };
+    let job = Job::FlowStart { name: name.clone(), from, repo: s.data.repo_root.clone(), policy: policy.clone(), definition: w.t("files"), run: run.clone(), intent: words.clone() };
     s.input.set_text("");
     confirm(s, format!("Start {name} as {run}?"), job, Valid::Always, vec![], format!("definition {}, policy {} · intent: {first}", &def[..def.len().min(19)], &policy[..policy.len().min(19)]), false);
     if let Some(a) = s.ask.as_mut() { a.no = Some(Job::FlowKeep { text: words }); }

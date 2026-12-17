@@ -176,7 +176,8 @@ fn a_run_is_started_from_an_empty_list_with_the_workflow_and_policy_shown_and_wh
     b.press(&["enter"]);
     assert!(b.s.ask.as_ref().unwrap().q.contains("Start tdd as tdd-1?"), "{}", b.text());
     // the workflow changes after the question: what was shown is not what would start
-    std::fs::write(sw::workflow::catalog::folder(sw::workflow::catalog::Origin::Global, std::path::Path::new("")).join("tdd/checks.json"), r#"{"tests":["sh","-c","exit 1"]}"#).unwrap();
+    { use std::io::Write; // only a prompt changes: the dag and the checks (what `hash` covers) stay as they were
+        let mut f = std::fs::OpenOptions::new().append(true).open(sw::workflow::catalog::folder(sw::workflow::catalog::Origin::Global, std::path::Path::new("")).join("tdd/prompts/review.md")).unwrap(); writeln!(f, "A changed line.").unwrap(); }
     b.press(&["y"]);
     assert!(b.s.msg.contains("changed after you were asked"), "{}", b.s.msg);
     assert!(sw::workflow::snap::Start::load("tdd-1").unwrap().is_none() && eng.count("enqueue") == 0);

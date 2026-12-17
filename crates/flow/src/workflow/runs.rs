@@ -66,6 +66,7 @@ pub fn choices(repo: &Path) -> Value {
         let Some(entry) = catalog::Origin::of(w.s("from")).and_then(|o| catalog::load(o, repo, w.s("name"))).ok() else { continue };
         w["policies"] = json!(policies.iter().filter(|(_, a)| super::start::fit(&entry, &a.policy).is_ok()).map(|(h, _)| h).collect::<Vec<_>>());
         w["run"] = json!(next_name(w.s("name")));
+        w["files"] = json!(entry.files); // every file's hash, prompts too (`hash` is the dag and the checks only): what a question about starting is bound to
     }
     json!(list)
 }
@@ -82,10 +83,10 @@ pub fn with_words<T>(words: &str, then: impl FnOnce(&Path) -> crate::err::Res<T>
     let _ = std::fs::remove_file(&f);
     out
 }
-/// Starts a run of a workflow the person was shown (`definition` is the hash they were shown; another one refuses), with the policy they
+/// Starts a run of a workflow the person was shown (`definition` is the `files` hash they were shown, every file of it; another one refuses), with the policy they
 /// picked and their words as its intent: `start::start`, with all its guards (trust, authorization, fit, an id that is not another run's).
 pub fn start_typed(eng: &dyn Engine, a: &super::start::Asked, definition: &str, words: &str) -> crate::err::Res<Value> {
     let e = catalog::load(a.from, a.repo, a.name)?;
-    if e.hash() != definition { crate::refuse!("the {} workflow `{}` changed after you were asked: nothing was started; look at it again", a.from.name(), a.name); }
+    if e.files != definition { crate::refuse!("the {} workflow `{}` changed after you were asked: nothing was started; look at it again", a.from.name(), a.name); }
     with_words(words, |f| super::start::start(eng, &super::start::Asked { intent: f, ..*a }))
 }

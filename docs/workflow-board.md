@@ -10,8 +10,8 @@ while the screen is open, with `workflow::runs::read`, which projects the Cooker
 - **Start row** (always first, so an empty list can start a run): the workflow of the catalog (global, or the repo's once trusted) and a
   policy. Only workflows that are valid and policies that are authorized, not revoked and fit the workflow are offered; a policy is never
   chosen for you unless exactly one fits (`←` `→` pick the workflow, `tab` the policy). What you type is the intent; `enter` asks, then calls
-  `workflow::start::start`. The job carries the definition and policy hash shown; if the definition changed after the question, nothing is
-  made. The web page has two lists and a box for the same.
+  `workflow::start::start`. The job carries the policy hash and the hash of every file of the definition (its prompts too: `workflow list`'s `hash`
+  covers only the DAG and the checks) as they were shown; if anything changed after the question, nothing is made. The web page has two lists and a box for the same.
 - **Runs**, newest first, with the state in words: `queued running waiting_human needs_you changes_required failed succeeded cancelled
   rejected requires_intervention unknown`. Only `succeeded` is green; a doubt (engine unreachable, run unreadable, a cancel that is not
   proved) is `unknown` or `requires_intervention`, with the reason, never a success.
