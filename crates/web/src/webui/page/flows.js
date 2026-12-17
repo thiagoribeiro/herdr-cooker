@@ -22,6 +22,6 @@ export function flowsEl(snap, { onTap, onPick, onPress, onSend, canDrive }) {
       choose("Policy", st.policies, st.pol, (pol) => onPick({ pol }))),
     h("div.sw-flow-scroll", h("ul.sw-flow-rows", { role: "listbox" }, rows), h("pre.sw-flow-detail", f.detail.flatMap((l) => [ink(l), "\n"]))),
     h("div.sw-flow-act", actions.map((b, n) => h(`button.btn${n === 0 ? ".btn-primary" : ""}.sw-act`, { type: "button", disabled: !canDrive && b.id !== "open", onclick: () => onPress(b.id) }, b.label[0].toUpperCase() + b.label.slice(1))),
-      h("button.btn.sw-act", { type: "button", onclick: () => onPress("nextAttempt") }, "Next attempt")),
+      h("button.btn.sw-act", { type: "button", disabled: !canDrive, onclick: () => onPress("nextAttempt") }, "Next attempt")),
     h("div.sw-flow-send", box, h("button.btn.btn-primary.sw-act", { type: "button", disabled: !canDrive, onclick: send }, on?.run ? "Send back" : "Start")));
 }

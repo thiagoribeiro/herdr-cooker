@@ -178,7 +178,7 @@ export function openBoard({ onClose }) {
   // (hidden as its Hide button hides it, while nothing is typed or searched), then the board itself. In the web UI's own
   // chat docked under the board (its box, its menus), Escape is the web UI's.
   untrap = trapEscape(() => {
-    if (snap?.ask || snap?.flows) return press("back"); if (menuOpen || picking) { menuOpen = picking = false; return draw(); } if (chat.full()) return chat.full(false);
+    if (snap?.ask) return press("back"); if (menuOpen || picking) { menuOpen = picking = false; return draw(); } if (snap?.flows) return press("back"); if (chat.full()) return chat.full(false);
     if (snap?.panel) return call("pick", { id: snap.list.selected, open: false });
     if (snap?.chat?.open && snap.chat.text && !finding && !chat.typing()) return press("chatMessage");
     closing?.();

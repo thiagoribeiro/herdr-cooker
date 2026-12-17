@@ -23,7 +23,8 @@ pub fn act(run: &str, what: &str, step: &str, round: u32, attempt: u32, seen: &s
         "reject" => decide::reject(&*eng, run, Some(&pin))?,
         "push-back" => runs::with_words(words, |f| decide::push_back(&*eng, run, f, Some(&pin)))?,
         "retry" => control::retry(&*eng, run, step, Some(&pin))?,
-        _ => control::cancel(run, Some(&*eng))?, // a stop is for the run, whatever it has reached
+        "cancel" => control::cancel(run, Some(&*eng))?, // a stop is for the run, whatever it has reached
+        other => crate::refuse!("the board does not know the action `{other}`: nothing was done"),
     };
     Ok(said(run, &v))
 }

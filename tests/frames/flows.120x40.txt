@@ -79,7 +79,7 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ what the workflow should do, or words for a run you send back
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  ↑↓ move · ctrl+l approve · ctrl+x cancel · alt+o open its session · esc back
+  ↑↓ move · ctrl+l approve · ctrl+x cancel · alt+o open its session · ctrl+n earlier attempt · esc back
 == a step
  Workflows · 2 runs · alt+e goes back
  ＋ start  tdd (global)  · policy 4f4e36ca14

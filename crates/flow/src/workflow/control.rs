@@ -49,13 +49,15 @@ fn retry_effect(eng: &dyn Engine, st: &Start, step: &str, tag: &str, from: &str)
     },
         |_| Recon::Unknown("it is not known whether the engine took this retry".into()))?.done()
 }
+/// The states of a run in which a step may be tried again (the guard of `retry` and the boards' button both read this): at rest, and not in doubt.
+pub fn retry_open(state: &str) -> bool { matches!(state, "failed" | "changes_required" | "needs_you" | "waiting_human") }
 /// A new attempt of a failed step or check (policy first), then the engine runs it again.
 pub fn retry(eng: &dyn Engine, run: &str, name: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     if crate::exec::cancel::run_cancelled(run) { crate::refuse!("run {run} was asked to stop: nothing is tried again"); }
     let view = super::project::observe(&st, eng);
     let state = super::project::observed(&st, &dag, &view)?;
-    if matches!(state.s("state"), "unknown" | "requires_intervention" | "running" | "queued") { crate::refuse!("run {run} is {}: nothing is tried again until that is settled", state.s("state")); }
+    if !retry_open(state.s("state")) { crate::refuse!("run {run} is {}: nothing is tried again until that is settled", state.s("state")); }
     let Some(step) = dag.step(name) else { crate::refuse!("the workflow has no step `{name}`") };
     let round = rounds::current(run, dag.root())?;
     crate::exec::policy::get(&st.policy_hash)?.launchable()?;

@@ -55,9 +55,13 @@ pub(super) fn verify_round(st: &Start, dag: &Dag, round: u32) -> Res<Result<(), 
     if kept.i("schema_version") != 1 || kept.s("run") != run { return Ok(Err("the approval is for another run or schema".into())); }
     Ok(evidence(st, dag, round).and_then(|now| if &now == kept.at("evidence") { Ok(()) } else { Err("what was approved is not what is there now".into()) }))
 }
+/// What a person may decide about a run in this state: the one table the guards below and the boards' buttons both read.
+pub fn open(state: &str) -> &'static [&'static str] {
+    match state { "waiting_human" => &["approve", "push-back", "reject"], "changes_required" => &["fix"], _ => &[] }
+}
 fn waiting(eng: &dyn Engine, st: &Start, dag: &Dag) -> Res<Value> {
     let v = project(st, dag, eng)?;
-    if v.s("state") != "waiting_human" { crate::refuse!("run {} is {}: a decision is for a run waiting for a person", st.run, v.s("state")); }
+    if !open(v.s("state")).contains(&"approve") { crate::refuse!("run {} is {}: a decision is for a run waiting for a person", st.run, v.s("state")); }
     Ok(v)
 }
 /// Approves the round: the record, then the engine's human step.
@@ -97,9 +101,9 @@ pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path, pin: O
 pub fn fix(eng: &dyn Engine, run: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     st.verify()?;
+    if let Some(p) = pin { p.check(&st, &dag)?; } // what was asked about first: a round that moved on says so
     let v = project(&st, &dag, eng)?;
     if crate::exec::cancel::run_cancelled(run) || v.s("engine") != "failed" { crate::refuse!("run {run} is {}: a fix is for a run that failed asking for changes", v.s("state")); }
-    if let Some(p) = pin { p.check(&st, &dag)?; }
     let (round, root) = (rounds::deciding(run, dag.root())?, dag.root());
     let asked = dag.steps.iter().rev().find_map(|s| latest(&Key::new(run, &s.name, round).ok()?).ok().flatten().filter(|x| x.status == Status::Completed && x.outcome == Some(Outcome::ChangesRequired)));
     match asked {

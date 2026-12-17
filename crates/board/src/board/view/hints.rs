@@ -184,16 +184,12 @@ fn auto_hints(s: &State, a: &Obj, back: &[Hint], more: &Hint) -> Vec<Hint> {
 }
 /// Space again: back to the top row's coordinator (All machines', or the one machine's).
 fn back_words(s: &State) -> String { crate::board::update::top::top(s).map(|t| format!("back to {}", t.name)).unwrap_or_else(|| "back".into()) }
-/// The workflows screen's: what the keys do on the line it stands on.
+/// The workflows screen's: what the keys do on the line it stands on (`flows::offers`), none of them while words are typed: enter sends those.
 fn flows_hints(s: &State, arrows: &str, enter: &str, esc: &str) -> Vec<Hint> {
-    use crate::board::update::flows::{attempt, run, session, step};
-    let words = |k: K| crate::board::update::flows::words(s, k);
     let mut v = vec![plain(arrows.into(), "move")];
-    if run(s).is_none() { v.push(plain(enter.into(), "start the workflow you picked")); } else if !s.value().is_empty() { v.push(plain(enter.into(), "send the run back with these words")); }
-    if step(s).is_some_and(|x| x.b("retry")) { v.push(hk(K::Yes, "try this step again")); } else if words(K::Yes).is_some() { v.push(hk(K::Yes, "approve")); }
-    if words(K::SendBack).is_some() { v.push(hk(K::SendBack, "fix")); }
-    if words(K::Stop).is_some() { v.push(hk(K::Stop, "cancel")); }
-    if attempt(s).is_some_and(|a| session(s, a).is_ok()) { v.push(hk(K::Open, "open its session")); }
+    if crate::board::update::flows::run(s).is_none() { v.push(plain(enter.into(), "start the workflow you picked")); }
+    else if !s.value().is_empty() { v.push(plain(enter.into(), "send the run back with these words")); }
+    if s.value().is_empty() { v.extend(crate::board::update::flows::offers(s).into_iter().map(|o| hk(o.key, o.label))); }
     v.push(Hint { stays: true, ..plain(esc.into(), "back") });
     v
 }

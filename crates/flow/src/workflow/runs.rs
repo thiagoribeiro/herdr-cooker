@@ -5,7 +5,7 @@
 use super::catalog;
 use super::engine::Engine;
 use super::project::{load, project};
-use super::{decide, target};
+use super::{control, decide, target};
 use crate::exec::policy;
 use crate::json::*;
 use std::path::Path;
@@ -24,18 +24,14 @@ pub fn runs() -> Vec<String> {
 pub fn next_name(workflow: &str) -> String {
     (1..).map(|n| format!("{workflow}-{n}")).find(|run| super::dir(run).is_ok_and(|d| !d.exists())).unwrap_or_default()
 }
-/// What a person may do with a run in this state (the guards are the commands' own, read again when it is done).
-fn actions(state: &str) -> &'static [&'static str] {
-    match state {
-        "waiting_human" => &["approve", "push-back", "reject", "cancel"],
-        "changes_required" => &["fix", "cancel"],
-        "queued" | "running" | "needs_you" | "requires_intervention" | "unknown" => &["cancel"],
-        _ => &[],
-    }
+/// What a person may do with a run in this state: what may be decided (`decide::open`, the guards' own table), and a stop for a run not at its end.
+fn actions(state: &str) -> Vec<&'static str> {
+    let stop = matches!(state, "waiting_human" | "changes_required" | "queued" | "running" | "needs_you" | "requires_intervention" | "unknown");
+    decide::open(state).iter().copied().chain(stop.then_some("cancel")).collect()
 }
 /// A step may be tried again when it failed (or the engine failed what the Cooker approved) and the run is at rest.
 fn retryable(state: &str, step: &Value) -> bool {
-    matches!(state, "failed" | "changes_required" | "needs_you" | "waiting_human") && (matches!(step.s("cooker"), "failed" | "inconclusive" | "needs_you") || (step.s("cooker") == "planned" && step.i("attempt") > 1) || (step.s("engine") == "failed" && step.s("cooker") == "approved"))
+    control::retry_open(state) && (matches!(step.s("cooker"), "failed" | "inconclusive" | "needs_you") || (step.s("cooker") == "planned" && step.i("attempt") > 1) || (step.s("engine") == "failed" && step.s("cooker") == "approved"))
 }
 /// The agent an attempt runs on: the policy's, by attempt (`agents[min(n-1, last)]`); `unknown` when the policy names none.
 fn model(p: &Option<policy::Policy>, role: &str, attempt: u64) -> String {

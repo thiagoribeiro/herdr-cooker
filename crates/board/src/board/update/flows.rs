@@ -155,10 +155,22 @@ fn enter(s: &mut State) -> bool {
     if let Some(a) = s.ask.as_mut() { a.no = Some(Job::FlowKeep { text: words }); }
     true
 }
+/// A key that does something on the line the screen stands on now: its short words (the hint line, the detail's keys) and what it means (the ? menu).
+pub struct Offer { pub key: K, pub label: &'static str, pub means: &'static str }
+/// The one list of what the keys do here, in the order they are shown: the run's open actions (the library's own, `runs::view`), the step's retry, the session.
+pub fn offers(s: &State) -> Vec<Offer> {
+    let has = |what: &str| run(s).is_some_and(|r| r.arr("actions").iter().any(|a| a.as_str() == Some(what)));
+    let mut v = vec![];
+    if step(s).is_some_and(|x| x.b("retry")) { v.push(Offer { key: K::Yes, label: "try this step again", means: "try this step again, as a new attempt if the policy allows it" }); }
+    else if has("approve") { v.push(Offer { key: K::Yes, label: "approve", means: "approve the run: what was reviewed is what is there now" }); }
+    if has("fix") { v.push(Offer { key: K::SendBack, label: "fix", means: "a round that asked for changes starts the next one" }); }
+    if has("cancel") { v.push(Offer { key: K::Stop, label: "cancel", means: "cancel the run: each step is stopped and proved ended" }); }
+    if attempt(s).is_some_and(|a| session(s, a).is_ok()) { v.push(Offer { key: K::Open, label: "open its session", means: "go into the session of the selected attempt" }); }
+    if attempts_n(s) > 1 { v.push(Offer { key: K::NextAttempt, label: "earlier attempt", means: "the step's earlier attempt, round and again" }); }
+    v
+}
 /// What a key of the board does on this screen (the ? menu's line): None where it does nothing here.
 pub fn words(s: &State, k: K) -> Option<String> {
-    let has = |what: &str| run(s).is_some_and(|r| r.arr("actions").iter().any(|a| a.as_str() == Some(what)));
-    let retry = step(s).is_some_and(|x| x.b("retry"));
     match k {
         K::Up => Some("move between the start row, the runs and the steps of the opened run".into()),
         K::Fold => Some("on the start row: the previous workflow (the next with the other arrow)".into()),
@@ -167,12 +179,6 @@ pub fn words(s: &State, k: K) -> Option<String> {
         K::Menu => Some("this menu".into()),
         K::Close => Some("twice: close the board".into()),
         K::Enter => Some("on the start row: start the picked workflow, what you typed is its intent; on a run: send it back with what you typed".into()),
-        K::Yes if retry => Some("try this step again, as a new attempt if the policy allows it".into()),
-        K::Yes if has("approve") => Some("approve the run: what was reviewed is what is there now".into()),
-        K::SendBack if has("fix") => Some("a round that asked for changes starts the next one".into()),
-        K::Stop if has("cancel") => Some("cancel the run: each step is stopped and proved ended".into()),
-        K::Open => attempt(s).filter(|a| session(s, a).is_ok()).map(|_| "go into the session of the selected attempt".into()),
-        K::NextAttempt if attempts_n(s) > 1 => Some("the step's earlier attempt, round and again".into()),
-        _ => None,
+        _ => offers(s).into_iter().find(|o| o.key == k).map(|o| o.means.into()),
     }
 }

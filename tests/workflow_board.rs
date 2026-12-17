@@ -9,9 +9,9 @@ use serde_json::json;
 use sw::json::*;
 use sw::workflow::{decide, rounds};
 
-fn at_human(f: &Wf) { f.eng.says("r1", "running", &[]); f.to_human("approved"); f.eng.says("r1", "waiting", &[("human", "waiting")]); }
+pub fn at_human(f: &Wf) { f.eng.says("r1", "running", &[]); f.to_human("approved"); f.eng.says("r1", "waiting", &[("human", "waiting")]); }
 fn screen(f: &Wf) -> common::board::Board { let mut b = open(&f.w.root, 40); b.press(&["alt+e"]); b }
-fn exists(run: &str, file: &str) -> bool { sw::workflow::dir(run).unwrap().join(file).exists() }
+pub fn exists(run: &str, file: &str) -> bool { sw::workflow::dir(run).unwrap().join(file).exists() }
 
 #[test]
 fn a_run_started_by_the_command_line_is_the_same_run_when_the_board_is_closed_and_opened_again() {
@@ -180,10 +180,9 @@ fn a_run_is_started_from_an_empty_list_with_the_workflow_and_policy_shown_and_wh
     b.press(&["y"]);
     assert!(b.s.msg.contains("changed after you were asked"), "{}", b.s.msg);
     assert!(sw::workflow::snap::Start::load("tdd-1").unwrap().is_none() && eng.count("enqueue") == 0);
-    assert_eq!(b.s.value(), "", "the words went with the question");
-    b.press(&["esc"]);
+    assert_eq!(b.s.value(), "Add a greeting.", "a start that was refused gives the words back");
     b.load();
-    b.typed("Add a greeting."); b.press(&["enter", "y"]);
+    b.press(&["enter", "y"]);
     let st = sw::workflow::snap::Start::must("tdd-1").unwrap();
     assert_eq!((st.policy_hash.as_str(), eng.count("enqueue:tdd-1")), (one.as_str(), 1));
     assert_eq!(std::fs::read(sw::workflow::snap::snap("tdd-1").unwrap().join("intent.md")).unwrap(), b"Add a greeting.");
@@ -235,50 +234,30 @@ fn the_session_of_the_selected_attempt_opens_and_a_step_without_one_says_why() {
     let gone = json!({ "session": "nowhere/9" });
     assert!(sw::board::update::flows::session(&b.s, &gone).unwrap_err().contains("not on this board's list"));
 }
-const PAGE: &str = include_str!("../crates/web/src/webui/page/flows.js");
-const BOARD_JS: &str = include_str!("../crates/web/src/webui/page/board.js");
-
 #[test]
-fn the_web_board_shows_the_same_run_with_the_terminals_words_asks_before_acting_and_refuses_a_watcher() {
+fn the_hint_line_the_menu_and_the_detail_say_the_same_keys_and_none_is_offered_while_words_are_typed() {
     let f = started(json!({}));
     at_human(&f);
-    let snap = common::board::web(&f.w, "press", json!({ "id": "workflows" }));
-    let words = |v: &serde_json::Value| v.arr("rows").iter().map(|r| r.arr("line").iter().map(|p| p.s("t")).collect::<String>()).collect::<Vec<_>>().join("\n");
-    let rows = words(&snap.at("flows"));
-    assert!(rows.contains("＋ start") && rows.contains("r1") && rows.contains("waiting human"), "{rows}");
-    let snap = common::board::web(&f.w, "flowpick", json!({ "run": "r1", "step": "" }));
-    assert!(snap.at("flows").arr("rows").iter().any(|r| r.b("on") && r.s("run") == "r1"));
-    assert!(snap.arr("actions").iter().any(|a| a.s("id") == "yes"), "{}", snap.at("actions"));
-    // a button asks first; nothing is done until the answer
-    let asked = common::board::web(&f.w, "press", json!({ "id": "yes" }));
-    assert!(asked.at("ask").t("q").contains("Approve r1") && !exists("r1", "approval-0.json"));
-    // a device that only watches can look and cannot answer
-    assert!(common::board::web_as(&f.w, "test", "send", json!({ "text": "yes", "role": "watch" })).unwrap_err().contains("can only watch"));
-    assert!(common::board::web_as(&f.w, "test", "press", json!({ "id": "sayYes", "role": "watch" })).unwrap_err().contains("can only watch"));
-    assert!(!exists("r1", "approval-0.json"));
-    common::board::web(&f.w, "press", json!({ "id": "sayYes" }));
-    assert!(exists("r1", "approval-0.json"));
+    let mut b = screen(&f);
+    b.press(&["down"]);
+    let offers = sw::board::update::flows::offers(&b.s);
+    assert_eq!(offers.iter().map(|o| o.label).collect::<Vec<_>>(), ["approve", "cancel", "open its session", "earlier attempt"]);
+    let (text, menu) = (b.text(), sw::board::update::menu::items(&b.s));
+    for o in &offers {
+        let key = sw::board::keys::name(o.key);
+        assert!(text.contains(&format!("{key} {}", o.label)), "{key} {}: {text}", o.label);
+        assert!(menu.iter().any(|i| i.id == o.key && i.label == o.means), "the ? menu has {}", o.label);
+    }
+    b.typed("some words");
+    let hint = b.text().lines().rev().find(|l| l.contains("esc back")).unwrap().to_string();
+    assert!(hint.contains("send the run back with these words") && !hint.contains("approve") && !hint.contains("cancel"), "{hint}");
 }
 #[test]
-fn the_web_board_starts_a_run_from_an_empty_list_the_way_the_terminal_does() {
-    let w = common::world();
-    catalog(DAG);
-    let eng = FakeEngine::new();
-    sw::workflow::dagu::set_fake(Some(eng.clone()));
-    policy(json!({}));
-    let snap = common::board::web(&w, "press", json!({ "id": "workflows" }));
-    let st = snap.at("flows").at("start");
-    assert_eq!((st.arr("workflows").len(), st.arr("policies").len()), (1, 1), "{st}");
-    assert!(!snap.at("flows").at("empty").is_null());
-    let kept = common::board::web(&w, "send", json!({ "text": "Add a greeting." }));
-    assert!(kept.at("ask").t("q").contains("Start tdd as tdd-1?"), "{}", kept.at("ask"));
-    assert_eq!(eng.count("enqueue"), 0);
-    let done = common::board::web(&w, "press", json!({ "id": "sayYes" }));
-    assert_eq!(eng.count("enqueue:tdd-1"), 1);
-    assert!(done.at("flows").arr("rows").iter().any(|r| r.s("run") == "tdd-1"), "{}", done.at("flows"));
-}
-#[test]
-fn the_page_draws_what_the_board_sends_and_every_button_is_the_boards_own_key() {
-    for part in ["f.rows.map", "ink(r.line)", "f.detail.flatMap", "snap.actions", "onPress(b.id)", "onTap(r.run, r.step)", "onSend(text)", "f.start"] { assert!(PAGE.contains(part), "{part}"); }
-    assert!(BOARD_JS.contains(r#"call("flowpick""#) && BOARD_JS.contains(r#"press("back")"#) && BOARD_JS.contains(r#"classList.toggle("has-flows""#));
+fn an_action_the_board_does_not_know_is_refused_and_never_taken_for_a_cancel_and_words_come_back_when_the_job_fails() {
+    let f = started(json!({}));
+    f.eng.says("r1", "running", &[]);
+    assert!(sw::board::job_flow::act("r1", "cancell", "", 0, 0, "", "").unwrap_err().msg.contains("does not know"));
+    assert!(!sw::exec::cancel::run_cancelled("r1"));
+    let d = sw::board::job::run(sw::board::job::Job::Flow { run: "r1".into(), act: "approve".into(), step: String::new(), round: 0, attempt: 0, seen: "x".into(), text: "my words".into() });
+    assert!(!d.ok && d.then.iter().any(|t| matches!(t, sw::board::job::Then::Unsent { text, .. } if text == "my words")), "{:?}", d.flash);
 }

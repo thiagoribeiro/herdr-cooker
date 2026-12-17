@@ -150,6 +150,8 @@ pub fn run(job: Job) -> Done {
         Job::CoordSend { text, about, .. } => Some((text.clone(), about.clone())),
         Job::Add { text, .. } => Some((text.clone(), String::new())),
         Job::Describe { id, text } => Some((text.clone(), id.clone())),
+        Job::Flow { text, .. } if !text.is_empty() => Some((text.clone(), String::new())),
+        Job::FlowStart { intent, .. } => Some((intent.clone(), String::new())),
         Job::Far { host, action, req, .. } if action == "tell" => Some((req.t("text"), format!("{host}:{}", req.s("id")))),
         _ => None,
     };
