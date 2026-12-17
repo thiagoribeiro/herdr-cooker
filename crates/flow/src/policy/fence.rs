@@ -30,7 +30,7 @@ fn records() -> Fence {
     let (files, dirs) = brokers();
     let hide: Vec<PathBuf> = std::iter::once(policy::dir().join(".key")).chain(told).chain(files).filter_map(real).fold(vec![], |mut v, p| { if !v.contains(&p) { v.push(p); } v });
     let blank = std::iter::once(herdr).chain(dirs).filter_map(real).collect();
-    Fence { guard, open, hide, pin, blank }
+    Fence { guard, open, hide, pin, blank, pids: false }
 }
 /// What the user's account offers to have a program started outside a mount, as it stands here: (sockets, folders of them). Only what exists is named.
 /// Not named, and not reached by this: a program started by the user's login (ssh to this machine with a key or the agent, `at`, a cron job).
@@ -47,16 +47,30 @@ fn whole(tree: &Path, open: Vec<PathBuf>) -> Fence {
     f.open.extend(open);
     f
 }
+/// The fence of a deterministic check of a workflow: the code it runs is the worktree's, written by a step's agent, so it runs where that
+/// agent's own program runs: the board's records and home read-only, herdr and the brokers out of reach, the protected paths read-only,
+/// the tree and its build folders writable, in a process namespace that dies with its supervisor.
+pub fn check(p: &Policy, tree: &Path) -> Fence {
+    let mut f = writer(p, tree, vec![]);
+    f.pids = true;
+    f
+}
+fn writer(p: &Policy, tree: &Path, own: Vec<PathBuf>) -> Fence {
+    let mut fence = records();
+    for rel in &p.protected {
+        // A protected path is the worktree's own, with no link along it: else the whole tree is guarded.
+        match std::fs::canonicalize(tree.join(rel)) {
+            Ok(real) if real == tree.join(rel) => fence.guard.push(real),
+            _ => return whole(tree, own),
+        }
+    }
+    fence
+}
 /// The fence of this step under its policy: every step has one (the board's records at least).
 pub fn for_role(s: &Step, p: &Policy, role: &Role, tree: &Path) -> Fence {
     let own = tree.join(result::dir(&s.at()));
     if !role.writes { return whole(tree, vec![own]); }
-    let mut fence = records();
-    for rel in &p.protected {
-        // A protected path is the worktree's own, with no link along it: else the whole tree is guarded.
-        match std::fs::canonicalize(tree.join(rel)) { Ok(real) if real == tree.join(rel) => fence.guard.push(real), _ => return whole(tree, vec![own]) }
-    }
-    fence
+    writer(p, tree, vec![own])
 }
 /// The fence of this step's row; a row whose policy cannot be read has the whole worktree fenced.
 pub fn of(t: &Obj) -> Fence {

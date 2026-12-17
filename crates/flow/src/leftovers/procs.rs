@@ -2,6 +2,8 @@
 //! stopping them before the folder goes, as stopping a task ends its panes: this user's own processes only, never this
 //! one or one it runs under. A process runs from a folder when its working folder or its program is in it (Linux:
 //! /proc; elsewhere `lsof`).
+use crate::store::procid::{inspect, Seen};
+use std::{fs, io};
 use std::path::{Path, PathBuf};
 
 fn inside(p: &Path, dir: &Path) -> bool { p.starts_with(dir) }
@@ -26,18 +28,38 @@ pub fn own_line() -> Vec<i32> {
 }
 /// A process that is gone, or a zombie that only waits for its parent to read it.
 fn ended(pid: i32) -> bool { !crate::herdr::procs::running(pid as i64) }
-/// This user's processes, each with its `/proc` folder (Linux; nothing elsewhere).
-fn mine() -> Vec<(i32, PathBuf)> {
+/// Process directories may be owned by root when a process is non-dumpable. For proof, read the real and effective UIDs.
+fn owned(entry: &fs::DirEntry, uid: u32, proof: bool) -> io::Result<bool> {
     use std::os::unix::fs::MetadataExt;
-    if !cfg!(target_os = "linux") { return vec![]; }
-    let me = crate::agents::scratch::uid();
-    std::fs::read_dir("/proc").into_iter().flatten().flatten()
-        .filter_map(|e| Some((e.file_name().to_str()?.parse::<i32>().ok()?, e))).filter(|(_, e)| e.metadata().is_ok_and(|m| m.uid() == me)).map(|(p, e)| (p, e.path())).collect()
+    if !proof { return Ok(entry.metadata()?.uid() == uid); }
+    let status = fs::read(entry.path().join("status"))?;
+    let line = status.split(|&b| b == b'\n').find_map(|line| line.strip_prefix(b"Uid:"));
+    let mut uids = line.and_then(|line| std::str::from_utf8(line).ok()).unwrap_or("").split_whitespace().map(str::parse::<u32>);
+    match (uids.next(), uids.next()) {
+        (Some(Ok(real)), Some(Ok(effective))) => Ok(real == uid || effective == uid),
+        _ => Err(io::Error::new(io::ErrorKind::InvalidData, "missing process UIDs")),
+    }
+}
+/// The shared /proc walk. Its errors are retained for callers that need proof.
+fn mine(exclude: Vec<i32>, proof: bool) -> io::Result<impl Iterator<Item = io::Result<(i32, PathBuf)>>> {
+    let dirs = cfg!(target_os = "linux").then(|| fs::read_dir("/proc")).transpose()?;
+    let uid = crate::agents::scratch::uid();
+    Ok(dirs.into_iter().flatten().filter_map(move |entry| {
+        let entry = match entry { Ok(e) => e, Err(e) => return Some(Err(e)) };
+        let pid = entry.file_name().to_str()?.parse::<i32>().ok()?;
+        if exclude.contains(&pid) { return None; }
+        match owned(&entry, uid, proof) {
+            Ok(true) => Some(Ok((pid, entry.path()))),
+            Ok(false) => None,
+            Err(_) if ended(pid) => None,
+            Err(e) => Some(Err(io::Error::new(e.kind(), format!("cannot read PID {pid} ownership: {e}")))),
+        }
+    }))
 }
 #[cfg(target_os = "linux")]
 fn running_from(dir: &Path) -> Vec<i32> {
     let link = |at: &Path, w: &str| std::fs::read_link(at.join(w)).ok().map(|p| PathBuf::from(p.display().to_string().trim_end_matches(" (deleted)")));
-    mine().into_iter().filter(|(_, at)| link(at, "cwd").map(|p| inside(&p, dir)).unwrap_or(false) || link(at, "exe").map(|p| inside(&p, dir)).unwrap_or(false)).map(|(p, _)| p).collect()
+    mine(vec![], false).into_iter().flatten().flatten().filter(|(_, at)| link(at, "cwd").map(|p| inside(&p, dir)).unwrap_or(false) || link(at, "exe").map(|p| inside(&p, dir)).unwrap_or(false)).map(|(p, _)| p).collect()
 }
 #[cfg(not(target_os = "linux"))]
 fn running_from(dir: &Path) -> Vec<i32> {
@@ -85,17 +107,68 @@ pub fn end_seen(seen: &[(i32, Option<String>)]) -> Vec<i32> {
     }
     seen.iter().filter(|m| !gone(m)).map(|m| m.0).collect()
 }
-/// This user's processes, this program's own and the ones it runs under left out, that have `key` in the environment they
-/// started with and whose value `is` accepts. Linux only.
+/// Best-effort token lookup used by pane cleanup and searches for task processes.
 pub fn with_env(key: &str, is: impl Fn(&str) -> bool) -> Vec<i32> {
-    let own = own_line();
-    mine().into_iter().map(|(p, _)| p).filter(|p| !own.contains(p) && !ended(*p) && !this_program(*p))
-        .filter(|p| matches!(crate::herdr::procs::environ(*p as i64, key), Some(Some(v)) if is(&v))).collect()
+    env_matches(key, is, false).unwrap_or_default().into_iter().map(|(pid, _)| pid).collect()
+}
+/// A check needs proof across the whole token census before it can be retried.
+pub fn with_env_checked(key: &str, token: &str) -> Result<Vec<(i32, Option<String>)>, String> {
+    if !cfg!(target_os = "linux") { return Err("its token cannot be looked for here (needs /proc)".into()); }
+    env_matches(key, |value| value == token, true).map_err(|why| format!("incomplete /proc census: {why}"))
+}
+fn live_start(pid: i32) -> Result<Option<String>, String> {
+    match inspect(pid.into()) {
+        Seen::None | Seen::Info(crate::store::procid::Info { zombie: true, .. }) => Ok(None),
+        Seen::Info(info) => Ok(Some(info.start)),
+        Seen::Denied => Err(format!("cannot identify PID {pid}")),
+    }
+}
+fn env_matches(key: &str, is: impl Fn(&str) -> bool, proof: bool) -> Result<Vec<(i32, Option<String>)>, String> {
+    let mut tied = vec![];
+    for entry in mine(own_line(), proof).map_err(|e| e.to_string())? {
+        let (pid, _) = match entry {
+            Ok(p) => p,
+            Err(e) if proof => return Err(e.to_string()),
+            Err(_) => continue,
+        };
+        let start = if proof {
+            let Some(start) = live_start(pid)? else { continue };
+            Some(start)
+        } else {
+            if ended(pid) || this_program(pid) { continue; }
+            None
+        };
+        let env = crate::herdr::procs::environ(pid.into(), key);
+        if let Some(start) = &start {
+            let Some(now) = live_start(pid)? else { continue };
+            if &now != start { return Err(format!("identity of PID {pid} changed while reading its environment")); }
+        }
+        if matches_token(pid, env, &is, proof)? { tied.push((pid, start)); }
+    }
+    Ok(tied)
+}
+fn matches_token(pid: i32, env: Option<Option<String>>, is: impl Fn(&str) -> bool, proof: bool) -> Result<bool, String> {
+    match env {
+        Some(Some(value)) => Ok(is(&value)),
+        None if proof => Err(format!("cannot read PID {pid} environment")),
+        _ => Ok(false),
+    }
+}
+#[cfg(test)]
+mod census_tests {
+    #[test]
+    fn proof_distinguishes_an_unreadable_environment_from_an_absent_token() {
+        let matches = |v: &str| v == "check";
+        assert!(super::matches_token(1, None, matches, true).is_err());
+        assert!(!super::matches_token(1, None, matches, false).unwrap());
+        assert!(!super::matches_token(1, Some(None), matches, true).unwrap());
+        assert!(super::matches_token(1, Some(Some("check".into())), matches, true).unwrap());
+    }
 }
 /// This user's processes with a file open under `dir`, this program's own left out. Linux only.
 pub fn holding(dir: &Path) -> Vec<i32> {
-    let (dir, own) = (std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()), own_line());
-    mine().into_iter().map(|(p, _)| p).filter(|p| !own.contains(p) && crate::herdr::procs::links(*p as i64).iter().any(|l| Path::new(l).starts_with(&dir))).collect()
+    let dir = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    mine(own_line(), false).into_iter().flatten().flatten().map(|(p, _)| p).filter(|p| crate::herdr::procs::links(*p as i64).iter().any(|l| Path::new(l).starts_with(&dir))).collect()
 }
 /// This user's processes started for a task, wherever they run now: their temporary folder (`TMPDIR`, which only a
 /// task's agent and reviewers get, temp.rs) is in `tmp`. This program's own runs are left out. Linux only.

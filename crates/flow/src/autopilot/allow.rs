@@ -17,11 +17,11 @@ use crate::store::tasks::find;
 const READS: [&str; 9] = ["list", "ls", "show", "details", "rules", "models", "status", "summary", "usage"];
 fn sub(pos: &[String]) -> &str { pos.get(1).map(|s| s.as_str()).unwrap_or("") }
 fn reads(cmd: &str, pos: &[String]) -> bool {
-    READS.contains(&cmd) || (cmd == "budget" && ["", "status"].contains(&sub(pos))) || (cmd == "policy" && ["", "list", "show"].contains(&sub(pos))) || (cmd == "autopilot" && !["on", "off"].contains(&sub(pos))) || (cmd == "coordinator" && ["where", "status", "context", "usage", "history", "help", ""].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) == "list")
+    READS.contains(&cmd) || (cmd == "budget" && ["", "status"].contains(&sub(pos))) || (cmd == "policy" && ["", "list", "show"].contains(&sub(pos))) || (cmd == "workflow" && ["", "list", "validate", "status", "inspect"].contains(&sub(pos))) || (cmd == "autopilot" && !["on", "off"].contains(&sub(pos))) || (cmd == "coordinator" && ["where", "status", "context", "usage", "history", "help", ""].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) == "list")
 }
 /// Does this command switch autopilot, or write a coordinator's setting?
 fn switches(cmd: &str, pos: &[String]) -> bool {
-    (cmd == "budget" && sub(pos) == "settle") || (cmd == "coordinator" && ["memory", "checkpoint"].contains(&sub(pos))) || (cmd == "autopilot" && ["on", "off"].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) != "list") || (cmd == "policy" && !["", "list", "show"].contains(&sub(pos))) || (["set", "unset"].contains(&cmd) && pos.get(1).map(|n| n.starts_with("coordinator.") || n.starts_with("autopilot.") || n.starts_with("budget.")).unwrap_or(false))
+    (cmd == "budget" && sub(pos) == "settle") || (cmd == "coordinator" && ["memory", "checkpoint"].contains(&sub(pos))) || (cmd == "autopilot" && ["on", "off"].contains(&sub(pos))) || (cmd == "mandate" && sub(pos) != "list") || (cmd == "policy" && !["", "list", "show"].contains(&sub(pos))) || (cmd == "workflow" && !["", "list", "validate", "status", "inspect"].contains(&sub(pos))) || (["set", "unset"].contains(&cmd) && pos.get(1).map(|n| n.starts_with("coordinator.") || n.starts_with("autopilot.") || n.starts_with("budget.")).unwrap_or(false))
 }
 fn no(msg: String) -> Res<Option<Co>> { Err(crate::err::Error::refused(msg)) }
 fn refused(what: &str, rule: &str) -> Res<Option<Co>> { no(format!("Refused in an autopilot wake: {what}. {rule}")) }

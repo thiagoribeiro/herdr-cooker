@@ -14,6 +14,7 @@ pub mod panes;
 pub mod pilot;
 pub mod procs;
 pub mod step;
+pub mod workflow;
 pub mod worktrees;
 
 use serde_json::{json, Value};

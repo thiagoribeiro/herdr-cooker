@@ -30,6 +30,7 @@ impl Tool {
                 for o in &f.open { let o = o.display().to_string(); v.extend(["--bind".into(), o.clone(), o]); } // after its guard: mounted over it
                 for h in &f.hide { v.extend(["--ro-bind".into(), "/dev/null".into(), h.display().to_string()]); }
                 for b in &f.blank { v.extend(["--tmpfs".into(), b.display().to_string()]); }
+                if f.pids { v.push("--unshare-pid".into()); }
                 v.extend(["--die-with-parent".into(), "--".into()]);
                 v
             }

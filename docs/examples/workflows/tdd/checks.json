@@ -1,0 +1,3 @@
+{
+  "tests": ["sh", "-c", "printf 'Hello, world!\\n' | cmp - greeting.txt"]
+}
