@@ -249,3 +249,44 @@ fn what_the_human_types_into_the_terminal_after_a_decision_turn_ended_is_theirs_
     assert!(sw::coordinator::decide_turn::decision_turn(&co).is_none());
     assert!(ok(&["add", "Their own task", "--repo", "proj"]).contains("added"));
 }
+
+/// A decision turn that acted once and whose task moved on: the decision is `consumed`, the turn still looks open.
+fn consumed_in_turn(w: &World) -> Co {
+    let (co, id) = turn_on_delivery(w);
+    ok(&["tell", &id, "Please also cover the docs."]);
+    set(&id, |t| t.put("stage", "working"));
+    in_pane(w, "");
+    beat(w);
+    assert_eq!(state_of(&co, &id), "consumed", "{:?}", decisions(&co));
+    co
+}
+/// What the human types into the terminal now, as herdr shows it (no `completion_seq`), is theirs.
+fn the_humans_turn_is_theirs(w: &World, co: &Co) {
+    busy(w, co);
+    in_pane(w, &pane_of(co));
+    assert!(sw::coordinator::decide_turn::decision_turn(co).is_none());
+    assert!(ok(&["add", "Their own task", "--repo", "proj"]).contains("added"));
+}
+
+#[test]
+fn a_consumed_decisions_turn_is_closed_for_good_when_it_ends_though_nothing_else_changed() {
+    let w = pilot_world();
+    let co = consumed_in_turn(&w);
+    end_turn(&w, &co);
+    beat(&w); // nothing but the latch changes now: it is still written
+    assert_eq!(sw::coordinator::state::get(&co).unwrap().at("decision").at("ended"), &json!(true));
+    assert_eq!(said(&w, &co).len(), 1);
+    the_humans_turn_is_theirs(&w, &co);
+}
+
+#[test]
+fn after_a_coordinator_restart_the_turn_of_a_consumed_decision_is_closed_by_the_next_pass() {
+    let w = pilot_world();
+    let co = consumed_in_turn(&w);
+    // the run it was typed in is gone: a state saved as the pass used to leave it (the decision turn never marked ended)
+    sw::coordinator::state::change(&co, |c| { c.put("startedAt", c.i("startedAt") + 1); true }).unwrap();
+    beat(&w);
+    assert_eq!(sw::coordinator::state::get(&co).unwrap().at("decision").at("ended"), &json!(true));
+    assert_eq!(said(&w, &co).len(), 1, "no new turn for a consumed decision");
+    the_humans_turn_is_theirs(&w, &co);
+}
