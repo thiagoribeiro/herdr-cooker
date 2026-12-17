@@ -19,8 +19,8 @@ Putting a file back is harmless (it is the base again); an edit that stays is re
 
 Changing the specification or the tests is a decision of a person: commit a new base, `workflow cancel` the run, start another with the new commit. What the old run proved (RED, tests,
 review) is not read by the new one: a gate reads only the steps of its own run, and a run on another base commit is another run.
-The budget of the pair is the sum of the two policies' `max_tokens` (300000 and 600000 in the examples); each run stops starting steps at its own.
-The board counts input, output **and cache reads and writes** of every request, so a session of eight requests on a real repository counted about 400000 here (41000 to 124000 per request over 192 saved sessions of 8 to 30 requests): with the `claude` program these caps start nothing after the first step or two. Raise them to what the task needs before a real run.
+The budget of the pair is the sum of the two policies' `max_tokens` (2500000 and 6000000 in the examples); each run stops starting steps at its own.
+The board counts input, output **and cache reads and writes** of every request, so a session of eight requests on a real repository counted about 400000 here (41000 to 124000 per request over 192 saved sessions of 8 to 30 requests): size the caps from that, not from the output alone. A step already running is never cut by a cap; only the next one is not started.
 
 ## The person's part
 Authorizing a policy (`herdr-cooker policy authorize FILE`), starting a run, `decide approve|fix|push-back|reject`, committing the base and `workflow trust` are the person's commands; an agent
