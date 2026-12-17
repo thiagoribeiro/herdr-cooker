@@ -15,6 +15,8 @@ fn of(words: impl Into<String>, cli: Option<String>) -> Option<Line> { Some(Line
 
 /// Key `k`'s line for the row `r` right now; None where it does nothing.
 pub fn line(s: &State, k: K, r: Option<&Obj>) -> Option<Line> {
+    // On the workflows screen the keys that act on a task do not: the ones that act on a run say so, the rest do nothing.
+    if s.flows.is_some() { return super::flows::words(s, k).map(|w| Line { words: w, cli: None }); }
     // A key resolve.rs answers is its action's; one it answers nothing for has no arm below either.
     if let Some(a) = resolve(s, k, r) { return a.listed().then(|| Line { words: a.words(), cli: a.case().1.and_then(|c| fill(s, k, c, r)) }); }
     if r.is_none() { if let Some(w) = super::pilot::menu_label(s, k) { return of(w, None); } } // a coordinator's row
@@ -41,6 +43,7 @@ pub fn line(s: &State, k: K, r: Option<&Obj>) -> Option<Line> {
         K::Side => of(format!("{} the side panel: this task, beside the list", if s.side { "hide" } else { "show" }), None),
         K::Cards => of(if s.cards { "back to the compact list" } else { "the tasks as cards: what each does, who is on it, what is next" }, None),
         K::Panel => of(if s.full { "back to the list" } else { "show the whole task, full screen" }, None),
+        K::Flows => of("the workflows: start one, and see and drive its runs", fill(s, k, "list", r)),
         K::ArchiveView => of(format!("{} the archive", if s.archive_view { "hide" } else { "show" }), (!s.archive_view).then(|| fill(s, k, "open", r)).flatten()),
         K::ByRepo => of(if s.by_machine { "group by status" } else if s.by_repo { "group by machine: each machine's tasks under its name" } else { "group by repo: see which repo each task is in" }, None),
         K::AllDone => of(if s.all_done { "hide the done tasks" } else { "show all done" }, None),

@@ -92,7 +92,7 @@
    /            typed first: pick a skill of whom you talk to
 
  ctrl: does something
- ↓ 53 more
+ ↓ 54 more
 
 ────────────────────────────────────────────────────────────────────────────────
 ❯ Add a task

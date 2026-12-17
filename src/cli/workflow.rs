@@ -8,7 +8,7 @@ use crate::err::Res;
 use crate::json::*;
 use crate::step::drive::{asked, watch_signals, Ask};
 use crate::step::report;
-use crate::workflow::{catalog::{self, Origin}, check, control, dagu, decide, effect, project, snap::Start, start, step};
+use crate::workflow::{catalog::{self, Origin}, check, control, dagu, decide, effect, project, snap::Start, start, step, target::Target};
 use std::path::{Path, PathBuf};
 
 fn sub(a: &Args) -> &str { a.pos.get(1).map(String::as_str).unwrap_or("list") }
@@ -16,6 +16,13 @@ pub fn wrapped(a: &Args) -> bool { ["step", "check", "verify"].contains(&sub(a))
 fn repo(a: &Args) -> PathBuf { a.flags.so("repo").map(PathBuf::from).unwrap_or_else(|| crate::store::repos::primary_root(&context_folder())) }
 fn need<'a>(a: &'a Args, n: usize, what: &str) -> Res<&'a str> { a.pos.get(n).map(String::as_str).ok_or_else(|| crate::err::Error::refused(format!("workflow {} needs {what}", sub(a)))) }
 fn flag<'a>(a: &'a Args, k: &str) -> Res<&'a str> { a.flags.so(k).ok_or_else(|| crate::err::Error::refused(format!("workflow {} needs --{k}", sub(a)))) }
+/// What a confirmation was for (`--round N --attempt N --seen HASH`, all three or none), checked by the function that applies the effect.
+fn pin(a: &Args, run: &str, step: &str) -> Res<Option<Target>> {
+    let (round, attempt, seen) = (a.flags.so("round"), a.flags.so("attempt"), a.flags.so("seen"));
+    let Some(seen) = seen else { if round.is_some() || attempt.is_some() { crate::refuse!("workflow {} takes --round, --attempt and --seen together", sub(a)); } return Ok(None) };
+    let num = |v: Option<&str>, k: &str| v.and_then(|v| v.parse().ok()).ok_or_else(|| crate::err::Error::refused(format!("workflow {} needs --{k} with --seen", sub(a))));
+    Ok(Some(Target { run: run.into(), step: step.into(), round: num(round, "round")?, attempt: num(attempt, "attempt")?, seen: seen.into() }))
+}
 fn from(a: &Args) -> Res<Origin> { Origin::of(a.flags.so("from").unwrap_or("global")) }
 /// The wrappers: their own exit codes (0 approved, 10 not approved, 1 failed, 42 a person, 43 not known, 44 stopped).
 pub fn wrapper(a: &Args) -> i32 {
@@ -64,12 +71,14 @@ pub fn command(a: &Args) -> Res<(Value, String)> {
             said(v)
         }
         "cancel" => said(control::cancel(need(a, 2, "RUN")?, None)?),
-        "retry" => said(control::retry(&*dagu::engine()?, need(a, 2, "RUN")?, need(a, 3, "STEP")?)?),
+        "retry" => { let (run, step) = (need(a, 2, "RUN")?, need(a, 3, "STEP")?); said(control::retry(&*dagu::engine()?, run, step, pin(a, run, step)?.as_ref())?) }
         "decide" => {
             let (eng, run) = (dagu::engine()?, need(a, 2, "RUN")?);
-            said(match need(a, 3, "approve, push-back, fix or reject")? {
-                "approve" => decide::approve(&*eng, run)?, "fix" => decide::fix(&*eng, run)?, "reject" => decide::reject(&*eng, run)?,
-                "push-back" => decide::push_back(&*eng, run, Path::new(flag(a, "feedback")?))?,
+            let what = need(a, 3, "approve, push-back, fix or reject")?;
+            let pin = pin(a, run, "")?; // a decision is about the round, whose first step's attempt it names
+            said(match what {
+                "approve" => decide::approve(&*eng, run, pin.as_ref())?, "fix" => decide::fix(&*eng, run, pin.as_ref())?, "reject" => decide::reject(&*eng, run, pin.as_ref())?,
+                "push-back" => decide::push_back(&*eng, run, Path::new(flag(a, "feedback")?), pin.as_ref())?,
                 other => crate::refuse!("workflow decide takes approve, push-back, fix or reject, not `{other}`"),
             })
         }

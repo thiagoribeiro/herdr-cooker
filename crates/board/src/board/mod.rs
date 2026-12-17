@@ -8,6 +8,7 @@ pub mod data;
 pub mod job;
 pub mod job_diff;
 pub mod job_far;
+pub mod job_flow;
 pub mod run;
 pub mod screens;
 pub mod skills;

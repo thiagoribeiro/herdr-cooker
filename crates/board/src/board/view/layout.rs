@@ -94,7 +94,7 @@ fn draw_at(s: &mut State, t: &Theme, width: usize, rows: usize) -> Screen {
     let auto = s.auto().cloned();
     // The skill list over the box (skills.rs) takes the message's room while it shows.
     let picks = super::guard::part(|| super::skills::skill_lines(s, t, width, rows_n / 3)).unwrap_or_default();
-    s.chat_folded = (s.full || s.auto_open || s.menu.is_some() || !picks.is_empty() || rows_n < 14) && !who.as_ref().map(|w| w.always).unwrap_or(false);
+    s.chat_folded = (s.full || s.auto_open || s.flows.is_some() || s.menu.is_some() || !picks.is_empty() || rows_n < 14) && !who.as_ref().map(|w| w.always).unwrap_or(false);
     let framed = !s.chat_folded && s.ask.is_none() && chat_up(s, who.as_ref()) && who.as_ref().map(|w| w.said).unwrap_or(false) && width >= 8;
     // What just happened, on a line of its own: the hints below it stay readable.
     let stale = if s.stale.is_empty() { String::new() } else if !s.ctx.can_reload { "herdr-cooker was updated: close the board and open it again for the new version.".into() } else { "herdr-cooker was updated: the new version loads when nothing is half typed.".into() };
@@ -107,7 +107,7 @@ fn draw_at(s: &mut State, t: &Theme, width: usize, rows: usize) -> Screen {
     let said: Vec<Inked> = broke.iter().map(|b| failed(b, width)).chain(said).collect();
     // The text box grows with a draft that wraps, up to half the window: a longer draft scrolls inside it.
     let box_rows = (rows_n as i64 - 4 - head_n as i64 - if super::textbox::airy(s) { 2 } else { 0 } - if selected_job.is_some() { 1 } else { 0 }).min((rows_n / 2).max(5) as i64).max(1) as usize;
-    let (mut input, mut cursor) = super::guard::part(|| if s.ask.is_some() { (super::ask::ask_lines(s, width, rows_n), None) } else if (framed || super::chat_title::title(s, r.as_ref()).is_some()) && width >= 8 { chat_box(s, width, box_rows, r.as_ref(), &[]) } else { box_lines(s, width, box_rows, r.as_ref()) })
+    let (mut input, mut cursor) = super::guard::part(|| if s.ask.is_some() { (super::ask::ask_lines(s, width, rows_n), None) } else if (framed || (s.flows.is_none() && super::chat_title::title(s, r.as_ref()).is_some())) && width >= 8 { chat_box(s, width, box_rows, r.as_ref(), &[]) } else { box_lines(s, width, box_rows, r.as_ref()) })
         .unwrap_or_else(|why| (vec![Inked::of("─".repeat(width), Ink::Rule), failed(&format!("The text box could not be shown: {why}"), width), Inked::of("─".repeat(width), Ink::Rule)], None));
     // The message takes the lines it needs: with its box up to two thirds of the window, and only rows the list can
     // spare. Under the whole task and the menu it keeps to a third. A longer one scrolls.
@@ -157,6 +157,7 @@ fn draw_at(s: &mut State, t: &Theme, width: usize, rows: usize) -> Screen {
     s.list_at = None;
     let shown_job = s.job().cloned();
     let top: Vec<Inked> = if s.menu.is_some() { super::menu::menu_lines(s, t, width, h) }
+        else if s.flows.is_some() { super::guard::part(|| super::flows::flows_full(s, t, width, h)).unwrap_or_else(|why| vec![Inked::new(), failed(&format!("The workflows could not be shown: {why}"), width)]) }
         else if let (Some(a), true) = (&auto, s.auto_open) { super::panel::auto::auto_full(s, t, a, width, h) }
         else if crate::board::update::edit::mine_open(s) { super::panel::page::mine_full(s, t, width, h) }
         else if let (true, None, Some(c)) = (s.full, &r, crate::board::update::pilot::selected(s)) { super::panel::coord::coord_full(s, &c, width, h) }

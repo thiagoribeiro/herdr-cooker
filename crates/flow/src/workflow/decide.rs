@@ -8,6 +8,7 @@ use super::effect::{once, Eff, Recon};
 use super::engine::Engine;
 use super::project::{load, project};
 use super::snap::{snap, Start};
+use super::target::Target;
 use super::yaml::{Dag, Kind};
 use super::{check, rounds};
 use crate::err::Res;
@@ -54,18 +55,23 @@ pub(super) fn verify_round(st: &Start, dag: &Dag, round: u32) -> Res<Result<(), 
     if kept.i("schema_version") != 1 || kept.s("run") != run { return Ok(Err("the approval is for another run or schema".into())); }
     Ok(evidence(st, dag, round).and_then(|now| if &now == kept.at("evidence") { Ok(()) } else { Err("what was approved is not what is there now".into()) }))
 }
+/// What a person may decide about a run in this state: the one table the guards below and the boards' buttons both read.
+pub fn open(state: &str) -> &'static [&'static str] {
+    match state { "waiting_human" => &["approve", "push-back", "reject"], "changes_required" => &["fix"], _ => &[] }
+}
 fn waiting(eng: &dyn Engine, st: &Start, dag: &Dag) -> Res<Value> {
     let v = project(st, dag, eng)?;
-    if v.s("state") != "waiting_human" { crate::refuse!("run {} is {}: a decision is for a run waiting for a person", st.run, v.s("state")); }
+    if !open(v.s("state")).contains(&"approve") { crate::refuse!("run {} is {}: a decision is for a run waiting for a person", st.run, v.s("state")); }
     Ok(v)
 }
 /// Approves the round: the record, then the engine's human step.
-pub fn approve(eng: &dyn Engine, run: &str) -> Res<Value> {
+pub fn approve(eng: &dyn Engine, run: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     let dagfile = st.verify()?;
     waiting(eng, &st, &dag)?;
     let round = rounds::current(run, &dag.root().to_string())?;
     let ev = evidence(&st, &dag, round).map_err(crate::err::Error::refused)?;
+    if let Some(p) = pin { p.check(&st, &dag)?; } // the object asked about is the one approved, checked where the approval is written
     let f = approval_file(run, round)?;
     crate::store::files::write_first(&f, serde_json::to_string_pretty(&json!({ "schema_version": 1, "run": run, "evidence": ev, "at": crate::clock::now() }))?.as_bytes(), Some(0o444))?;
     let kept: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
@@ -74,10 +80,11 @@ pub fn approve(eng: &dyn Engine, run: &str) -> Res<Value> {
     project(&st, &dag, eng)
 }
 /// A person's words send the round back: a new round of the first step with them as its input, then the engine rewinds.
-pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path) -> Res<Value> {
+pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     let dagfile = st.verify()?;
     waiting(eng, &st, &dag)?;
+    if let Some(p) = pin { p.check(&st, &dag)?; }
     let bytes = std::fs::read(feedback).map_err(|e| crate::err::Error::refused(format!("{}: {e}", feedback.display())))?;
     if bytes.is_empty() || bytes.len() > 65536 { crate::refuse!("the feedback is 1 byte to 64 KiB"); }
     let (round, root) = (rounds::deciding(run, dag.root())?, dag.root());
@@ -91,9 +98,10 @@ pub fn push_back(eng: &dyn Engine, run: &str, feedback: &std::path::Path) -> Res
     project(&st, &dag, eng)
 }
 /// A round that asked for changes (a reviewer's `changes_required`, a check that failed) starts the next one, with what it said as input.
-pub fn fix(eng: &dyn Engine, run: &str) -> Res<Value> {
+pub fn fix(eng: &dyn Engine, run: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     st.verify()?;
+    if let Some(p) = pin { p.check(&st, &dag)?; } // what was asked about first: a round that moved on says so
     let v = project(&st, &dag, eng)?;
     if crate::exec::cancel::run_cancelled(run) || v.s("engine") != "failed" { crate::refuse!("run {run} is {}: a fix is for a run that failed asking for changes", v.s("state")); }
     let (round, root) = (rounds::deciding(run, dag.root())?, dag.root());
@@ -118,9 +126,10 @@ pub fn fix(eng: &dyn Engine, run: &str) -> Res<Value> {
     project(&st, &dag, eng)
 }
 /// The person says no: the run's stop, and the reason kept.
-pub fn reject(eng: &dyn Engine, run: &str) -> Res<Value> {
+pub fn reject(eng: &dyn Engine, run: &str, pin: Option<&Target>) -> Res<Value> {
     let (st, dag) = load(run)?;
     waiting(eng, &st, &dag)?;
+    if let Some(p) = pin { p.check(&st, &dag)?; }
     crate::store::files::write_first(&super::dir(run)?.join("rejected.json"), serde_json::json!({ "at": crate::clock::now() }).to_string().as_bytes(), Some(0o444))?;
     let _ = snap(run)?;
     cancel(run, Some(eng))

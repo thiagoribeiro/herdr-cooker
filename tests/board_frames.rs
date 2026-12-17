@@ -91,3 +91,41 @@ fn frames_at_every_size_with_and_without_colour() {
     }
     sw::clock::set(None);
 }
+
+/// A run waiting for a person, one that is not known, one that failed: what the loader reads (workflow/runs.rs), so the screen is drawn from data alone.
+fn flows_board(w: &World, at: (&str, &str)) -> State {
+    let mut s = board(w);
+    let step = |name: &str, dep: &[&str], cooker: &str, engine: &str, blocked: Option<&str>| serde_json::json!({ "step": name, "depends": dep, "cooker": cooker, "engine": engine, "blocked": blocked, "retry": cooker == "failed", "attempt": 1 });
+    let attempt = |name: &str, role: &str, status: &str, model: &str| serde_json::json!({ "step": name, "role": role, "round": 0, "attempt": 1, "status": status, "outcome": "approved", "model": model, "created_at": 1_000, "updated_at": 125_000, "usage": null,
+        "outputs": [{ "name": format!("{name}.md"), "sha": "sha256:83681aa5ed3f1d11" }], "session": "proj/9" });
+    s.data.flows = vec![
+        serde_json::json!({ "run": "r2", "workflow": "tdd", "state": "unknown", "why": "the engine cannot be asked", "round": 0, "steps": [], "attempts": [], "actions": ["cancel"], "definition": "sha256:dcc50128e6aa", "policy": "sha256:4f4e36ca14bb", "unit": { "branch": "cooker/wf-r2" } }),
+        serde_json::json!({ "run": "r1", "workflow": "tdd", "state": "waiting_human", "round": 0, "evidence": null, "definition": "sha256:dcc50128e6aa", "policy": "sha256:4f4e36ca14bb", "unit": { "branch": "cooker/wf-r1" },
+            "actions": ["approve", "push-back", "reject", "cancel"], "target": { "round": 0, "attempt": 1, "seen": "0123456789abcdef" },
+            "steps": [step("implement", &[], "approved", "succeeded", None), step("review", &["implement"], "approved", "succeeded", None), step("human", &["review"], "waiting", "waiting", Some("waiting for you")), step("verify", &["human"], "", "", Some("waits for human (waiting)"))],
+            "attempts": [attempt("implement", "implement", "completed", "claude/opus"), attempt("review", "review", "completed", "claude/haiku")] }),
+    ];
+    s.data.flow_choices = serde_json::json!([{ "name": "tdd", "from": "global", "hash": "sha256:dcc50128e6aa", "steps": ["implement", "review", "human", "verify"], "run": "tdd-1", "policies": ["sha256:4f4e36ca14bb"] }]);
+    s.flows = Some(sw::board::state::Flows { run: at.0.into(), step: at.1.into(), ..Default::default() });
+    s
+}
+#[test]
+fn the_workflows_screen_at_some_sizes_with_the_start_row_a_run_waiting_for_you_and_a_step_opened() {
+    let w = world();
+    sw::clock::set(Some(NOW));
+    let (plain, coloured) = (Theme::default_dark(true), Theme::default_dark(false));
+    for (wd, ht) in [(40u16, 16u16), (80, 24), (120, 40)] {
+        let mut text = String::new();
+        for (part, at) in [("the start row", ("", "")), ("a run", ("r1", "")), ("a step", ("r1", "review")), ("a run that is not known", ("r2", ""))] {
+            let mut s = flows_board(&w, at);
+            let lines = cells(&draw(&mut s, &plain, wd, ht));
+            assert_eq!(lines.len(), ht as usize);
+            for l in &lines { assert!(sw::text::width(l) <= wd as usize, "{wd}×{ht} {part}: {l:?}"); }
+            text.push_str(&format!("== {part}\n{}\n", lines.join("\n")));
+        }
+        same(&format!("flows.{wd}x{ht}.txt"), &text);
+        let mut s = flows_board(&w, ("r1", "review"));
+        same(&format!("flows.{wd}x{ht}.colour.txt"), &colours(&draw(&mut s, &coloured, wd, ht)));
+    }
+    sw::clock::set(None);
+}

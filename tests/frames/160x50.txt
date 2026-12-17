@@ -190,13 +190,13 @@
    alt+t        show the whole task, full screen
    alt+a        show the archive
                 herdr-cooker list --archived
+   alt+e        the workflows: start one, and see and drive its runs
    alt+s        group by repo: see which repo each task is in
    alt+d        show all done
    alt+g        its change in your diff tool, beside the board
    alt+m        look for other machines (now: this machine)
 
- on a row
- ↓ 18 more
+ ↓ 19 more
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ❯ Add a task
