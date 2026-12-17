@@ -53,6 +53,7 @@ fn a_policy_that_cannot_be_enforced_or_that_reaches_beyond_a_role_is_refused_whe
         r#"{"schema_version":1,"roles":{"a/b":{"writes":true}}}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected":["../x"]}"#,
         r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected":["/etc"]}"#,
+        r#"{"schema_version":1,"roles":{"a":{"writes":true}},"protected_base":true}"#,                        // a base to hold nothing to
     ] { assert!(Policy::parse(bad).is_err(), "{bad}"); }
     // What is kept is what its name says: a file changed by hand is not used.
     let w = world();

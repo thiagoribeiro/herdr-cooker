@@ -128,6 +128,7 @@ pub fn run(st: &Start, name: &str, round: u32, argv: &[String], asked: &dyn Fn()
     let (k, tree) = (key(name, round, n), PathBuf::from(&st.unit.worktree));
     if let Some(v) = receipt(run, &k)? { return Ok(ran(&v)); }
     let p = policy::get(&st.policy_hash)?.launchable()?;
+    crate::policy::gate::on_base(run, &p, &tree).map_err(crate::err::Error::refused)?;
     if !crate::plan::sandbox::sandbox_ok() { crate::refuse!("{}", crate::policy::fence::no_mount(&format!("{run}/{name}"))); }
     crate::step::start::prepared(std::path::Path::new(&st.repo), &st.unit)?;
     let (token, base) = (crate::util::uuid(), stem(run, name, round, n)?);
