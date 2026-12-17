@@ -9,6 +9,7 @@ use sw::coordinator::co::Co;
 use sw::json::*;
 use sw::store::tasks::{update, Change};
 
+mod failed;
 mod fence;
 mod mandates;
 mod real;

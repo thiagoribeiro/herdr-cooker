@@ -3,22 +3,28 @@
 //! every coordinator with a mandate, whether its autopilot is on or not. A decision is data the board hands over: it
 //! approves nothing, and every action it leads to goes through the guards a human's command goes through.
 use super::co::Co;
+use crate::actions::finish_line::can_send_error;
 use crate::autopilot::care::need_of;
 use crate::autopilot::record::co_of;
 use crate::json::*;
 use crate::store::mandates;
 
+/// The failures the board itself raises when it could not get an agent going (its start, a workflow step, its first words):
+/// a coordinator may send these back with `retry` when `can_send_error` lets it (an agent task, no login). A login, setup or the agent's own failure stays with the human.
+const OPERATIONAL: [&str; 3] = ["start", "workflow", "send"];
 /// What a task waits for, as (kind, object): `plan` (the plan as written), `delivery` (finished work, after its review,
-/// at the commit reviewed) and `blocked` (a question or a failure its agent cannot get past). The object says which
-/// one: a new plan, commit, question or failure is another decision. A task of another machine, an attempt, one held
-/// for the human (control files), a failed review or check, a limit or a permission prompt is the human's.
+/// at the commit reviewed) and `blocked` (a question or a failure its agent cannot get past, or an agent the board could not
+/// start). The object says which one: a new plan, commit, question or failure is another decision. A task of another
+/// machine, an attempt, one held for the human (control files), a failed review or check, a limit or a permission prompt is the human's.
 pub fn decision_of(t: &Obj) -> Option<(&'static str, String)> {
     if t.b("archivedAt") || t.b("host") || t.b("attemptOf") { return None; }
     let st = t.s("stage");
     if st == "plan" && crate::actions::plan::approvable(t) && !crate::plan::read_plan(t).is_empty() { return Some(("plan", crate::plan::plan_mark(t))); }
     if st == "approval" && need_of(t, true) == Some("yes") && t.b("reviewedHead") { return Some(("delivery", t.t("reviewedHead"))); }
     let asks = st == "asks" && t.s("kind") == "question";
-    if (asks || st == "reviewneeds" || st == "approval") && !t.b("limitStop") && crate::notify::event_of(t) == "needs you" {
+    let blocked = if st == "failed" { OPERATIONAL.contains(&t.at("failure").s("stage")) && can_send_error(t) && crate::notify::event_of(t) == "failed" }
+        else { (asks || st == "reviewneeds" || st == "approval") && !t.b("limitStop") && crate::notify::event_of(t) == "needs you" };
+    if blocked {
         let seen = format!("{st}|{}|{}|{}|{}|{}|{}|{}", t.s("kind"), t.i("since"), t.s("msg"), t.at("failure"), t.at("prFailure"), t.at("syncBlocked"), t.i("reviewRound"));
         return Some(("blocked", super::rules_news::hash(&seen)[..16].to_string()));
     }
