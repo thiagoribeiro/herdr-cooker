@@ -14,16 +14,17 @@ You gave three agents three jobs and went for coffee. You come back to four pane
 one waiting on a question nobody saw, and a diff you don't remember asking for.
 
 **Herdr Cooker is the pass in your agents' kitchen.** Every agent gets its own station: a git worktree and a branch of
-its own. A second agent tastes every dish before it goes out. Deliveries need approval before they reach `main`.
+its own. You choose when a second agent reviews the work and how it reaches `main`.
 You run the kitchen from one board in [Herdr](https://herdr.dev), and your own checkout is never touched.
 
 ## What's on the menu
 
 - **One board, every agent.** Claude Code, Codex, pi and a dozen more agent CLIs, side by side. You see who is
   cooking, who is stuck, and what needs you. It's one list, not twelve panes.
-- **Deliveries need approval.** Each finished change is committed, merged with `main`, checked by the repo's own
-  tests, opened as a draft PR and reviewed by a second agent. By default, you approve it with `ctrl+l`. A coordinator
-  with a mandate that grants `approve_delivery` for the task can approve it after its review and checks pass.
+- **Review and merge on your terms.** By default, a second agent reviews repo tasks and you approve the merge with
+  `ctrl+l`. Set `review.when never` to skip review, or `merge.by itself` to merge automatically when the
+  [merge criteria](docs/gate.md#merging-by-itself) pass. A coordinator with an `approve_delivery` mandate for the
+  task can approve a delivery after its review and checks pass.
 - **Out of tokens? Someone else picks up the knife.** When Claude hits its limit halfway through, Codex can take over
   the same branch with the full brief: your words, the commits, the open review finding. That only happens if you set
   a fallback.
@@ -96,8 +97,8 @@ branch, and the review finding that was still open.
 Reviews and rules are guidance, not a sandbox. Set `worker.access ask` to have them ask first.
 See [how work gets done](docs/how-work-gets-done.md).
 
-**Will it touch my branches?** Only the ones it made: `work/<n>-<title>`, each in its own worktree. It merges on your
-yes, at the commit that was reviewed, and cleans up after itself.
+**Will it touch my branches?** Only the ones it made: `work/<n>-<title>`, each in its own worktree. After the merge, it
+cleans up its branch and worktree.
 
 **Where does everything live?** In `~/.herdr-cooker/`: settings, tasks, closing notes, review evidence and the
 Coordinator's chat. See [the home folder](docs/home-folder.md).
@@ -106,7 +107,7 @@ Coordinator's chat. See [the home folder](docs/home-folder.md).
 ([several boards](docs/several-boards.md)). In the browser, through [Ovis](https://github.com/devswha/ovis)
 ([web UI](docs/web-ui.md)).
 
-**What does it cost?** The board is free. Your agent CLIs bill as usual: each task is an agent session plus a review.
+**What does it cost?** The board is free. Your agent CLIs bill as usual: each task uses an agent session, plus a reviewer session when review is enabled.
 That is exactly why the context trimming above exists.
 
 **Coming from herdr-board?** Same project, new name since 2.0. An older install moves over by itself:

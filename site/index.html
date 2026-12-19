@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Herdr Cooker · Let your agents cook</title>
-<meta name="description" content="A work board for your coding agents in Herdr. Every agent gets its own worktree, deliveries require review and approval, and less context goes to waste.">
+<meta name="description" content="A work board for your coding agents in Herdr. Give each agent its own worktree and choose when its changes need review or approval.">
 <meta property="og:title" content="Herdr Cooker · Let your agents cook">
 <meta property="og:description" content="Less context. Less waste. More software. A work board for Claude Code, Codex and friends, in Herdr.">
 <meta property="og:image" content="https://thiagoribeiro.github.io/herdr-cooker/board.png">
@@ -75,7 +75,7 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
 <header class="hero">
   <span class="kicker">a work board for your coding agents · in Herdr</span>
   <h1>Let your agents <em>cook.</em></h1>
-  <p class="sub"><b>Less context. Less waste. More software.</b><br>Claude Code, Codex and friends, each at its own station. Deliveries go through a second agent's review and need approval to merge.</p>
+  <p class="sub"><b>Less context. Less waste. More software.</b><br>Claude Code, Codex and friends, each at its own station. You choose when a second agent reviews their work and how changes reach your main branch.</p>
   <div class="cta">
     <a class="btn main" href="#install">Get cooking →</a>
     <a class="btn ghost" href="https://github.com/thiagoribeiro/herdr-cooker">★ Star on GitHub</a>
@@ -96,8 +96,8 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
   <div class="grid">
     <div class="card"><div class="ico">🧑‍🍳</div><h3>One board, every agent</h3><p>Claude Code, Codex, pi and a dozen more CLIs, side by side. One list instead of twelve panes.</p></div>
     <div class="card"><div class="ico">🔪</div><h3>A station each</h3><p>Every task gets its own git worktree and branch. Your own checkout is never touched.</p></div>
-    <div class="card"><div class="ico">👅</div><h3>Tasted before it's served</h3><p>The repo's own check runs, a draft PR opens, and a second agent reviews the change. A failed review goes back to the agent by itself.</p></div>
-    <div class="card"><div class="ico">✋</div><h3>Deliveries need approval</h3><p>By default, you approve with <kbd>ctrl+l</kbd>. A coordinator with a mandate to approve the delivery can do so once its review and checks pass. Approval merges the reviewed commit.</p></div>
+    <div class="card"><div class="ico">👅</div><h3>Choose when to review</h3><p>By default, a second agent reviews repo tasks. Set <code>review.when never</code> to skip that review. The repo’s own check still runs.</p></div>
+    <div class="card"><div class="ico">✋</div><h3>Choose how to merge</h3><p>By default, you approve with <kbd>ctrl+l</kbd>. A coordinator with a mandate to approve the delivery can do so once its review and checks pass. With <code>merge.by itself</code>, the board merges automatically when the merge criteria pass.</p></div>
     <div class="card"><div class="ico">🔁</div><h3>Out of tokens? Hand over the knife</h3><p>Claude hits its limit and Codex takes over the same branch, with the full brief: your words, the commits, the open findings.</p></div>
     <div class="card"><div class="ico">📋</div><h3>Plans before code</h3><p>Ask for a plan first and work starts once it is approved.</p></div>
     <div class="card"><div class="ico">🧩</div><h3>Repeatable workflows</h3><p>Version 2.2.0 adds Dagu backed workflows with recorded policies, checks and review gates. The pinned engine runs on Linux; you keep the decisions to approve, correct or stop a run. <a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/workflow-engine.md">How workflows run →</a></p></div>
@@ -107,7 +107,7 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
 
 <section>
   <h2>How it goes</h2>
-  <p class="lead">From a line you type to a merged change, and you only step in where it matters.</p>
+  <p class="lead">Here’s how a repo task reaches your main branch with the default settings.</p>
   <div class="steps">
     <div class="step"><h3>Say what you want</h3><p>Type it in the board. The Coordinator, a small agent, turns it into a task.</p></div>
     <div class="step"><h3>An agent cooks</h3><p>Press <kbd>ctrl+s</kbd>. It works in its own worktree, and the board shows where it stands.</p></div>
