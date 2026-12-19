@@ -14,20 +14,20 @@ You gave three agents three jobs and went for coffee. You come back to four pane
 one waiting on a question nobody saw, and a diff you don't remember asking for.
 
 **Herdr Cooker is the pass in your agents' kitchen.** Every agent gets its own station: a git worktree and a branch of
-its own. A second agent tastes every dish before it goes out. And nothing reaches `main` until you say so. You run the
-kitchen from one board in [Herdr](https://herdr.dev), and your own checkout is never touched.
+its own. A second agent tastes every dish before it goes out. Deliveries need approval before they reach `main`.
+You run the kitchen from one board in [Herdr](https://herdr.dev), and your own checkout is never touched.
 
 ## What's on the menu
 
 - **One board, every agent.** Claude Code, Codex, pi and a dozen more agent CLIs, side by side. You see who is
   cooking, who is stuck, and what needs you. It's one list, not twelve panes.
-- **Nothing merges without you.** Each finished change is committed, merged with `main`, checked by the repo's own
-  tests, opened as a draft PR and reviewed by a second agent. Then it waits for your `ctrl+l`.
+- **Deliveries need approval.** Each finished change is committed, merged with `main`, checked by the repo's own
+  tests, opened as a draft PR and reviewed by a second agent. By default, you approve it with `ctrl+l`. A coordinator
+  with a mandate that grants `approve_delivery` for the task can approve it after its review and checks pass.
 - **Out of tokens? Someone else picks up the knife.** When Claude hits its limit halfway through, Codex can take over
   the same branch with the full brief: your words, the commits, the open review finding. That only happens if you set
   a fallback.
-- **Plans before code, when you want them.** Ask for a plan first, approve it, and only then does anything in the
-  repo change.
+- **Plans before code, when you want them.** Ask for a plan first and work starts once it is approved.
 - **Repeatable workflows, with a human at the gates.** Version 2.2.0 adds Dagu backed workflows for agent steps,
   checks and reviews. Each run keeps its policy and evidence; approval, push back and rejection stay yours. The pinned
   Dagu engine currently runs on Linux. [Workflows with Dagu](docs/workflow-engine.md).

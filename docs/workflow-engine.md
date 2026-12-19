@@ -6,10 +6,10 @@ budget, and says what a run is by reading both.** The pin and both SHA-256 value
 and no language of its own, and delivers nothing (no push, merge or deploy step exists). A TDD recipe with independent, protected tests is in [workflow-tdd.md](workflow-tdd.md). The board shows and controls runs: [workflow-board.md](workflow-board.md).
 
 ## The engine
-- **Pinned**: Dagu 2.29.4, `linux_amd64` only (`workflow/pin.rs` is the one place). Release tarball sha256 `470cb19329cc6a792a1144363ce33f874ef8af224335393f13234cacd4fa8a39`, the `dagu`
-  file in it `2fbeceb08618bb3585ed4908e5c404bfeeebae9d877f21efcb9d77d633cc451c`; these match the [upstream release checksums](https://github.com/dagucloud/dagu/releases/tag/v2.29.4). The program's hash and
-  `dagu version` are checked before every use; a file that is not the pinned one is never run. Dagu is GPL-3.0 (the tag's `LICENSE` is the
-  GPL v3 text): it is a **separate process**, never linked or shipped; the person installs it.
+- **Pinned engine.** Dagu 2.29.4 supports `linux_amd64` in Herdr Cooker. The [upstream checksum manifest](https://github.com/dagucloud/dagu/releases/download/v2.29.4/checksums.txt)
+  lists SHA-256 `470cb19329cc6a792a1144363ce33f874ef8af224335393f13234cacd4fa8a39` for `dagu_2.29.4_linux_amd64.tar.gz`.
+  Herdr Cooker pins SHA-256 `2fbeceb08618bb3585ed4908e5c404bfeeebae9d877f21efcb9d77d633cc451c` for the extracted `dagu` executable
+  and verifies that hash and `dagu version` before every use. The user installs Dagu (GPL-3.0) separately and Herdr Cooker runs it as a **separate process**.
 - **Install**: unpack the release and put `dagu` at `<data>/dagu/dagu` (or name it in `HERDR_COOKER_DAGU`). No other platform has an engine.
 - **Command line only**: `enqueue`, `status --format json`, `stop`, `retry --step S --downstream`, `human-task complete|push-back`,
   `scheduler`. No API, no `dagu server`, no `dagu restart`. Its home is `<data>/workflow/engine/home` (loopback, no update check, scheduler
