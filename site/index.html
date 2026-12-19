@@ -69,7 +69,7 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
 <div class="wrap">
 <nav>
   <span class="logo">🍳 Herdr Cooker</span>
-  <span class="links"><a href="#menu">Features</a><a href="#context">Less context</a><a href="#install">Install</a><a href="https://github.com/thiagoribeiro/herdr-cooker">GitHub</a></span>
+  <span class="links"><a href="#menu">Features</a><a href="#context">Less context</a><a href="#docs">Docs</a><a href="#install">Install</a><a href="https://github.com/thiagoribeiro/herdr-cooker">GitHub</a></span>
 </nav>
 
 <header class="hero">
@@ -100,6 +100,8 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
     <div class="card"><div class="ico">✋</div><h3>Nothing merges without you</h3><p>Ready work waits for your <kbd>ctrl+l</kbd>, and it merges at exactly the commit that was reviewed.</p></div>
     <div class="card"><div class="ico">🔁</div><h3>Out of tokens? Hand over the knife</h3><p>Claude hits its limit and Codex takes over the same branch, with the full brief: your words, the commits, the open findings.</p></div>
     <div class="card"><div class="ico">📋</div><h3>Plans before code</h3><p>Ask for a plan first. Nothing in the repo changes until you approve it.</p></div>
+    <div class="card"><div class="ico">🧩</div><h3>Repeatable workflows</h3><p>Version 2.2.0 adds Dagu backed workflows with recorded policies, checks and review gates. The pinned engine runs on Linux; you keep the decisions to approve, correct or stop a run. <a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/workflow-engine.md">How workflows run →</a></p></div>
+    <div class="card"><div class="ico">🧭</div><h3>Delegate specific decisions</h3><p>Give a coordinator a revocable mandate for named tasks and rights. It can act only through the board's existing guards; a mandate does not enable autopilot. <a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/decisions.md">How mandates work →</a></p></div>
   </div>
 </section>
 
@@ -149,9 +151,19 @@ footer{margin:110px 0 0;padding:34px 0 48px;border-top:1px solid var(--line);col
   </div>
 </section>
 
+<section id="docs">
+  <h2>Read the guides</h2>
+  <p class="lead">The v2.2.0 guides explain the limits and controls behind the new workflows and delegated decisions.</p>
+  <div class="grid">
+    <div class="card"><h3><a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/workflow-engine.md">Workflows with Dagu</a></h3><p>Install the pinned engine, define a trusted workflow, and follow its run and evidence.</p></div>
+    <div class="card"><h3><a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/workflow-policy.md">Workflow policies</a></h3><p>Choose which agents and actions a workflow may use, and where checks and approval gates apply.</p></div>
+    <div class="card"><h3><a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/decisions.md">Delegated decisions</a></h3><p>Write, inspect and revoke a mandate for a coordinator to decide within named rights.</p></div>
+  </div>
+</section>
+
 <footer>
   <span>🍳 Herdr Cooker · MIT · grew out of <a href="https://github.com/eliasstravik/shepherdr/tree/legacy-herdr-projects">herdr-projects</a> by Elias Stravik</span>
-  <span><a href="https://github.com/thiagoribeiro/herdr-cooker">GitHub</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/tree/main/docs">Docs</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/releases">Releases</a></span>
+  <span><a href="https://github.com/thiagoribeiro/herdr-cooker">GitHub</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/workflow-engine.md">Workflows</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/blob/main/docs/decisions.md">Decisions</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/tree/main/docs">Docs</a> · <a href="https://github.com/thiagoribeiro/herdr-cooker/releases">Releases</a></span>
 </footer>
 </div>
 </body>

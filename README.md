@@ -28,6 +28,12 @@ kitchen from one board in [Herdr](https://herdr.dev), and your own checkout is n
   a fallback.
 - **Plans before code, when you want them.** Ask for a plan first, approve it, and only then does anything in the
   repo change.
+- **Repeatable workflows, with a human at the gates.** Version 2.2.0 adds Dagu backed workflows for agent steps,
+  checks and reviews. Each run keeps its policy and evidence; approval, push back and rejection stay yours. The pinned
+  Dagu engine currently runs on Linux. [Workflows with Dagu](docs/workflow-engine.md).
+- **Delegate named decisions.** A written mandate can let one coordinator approve plans or reviewed deliveries, or
+  correct blocked tasks, within the rights you grant. A mandate is explicit and revocable; it does not turn on
+  autopilot. [Delegated decisions](docs/decisions.md).
 - **Your kitchen, your keys.** Everything lives on your machine. There is no service in between: the board talks to
   your local Herdr and your own agent CLIs.
 
@@ -111,7 +117,9 @@ That is exactly why the context trimming above exists.
 [Get started](docs/get-started.md) · [The board](docs/board.md) · [Keys](docs/keys.md) · [Settings](docs/settings.md) ·
 [The Coordinator](docs/coordinator.md) · [Agents](docs/agents.md) · [Models](docs/models.md) ·
 [Fallback](docs/fallback.md) · [Plans](docs/plan.md) · [Limits](docs/limits.md) ·
-[Automations](docs/automations.md) · [Other machines](docs/other-machines.md) ·
+[Automations](docs/automations.md) · [Workflows with Dagu](docs/workflow-engine.md) ·
+[Workflow policies](docs/workflow-policy.md) · [Delegated decisions](docs/decisions.md) ·
+[Other machines](docs/other-machines.md) ·
 [Troubleshooting](docs/troubleshooting.md)
 
 ## License and thanks

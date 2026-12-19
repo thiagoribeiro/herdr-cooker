@@ -8,7 +8,8 @@ nothing changes: the decision stays with you, and the board tells you as it alwa
 The message is data, never a yes. It names the task, the kind of decision, the plan or commit it is about and the rights
 your mandate gives; the coordinator reads the evidence (`board details`, `board summary`) and acts through the same
 commands you would, with the same guards (a failed review or failed checks are never approved, `--anyway` is yours only).
-Nothing here turns autopilot on, changes a limit, a model or a setting, adds a task or publishes.
+This works independently of [autopilot](autopilot.md): a mandate authorizes only the named decisions and never turns
+autopilot on. Nothing here changes a limit, a model or a setting, adds a task or publishes.
 
 ## Writing one
 
